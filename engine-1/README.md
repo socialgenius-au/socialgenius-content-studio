@@ -11,3 +11,6 @@ Official references
 - Service area and address visibility: https://support.google.com/business/answer/9157481
 - Business Profile APIs policy and storage restrictions: https://developers.google.com/my-business/content/policies
 - API access prerequisites: https://developers.google.com/my-business/content/prereqs
+
+The location panel shows supplied synthetic photos and illustrative demo areas. Live storefront and hybrid clients can confirm a public street address and enter coordinates for an exact pin. Service-area clients cannot save a public pin. Set ENGINE_MAPS_EMBED_KEY to a referrer-restricted Google Maps Embed API key for embedded Google Maps. Without it, known coordinates show an OpenStreetMap preview and available locations have an Open in Google Maps link.
+Staff and clients can upload a supplied front photo to their authorised location. Photos are decoded and re-encoded to WebP and served through the authenticated location endpoint.

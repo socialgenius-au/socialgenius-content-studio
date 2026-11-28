@@ -10,10 +10,11 @@ from contextlib import asynccontextmanager, contextmanager, suppress
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from PIL import Image, ImageOps, UnidentifiedImageError
+from pydantic import BaseModel, Field, model_validator
 from reportlab.pdfgen import canvas
 
 from audit import EXCEPTIONS, RULES, evaluate, next_quarter, score
@@ -150,8 +151,8 @@ async def scheduler():
 @asynccontextmanager
 async def lifespan(app):
     with database() as connection:
-        migration = (ROOT / "migrations/001.sql").read_text()
-        query(connection, migration)
+        for migration in sorted((ROOT / "migrations").glob("*.sql")):
+            query(connection, migration.read_text())
         if DEMO:
             seed(connection)
     task = asyncio.create_task(scheduler()) if os.getenv("ENGINE_SCHEDULER") == "1" else None
@@ -186,7 +187,7 @@ def enforce(actor, location):
 def health():
     with database() as connection:
         query(connection, "SELECT 1").fetchone()
-    return {"status": "ready", "demo": DEMO}
+    return {"status": "ready", "demo": DEMO, "mapsEmbedKey": os.getenv("ENGINE_MAPS_EMBED_KEY", "")}
 
 
 @app.get("/api/session")
@@ -241,11 +242,74 @@ def location_detail(location_id: str, actor=Depends(session)):
     return location
 
 
+class PhotoTooLarge(Exception):
+    pass
+
+
+def prepare_front_photo(data):
+    try:
+        with Image.open(io.BytesIO(data), formats=["JPEG", "PNG", "WEBP"]) as original:
+            if original.width * original.height > 20_000_000:
+                raise PhotoTooLarge
+            photo = ImageOps.exif_transpose(original)
+            photo.thumbnail((1500, 1100))
+            output = io.BytesIO()
+            photo.convert("RGB").save(output, format="WEBP", quality=84)
+            return output.getvalue()
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError, PhotoTooLarge):
+        raise HTTPException(422, "Choose a valid JPEG, PNG or WebP photo under 20 megapixels")
+
+
+@app.put("/api/locations/{location_id}/front-photo")
+async def put_front_photo(location_id: str, request: Request, actor=Depends(session)):
+    location = await asyncio.to_thread(location_detail, location_id, actor)
+    if location.get("demo"):
+        raise HTTPException(403, "The shared demo is read-only")
+    content = bytearray()
+    async for chunk in request.stream():
+        if len(content) + len(chunk) > 5_000_000:
+            raise HTTPException(413, "Choose a photo smaller than 5 MB")
+        content.extend(chunk)
+    photo = await asyncio.to_thread(prepare_front_photo, content)
+    await asyncio.to_thread(store_front_photo, location_id, actor, photo)
+    return {"status": "saved"}
+
+
+def store_front_photo(location_id, actor, photo):
+    with database() as connection:
+        location = get(connection, location_id, actor[1], edit=True)
+        enforce(actor, location)
+        query(connection, """
+            INSERT INTO location_photos (location_id, photo) VALUES (?, ?)
+            ON CONFLICT(location_id) DO UPDATE SET photo = excluded.photo
+        """, location_id, photo)
+
+
+@app.get("/api/locations/{location_id}/front-photo")
+def front_photo(location_id: str, actor=Depends(session)):
+    with database() as connection:
+        location = get(connection, location_id, actor[1])
+        enforce(actor, location)
+        row = query(connection, "SELECT photo FROM location_photos WHERE location_id = ?", location_id).fetchone()
+    if not row:
+        raise HTTPException(404, "No front photo supplied")
+    return Response(bytes(row[0]), media_type="image/webp", headers={"Cache-Control": "private, no-store"})
+
+
 class ProfileInput(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     phone: str = Field(default="", max_length=100)
     website: str = Field(default="", max_length=500)
     hours: str = Field(default="", max_length=500)
+    address: str = Field(default="", max_length=500)
+    latitude: float | None = Field(default=None, ge=-85, le=85)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
+
+    @model_validator(mode="after")
+    def coordinate_pair(self):
+        if (self.latitude is None) != (self.longitude is None):
+            raise ValueError("Supply both latitude and longitude")
+        return self
 
 
 @app.put("/api/locations/{location_id}/information")
@@ -255,6 +319,10 @@ def confirmation(location_id: str, body: ProfileInput, actor=Depends(session)):
         enforce(actor, location)
         if location.get("demo"):
             raise HTTPException(403, "The shared demo is read-only")
+        if location["classification"] not in {"STOREFRONT", "HYBRID"} and (
+            body.address or body.latitude is not None
+        ):
+            raise HTTPException(422, "Only locations open to customers may save a public address or pin")
         previous = location["confirmed"]
         new = body.model_dump(exclude_defaults=True)
         for code, task in location["corrections"].items():

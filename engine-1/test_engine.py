@@ -83,3 +83,31 @@ class API(unittest.TestCase):
         app.process_schedule()
         app.process_schedule()
         self.assertEqual([run["kind"] for run in self.client.get(path, headers=staff).json()["audits"]], ["quarterly","onboarding"])
+
+    def test_photo_and_public_pin(self):
+        import io
+        from PIL import Image
+
+        staff = {"Authorization": "Bearer test-staff"}
+        sample = {"name": "Unit Test Company", "city": "Sydney", "country": "AU",
+                  "timezone": "Australia/Sydney", "industry": "Retail"}
+        storefront = self.client.post("/api/locations", headers=staff, json={
+            **sample, "classification": "STOREFRONT",
+        }).json()
+        service = self.client.post("/api/locations", headers=staff, json={
+            **sample, "classification": "SERVICE_AREA",
+        }).json()
+        store_path = "/api/locations/" + storefront["id"]
+        service_path = "/api/locations/" + service["id"]
+        coords = {"name": sample["name"], "latitude": -33.8, "longitude": 151.1}
+        self.assertEqual(self.client.put(store_path + "/information", headers=staff, json=coords).status_code, 200)
+        self.assertEqual(self.client.put(service_path + "/information", headers=staff, json=coords).status_code, 422)
+        self.assertEqual(self.client.put(store_path + "/front-photo", headers=staff, content=b"bad").status_code, 422)
+        buffer = io.BytesIO()
+        Image.new("RGB", (40, 50), "blue").save(buffer, "PNG")
+        response = self.client.put(store_path + "/front-photo", headers=staff, content=buffer.getvalue())
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.client.get(store_path + "/front-photo", headers=self.owner).status_code, 404)
+        photo = self.client.get(store_path + "/front-photo", headers=staff)
+        self.assertEqual(photo.headers["content-type"], "image/webp")
+        self.assertEqual(Image.open(io.BytesIO(photo.content)).size, (40, 50))

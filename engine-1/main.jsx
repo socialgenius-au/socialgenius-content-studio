@@ -1,6 +1,7 @@
 import React, {useEffect, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import './app.css';
+import LocationPanel from './LocationPanel.jsx';
 
 const staff = [['portfolio','Command centre'],['connection','Client connection'],['audit','Audit workspace'],['corrections','Corrections & approvals'],['reports','Reports & history']];
 const client = [['dashboard','My business'],['information','Business information'],['approvals','My approvals'],['reports','My reports']];
@@ -18,6 +19,9 @@ function App() {
   const [key,setKey] = useState(sessionStorage.getItem('engine-key') || '');
   const [session,setSession] = useState(null);
   const [demo,setDemo] = useState(false);
+  const [mapsKey,setMapsKey] = useState('');
+  const [uploadedPhoto,setUploadedPhoto] = useState(null);
+  const [photoRevision,setPhotoRevision] = useState(0);
   const [rows,setRows] = useState([]);
   const [location,setLocation] = useState(null);
   const [id,setId] = useState('');
@@ -62,7 +66,7 @@ function App() {
     });
   }
   useEffect(() => {
-    fetch('/api/health').then(response => response.json()).then(data => setDemo(data.demo)).catch(() => setError('Could not reach Engine 1.'));
+    fetch('/api/health').then(response => response.json()).then(data => {setDemo(data.demo);setMapsKey(data.mapsEmbedKey || '');}).catch(() => setError('Could not reach Engine 1.'));
     if (key) signIn(key);
     const change = () => { setRoute(locationHash()); setSearch(''); setFilter(''); setCountry(''); setPage(0); };
     window.addEventListener('hashchange',change);
@@ -77,6 +81,18 @@ function App() {
     }).catch(error => {if (!cancelled) setError(error.message);});
     return () => {cancelled = true;};
   },[id,session]);
+  useEffect(() => {
+    setUploadedPhoto(null);
+    if (!id || !session || session.demo) return;
+    let active = true;
+    let url;
+    fetch('/api/locations/'+id+'/front-photo',{headers:{Authorization:'Bearer '+key}})
+      .then(response => response.ok ? response.blob() : null)
+      .then(photo => {
+        if (active && photo) {url = URL.createObjectURL(photo);setUploadedPhoto({id,url});}
+      }).catch(() => {});
+    return () => {active = false;if (url) URL.revokeObjectURL(url);};
+  },[id,session,key,photoRevision]);
   if (!session) return <main className="login"><p className="eyebrow">SOCIAL GENIUS / ENGINE 1</p><h1>Google Business Profile Health</h1>
     <p>Review profile accuracy, audit coverage and corrections.</p>
     {error && <p role="alert">{error}</p>}
@@ -131,6 +147,9 @@ function App() {
           {!filtered.length && <p>No businesses match your search.</p>}<div className="actions"><button disabled={!page} onClick={() => setPage(page-1)}>Previous</button><button disabled={(page+1)*8 >= filtered.length} onClick={() => setPage(page+1)}>Next</button></div>
         </section>
       </>}
+      {location && ['connection','audit','dashboard','information'].includes(active) && <LocationPanel location={location} mapsKey={mapsKey} uploadedPhoto={uploadedPhoto?.id === id ? uploadedPhoto.url : null} busy={busy} uploadPhoto={file => action(async () => {
+        await api(target+'/front-photo',{method:'PUT',body:file});setPhotoRevision(previous => previous+1);setNotice('Business photo saved.');
+      })}/>}
       {active === 'connection' && <section><h2>Register a location</h2><p>Google connection requires an authorised integration. Live linking is unavailable in this build.</p>
         {session.demo ? <p>Select a demonstration location above to inspect its audit.</p> :
           <form className="form-grid" onSubmit={event => {event.preventDefault();const data = Object.fromEntries(new FormData(event.currentTarget)); if (!data.client) delete data.client;
@@ -140,10 +159,14 @@ function App() {
           <label>Client<select name="client"><option value="">New client</option>{[...new Map(rows.map(row=>[row.client,row])).values()].map(row => <option value={row.client} key={row.client}>{row.name}</option>)}</select></label>
           <button disabled={busy}>Register location</button></form>}</section>}
       {active !== 'portfolio' && active !== 'connection' && !location && <section>{id ? 'Loading location…' : 'No location selected.'}</section>}
-      {active === 'dashboard' && location && <><section className="hero"><Photo row={location}/><div><h2>{location.name}</h2><p>{location.city} · {pretty(location.classification)}</p><p>{session.demo ? 'Sample profile' : 'Google connection unavailable'}</p><a href="#approvals" className="button">View pending approvals</a></div></section><Summary latest={latest}/><section><p>Last audit {latest?.at.slice(0,10) || '—'}</p><p>Next audit {location.next || 'Unscheduled'}</p><p>{tasks.filter(task => task.state === 'AWAITING_APPROVAL').length} pending approvals</p></section></>}
+      {active === 'dashboard' && location && <><section><div><h2>{location.name}</h2><p>{location.city} · {pretty(location.classification)}</p><p>{session.demo ? 'Sample profile' : 'Google connection unavailable'}</p><a href="#approvals" className="button">View pending approvals</a></div></section><Summary latest={latest}/><section><p>Last audit {latest?.at.slice(0,10) || '—'}</p><p>Next audit {location.next || 'Unscheduled'}</p><p>{tasks.filter(task => task.state === 'AWAITING_APPROVAL').length} pending approvals</p></section></>}
       {active === 'information' && location && <section><h2>Confirm business information</h2>{location.confirmationDue && <p className="banner">Please confirm your business information before {location.confirmationDue}.</p>}<form className="form-grid" onSubmit={event => {
-        event.preventDefault();action(async () => {setLocation(await json(target+'/information',{method:'PUT',body:JSON.stringify(information)}));setNotice('Business information saved.');});
+        event.preventDefault();action(async () => {setLocation(await json(target+'/information',{method:'PUT',body:JSON.stringify({...information,latitude:information.latitude === '' ? null : information.latitude,longitude:information.longitude === '' ? null : information.longitude})}));setNotice('Business information saved.');});
       }}>{[['name','Business name'],['phone','Telephone'],['website','Website'],['hours','Opening hours']].map(([key,title]) => <label key={key}>{title}<input value={information[key] || ''} required={key === 'name'} readOnly={session.demo} onChange={event => setInformation({...information,[key]:event.target.value})}/></label>)}
+      {!session.demo && ['STOREFRONT','HYBRID'].includes(location.classification) && <>
+        <label>Public street address<input value={information.address || ''} maxLength={500} onChange={event => setInformation({...information,address:event.target.value})}/></label>
+        {[['latitude','Map latitude',85],['longitude','Map longitude',180]].map(([key,title,limit]) => <label key={key}>{title}<input type="number" step="any" min={-limit} max={limit} value={information[key] ?? ''} onChange={event => setInformation({...information,[key]:event.target.value})}/></label>)}
+      </>}
       {!session.demo && <button disabled={busy}>Confirm information</button>}</form>{session.demo && <figure><img loading="lazy" src="/demo-assets/opening-hours.webp" alt="Synthetic opening-hours sign"/><figcaption>Sample evidence photograph</figcaption></figure>}</section>}
       {active === 'audit' && location && <>
         <section><div className="section-head"><div><h2>{location.name}</h2><p>Next audit {location.next || 'Unscheduled'}</p></div>
