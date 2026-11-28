@@ -66,3 +66,20 @@ class API(unittest.TestCase):
         pdf = self.client.get("/api/locations/demo-1/report.pdf", headers=self.owner)
         self.assertTrue(pdf.content.startswith(b"%PDF"))
         self.assertEqual(self.client.get("/api/locations/demo-2/report.pdf", headers=self.owner).status_code, 404)
+
+    def test_quarterly_worker_idempotency(self):
+        staff = {"Authorization": "Bearer test-staff"}
+        created = self.client.post("/api/locations", headers=staff, json={
+            "name": "Unit Test Company", "city": "Sydney", "country": "AU",
+            "timezone": "Australia/Sydney", "industry": "Retail",
+            "classification": "STOREFRONT",
+        })
+        path = "/api/locations/" + created.json()["id"]
+        self.assertEqual(self.client.post(path + "/audits", headers=staff, json={"kind": "onboarding"}).status_code, 200)
+        with app.database() as db:
+            location = app.get(db, created.json()["id"], None)
+            location["next"] = "2020-01-01"
+            app.save(db, location)
+        app.process_schedule()
+        app.process_schedule()
+        self.assertEqual([run["kind"] for run in self.client.get(path, headers=staff).json()["audits"]], ["quarterly","onboarding"])

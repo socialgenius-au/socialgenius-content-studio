@@ -22,8 +22,7 @@ FIELDS = {
     "D07": "bookingLinks", "D08": "socialLinks", "E01": "category",
     "E02": "secondaryCategories", "F04": "description", "F05": "services",
     "F06": "products", "G01": "accessibility", "G02": "payments",
-    "G03": "amenities", "G04": "serviceOptions", "H01": "name",
-    "H02": "address", "H03": "phone",
+    "G03": "amenities", "G04": "serviceOptions",
 }
 EXCEPTIONS = {
     "access": ["I01"], "verification": ["A04"], "restriction": ["I03"],
@@ -85,7 +84,7 @@ def valid_website(value):
     try:
         url = urlsplit(value)
         hostname = url.hostname
-        if not hostname or "." not in hostname or url.username or url.password:
+        if url.scheme not in {"https", "http"} or not hostname or "." not in hostname or url.username or url.password:
             return False
         try:
             return ipaddress.ip_address(hostname).is_global

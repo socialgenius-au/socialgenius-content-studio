@@ -1,11 +1,12 @@
+import asyncio
 import datetime as dt
+import logging
 import io
 import json
 import os
 import secrets
 import sqlite3
-from collections import defaultdict
-from contextlib import asynccontextmanager, contextmanager
+from contextlib import asynccontextmanager, contextmanager, suppress
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -20,6 +21,7 @@ from audit import EXCEPTIONS, RULES, evaluate, next_quarter, score
 ROOT = Path(__file__).parent
 DATABASE_URL = os.getenv("DATABASE_URL")
 MODES = {"STOREFRONT", "SERVICE_AREA", "HYBRID", "INELIGIBLE_OR_REVIEW"}
+LOGGER = logging.getLogger(__name__)
 DEMO = os.getenv("ENGINE_DEMO") == "1"
 STAFF_KEY = os.getenv("ENGINE_STAFF_KEY")
 CLIENT_KEY = os.getenv("ENGINE_CLIENT_KEY")
@@ -84,6 +86,7 @@ def run(location, kind, exception=None):
     if kind in {"onboarding", "quarterly"}:
         today = dt.datetime.now(ZoneInfo(location["timezone"])).date()
         location["next"] = next_quarter(today).isoformat()
+        location.pop("confirmationDue", None)
     return record
 
 
@@ -116,6 +119,34 @@ def seed(connection):
               location["id"], tenant, json.dumps(location))
 
 
+def process_schedule():
+    with database() as connection:
+        ids = [row[0] for row in query(connection, "SELECT id FROM locations")]
+    for location_id in ids:
+        with database() as connection:
+            location = get(connection, location_id, None, edit=True)
+            if location.get("demo") or not location.get("next"):
+                continue
+            today = dt.datetime.now(ZoneInfo(location["timezone"])).date()
+            due = dt.date.fromisoformat(location["next"])
+            if today >= due:
+                run(location, "quarterly")
+                save(connection, location)
+            elif (due - today).days <= 7 and location.get("confirmationRequestedFor") != due.isoformat():
+                location["confirmationDue"] = due.isoformat()
+                location["confirmationRequestedFor"] = due.isoformat()
+                save(connection, location)
+
+
+async def scheduler():
+    while True:
+        try:
+            await asyncio.to_thread(process_schedule)
+        except Exception:
+            LOGGER.error("Engine 1 quarterly scheduler run failed")
+        await asyncio.sleep(900)
+
+
 @asynccontextmanager
 async def lifespan(app):
     with database() as connection:
@@ -123,7 +154,14 @@ async def lifespan(app):
         query(connection, migration)
         if DEMO:
             seed(connection)
-    yield
+    task = asyncio.create_task(scheduler()) if os.getenv("ENGINE_SCHEDULER") == "1" else None
+    try:
+        yield
+    finally:
+        if task:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -224,8 +262,31 @@ def confirmation(location_id: str, body: ProfileInput, actor=Depends(session)):
             if field and previous.get(field) != new.get(field):
                 task.update(proposed=new.get(field), version=task["version"] + 1, state="AWAITING_APPROVAL")
         location["confirmed"] = new
+        location["confirmedAt"] = stamp()
+        location.pop("confirmationDue", None)
         save(connection, location)
     return location
+
+
+class ManualReview(BaseModel):
+    status: str
+    evidence: str = Field(min_length=5, max_length=2000)
+
+
+@app.put("/api/locations/{location_id}/reviews/{code}")
+def save_review(location_id: str, code: str, body: ManualReview, actor=Depends(session)):
+    if actor[1] or actor[0] == "demo":
+        raise HTTPException(403, "Staff access required")
+    if code not in RULES or body.status not in {"PASS", "FAIL", "REVIEW_REQUIRED"} or len(body.evidence.strip()) < 5:
+        raise HTTPException(422, "Provide a rule status and supporting evidence")
+    with database() as connection:
+        location = get(connection, location_id, None, edit=True)
+        enforce(actor, location)
+        location.setdefault("reviews", {})[code] = {
+            **body.model_dump(), "at": stamp(),
+        }
+        save(connection, location)
+    return {"status": "saved"}
 
 
 class AuditInput(BaseModel):
