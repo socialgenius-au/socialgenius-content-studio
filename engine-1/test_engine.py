@@ -172,3 +172,33 @@ class API(unittest.TestCase):
             app.save(db,location)
         app.process_schedule()
         self.assertEqual(self.client.get(path,headers=staff).status_code,404)
+
+    def test_live_pilot_uses_only_one_google_read_and_does_not_persist_google_content(self):
+        import time
+        from unittest.mock import patch
+        import pilot
+        env = {"ENGINE_GBP_PILOT":"1","ENGINE_GBP_CLIENT_ID":"test-client",
+               "ENGINE_GBP_CLIENT_SECRET":"test-secret","ENGINE_GBP_LOCATION_ID":"1234"}
+        with patch.dict(os.environ, env), TestClient(app.app, base_url="https://testserver") as client:
+            self.assertEqual(client.post("/api/pilot/google/start",headers=self.staff).status_code,403)
+            staff = {"Authorization":"Bearer test-staff"}
+            self.assertEqual(client.post("/api/pilot/google/start",headers=staff).status_code,200)
+            proof = client.cookies.get(pilot.COOKIE)
+            deadline = str(int(time.time()) + 300)
+            state = deadline + "." + pilot.signature("test-secret",proof,deadline)
+            profile = {"name":"locations/1234","title":"Smplee Packaging","websiteUri":"https://test.example",
+                       "storefrontAddress":{"addressLines":["3 Verona Street"]}}
+            with patch.object(pilot,"fetch_json",side_effect=[{"access_token":"mock"},profile]) as network:
+                rejected = client.get("/api/pilot/google/callback",params={"code":"test","state":"bad"})
+                self.assertEqual(rejected.status_code,400)
+                self.assertEqual(network.call_count,0)
+                response = client.get("/api/pilot/google/callback",params={"code":"test","state":state})
+                self.assertEqual(response.status_code,200,response.text)
+                self.assertIn("https://test.example",response.text)
+                self.assertEqual(response.headers["Cache-Control"],"no-store")
+                self.assertEqual([call.args[0].get_method() for call in network.call_args_list],["POST","GET"])
+                self.assertTrue(network.call_args_list[1].args[0].full_url.startswith(pilot.LOCATION+"1234?"))
+            location = client.get("/api/locations/"+pilot.PILOT_ID,headers=staff).json()
+            self.assertEqual(location["audits"],[])
+            self.assertNotIn("observed",location)
+            self.assertEqual(client.get("/api/locations/"+pilot.PILOT_ID,headers=self.staff).status_code,404)

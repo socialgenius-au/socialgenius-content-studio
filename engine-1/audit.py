@@ -176,7 +176,7 @@ def evaluate(location, codes=None):
             else:
                 reason = {"PASS":"The available inputs satisfy this check.", "FAIL":"The observed value did not satisfy the check.",
                           "REVIEW_REQUIRED":"The observed and client-confirmed values differ."}[status]
-                sources = [{"source": "synthetic fixture" if location.get("demo") else "recorded profile data",
+                sources = [{"source": "synthetic fixture" if location.get("demo") else location.get("observedSource", "recorded profile data"),
                             "recordedAt": location.get("observedAt")}]
                 if field in confirmed:
                     sources.append({"source":"client-confirmed information","recordedAt":location.get("confirmedAt")})

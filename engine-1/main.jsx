@@ -151,7 +151,21 @@ function App() {
       {location && ['connection','audit','dashboard','information'].includes(active) && <LocationPanel location={location} mapsKey={mapsKey} uploadedPhoto={uploadedPhoto?.id === id ? uploadedPhoto.url : null} busy={busy} uploadPhoto={file => action(async () => {
         await api(target+'/front-photo',{method:'PUT',body:file});setPhotoRevision(previous => previous+1);setNotice('Business photo saved.');
       })}/>}
-      {active === 'connection' && <section><h2>Register a location</h2><p>Google connection requires an authorised integration. Live linking is unavailable in this build.</p>
+      {active === 'connection' && <section><h2>Register a location</h2>{location?.pilot ? <><p>Smplee Packaging · read-only Google Business Profile pilot.</p>
+        <form className="actions" onSubmit={event => {
+          event.preventDefault();
+          const classification = new FormData(event.currentTarget).get('classification');
+          action(async () => {
+            const updated = await json(target+'/information',{method:'PUT',body:JSON.stringify({...location.confirmed,classification})});
+            setLocation(updated);setNotice('Classification saved.');
+          });
+        }}><label>Confirm how customers are served<select name="classification" defaultValue={location.classification}>
+          {modes.map(mode => <option key={mode} value={mode}>{pretty(mode)}</option>)}
+        </select></label><button disabled={busy}>Save classification</button></form>
+        <button disabled={busy} onClick={() => action(async () => {
+          const auth = await json('/pilot/google/start',{method:'POST'});
+          window.location.assign(auth.url);
+        })}>Authorise Google read and run pilot audit</button></> : <p>Google access is available for the authorised pilot location.</p>}
         {session.demo ? <p>Select a demonstration location above to inspect its audit.</p> :
           <form className="form-grid" onSubmit={event => {event.preventDefault();const data = Object.fromEntries(new FormData(event.currentTarget)); if (!data.client) delete data.client;
           action(async () => {const row = await json('/locations',{method:'POST',body:JSON.stringify(data)});await refresh();open(row);});}}>

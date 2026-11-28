@@ -21,6 +21,7 @@ from reportlab.pdfgen import canvas
 from audit import EXCEPTIONS, RULES, confirmed_fields, evaluate, next_quarter, score
 from checks import CHECKS
 from fixtures import fixture
+import pilot
 
 ROOT = Path(__file__).parent
 DATABASE_URL = os.getenv("DATABASE_URL")
@@ -187,6 +188,13 @@ async def lifespan(app):
             query(connection, migration.read_text())
         if DEMO:
             seed(connection)
+        if os.getenv("ENGINE_GBP_PILOT") == "1":
+            location = dict(id=pilot.PILOT_ID,client=pilot.PILOT_ID,name="Smplee Packaging",city="Sydney",
+                            country="AU",timezone="Australia/Sydney",industry="Food packaging wholesale and distribution",
+                            classification="INELIGIBLE_OR_REVIEW",pilot=True,confirmed={"name":"Smplee Packaging"},
+                            pilotStreet="3 Verona Street",audits=[],corrections={})
+            query(connection,"INSERT INTO locations VALUES (?,?,?) ON CONFLICT(id) DO NOTHING",
+                  pilot.PILOT_ID,pilot.PILOT_ID,json.dumps(location))
     task = asyncio.create_task(scheduler()) if os.getenv("ENGINE_SCHEDULER") == "1" else None
     try:
         yield
@@ -335,6 +343,7 @@ def front_photo(location_id: str, actor=Depends(session)):
 
 
 class ProfileInput(BaseModel):
+    classification: str | None = None
     name: str = Field(min_length=1, max_length=200)
     phone: str = Field(default="", max_length=100)
     website: str = Field(default="", max_length=500)
@@ -357,12 +366,16 @@ def confirmation(location_id: str, body: ProfileInput, actor=Depends(session)):
         enforce(actor, location)
         if location.get("demo"):
             raise HTTPException(403, "The shared demo is read-only")
+        if body.classification is not None:
+            if not location.get("pilot") or actor[0] != "staff" or body.classification not in MODES:
+                raise HTTPException(403, "Pilot classification requires staff access")
+            location["classification"] = body.classification
         if location["classification"] not in {"STOREFRONT", "HYBRID"} and (
             body.address or body.latitude is not None
         ):
             raise HTTPException(422, "Only locations open to customers may save a public address or pin")
         previous = location["confirmed"]
-        new = body.model_dump(exclude_defaults=True)
+        new = body.model_dump(exclude_defaults=True, exclude={"classification"})
         for code, task in location["corrections"].items():
             field = RULES[code]["field"]
             if field == "coordinates":
@@ -418,6 +431,8 @@ def audit_location(location_id: str, body: AuditInput, actor=Depends(session)):
     with database() as connection:
         location = get(connection, location_id, None, edit=True)
         enforce(actor, location)
+        if location.get("pilot"):
+            raise HTTPException(409, "Run the read-only Google pilot from Client Connection")
         if location.get("demo"):
             copy = dict(location, audits=[], corrections={})
             return run(copy, body.kind, body.exception)
@@ -611,6 +626,29 @@ def report(location_id: str, actor=Depends(session)):
     document.save()
     return Response(buffer.getvalue(), media_type="application/pdf",
                     headers={"Content-Disposition": 'attachment; filename="profile-health.pdf"'})
+
+
+@app.post("/api/pilot/google/start")
+def start_google_pilot(actor=Depends(session)):
+    if actor[0] != "staff" or actor[1] or os.getenv("ENGINE_GBP_PILOT") != "1":
+        raise HTTPException(403, "Pilot staff access required")
+    return pilot.start()
+
+
+@app.get("/api/pilot/google/callback")
+def google_pilot_callback(request: Request, state: str = "", code: str = "", error: str = ""):
+    if os.getenv("ENGINE_GBP_PILOT") != "1":
+        raise HTTPException(404, "Pilot unavailable")
+    if error or not code:
+        raise HTTPException(400, "Google authorisation was incomplete")
+    profile = pilot.retrieve(code, state, request.cookies.get(pilot.COOKIE))
+    timestamp = stamp()
+    with database() as connection:
+        location = get(connection, pilot.PILOT_ID, None)
+    location.update(observed=pilot.observed(profile), observedAt=timestamp,
+                    observedSource="Google Business Profile Business Information API")
+    results = evaluate(location)
+    return pilot.report(results, profile, timestamp, location["confirmed"], location.get("evidence", {}))
 
 
 if (ROOT / "dist").exists():
