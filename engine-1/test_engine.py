@@ -145,3 +145,30 @@ class API(unittest.TestCase):
         after = self.client.get(prefix,headers=owner).json()
         self.assertEqual(after["fullAssessment"]["counts"],{"PASS":49,"NOT_APPLICABLE":1})
         self.assertEqual(after["next"],before["next"])
+
+    def test_each_rule_has_evidence_or_a_documented_exclusion(self):
+        from fixtures import fixture
+        location = {"name":"Synthetic hybrid","city":"Sydney","classification":"HYBRID"}
+        fixture(location, False, "2026-11-28T00:00:00+00:00")
+        for result in evaluate(location):
+            with self.subTest(rule=result["id"]):
+                self.assertEqual(result["status"], "PASS")
+                self.assertIsNotNone(result["sources"][0]["recordedAt"])
+
+    def test_identity_revocation_and_expiring_simulation(self):
+        staff = {"Authorization":"Bearer test-staff"}
+        work = self.client.post("/api/simulations",headers=staff).json()
+        identity = self.client.post("/api/identities",headers=staff,json={
+            "name":"Named approver","role":"client","tenant":work["id"],
+        }).json()
+        headers={"Authorization":"Bearer "+identity["token"]}
+        path="/api/locations/"+work["id"]
+        self.assertEqual(self.client.get(path,headers=headers).status_code,200)
+        self.assertEqual(self.client.delete("/api/identities/"+identity["id"],headers=staff).status_code,204)
+        self.assertEqual(self.client.get(path,headers=headers).status_code,401)
+        with app.database() as db:
+            location=app.get(db,work["id"],None)
+            location["deleteAfter"]="2020-01-01T00:00:00+00:00"
+            app.save(db,location)
+        app.process_schedule()
+        self.assertEqual(self.client.get(path,headers=staff).status_code,404)
