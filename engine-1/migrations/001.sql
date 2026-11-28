@@ -1,0 +1,5 @@
+CREATE TABLE IF NOT EXISTS locations (
+    id TEXT PRIMARY KEY,
+    tenant TEXT NOT NULL,
+    data TEXT NOT NULL
+)

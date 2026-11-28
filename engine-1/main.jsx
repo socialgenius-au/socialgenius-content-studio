@@ -1,0 +1,174 @@
+import React, {useEffect, useState} from 'react';
+import {createRoot} from 'react-dom/client';
+import './app.css';
+
+const staff = [['portfolio','Command centre'],['connection','Client connection'],['audit','Audit workspace'],['corrections','Corrections & approvals'],['reports','Reports & history']];
+const client = [['dashboard','My business'],['information','Business information'],['approvals','My approvals'],['reports','My reports']];
+const modes = ['STOREFRONT','SERVICE_AREA','HYBRID','INELIGIBLE_OR_REVIEW'];
+const pretty = value => value?.toLowerCase().replaceAll('_',' ') || '—';
+const metric = value => value == null ? '—' : value + '%';
+const label = value => typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value ?? '—');
+
+function Photo({row, className}) {
+  return row?.photo && <img className={className} loading="lazy" alt={'Synthetic demonstration photograph for ' + row.industry}
+    src={'/demo-assets/' + row.photo + '.webp'} />;
+}
+
+function App() {
+  const [key,setKey] = useState(sessionStorage.getItem('engine-key') || '');
+  const [session,setSession] = useState(null);
+  const [demo,setDemo] = useState(false);
+  const [rows,setRows] = useState([]);
+  const [location,setLocation] = useState(null);
+  const [id,setId] = useState('');
+  const [route,setRoute] = useState(locationHash());
+  const [search,setSearch] = useState('');
+  const [filter,setFilter] = useState('');
+  const [country,setCountry] = useState('');
+  const [page,setPage] = useState(0);
+  const [error,setError] = useState('');
+  const [notice,setNotice] = useState('');
+  const [busy,setBusy] = useState(false);
+  const [run,setRun] = useState(null);
+  const [kind,setKind] = useState('onboarding');
+  const [exception,setException] = useState('hours');
+  const [closed,setClosed] = useState(false);
+  const [decisions,setDecisions] = useState({});
+  const [information,setInformation] = useState({});
+  const [accessKey,setAccessKey] = useState('');
+  function locationHash() { return window.location.hash.slice(1); }
+  async function api(path, options = {}, token = key) {
+    const response = await fetch('/api' + path,{...options,headers:{Authorization:'Bearer ' + token,'Content-Type':'application/json'}});
+    if (!response.ok) throw new Error((await response.json()).detail?.toString() || 'Request failed.');
+    return response;
+  }
+  const json = async (...args) => (await api(...args)).json();
+  const target = '/locations/' + id;
+  async function refresh(token = key) {
+    const data = await json('/locations',{},token);
+    setRows(data);
+    setId(current => data.some(row => row.id === current) ? current : data[0]?.id || '');
+  }
+  async function action(callback) {
+    setError(''); setNotice(''); setBusy(true);
+    try { await callback(); } catch (error) { setError(error.message); }
+    finally { setBusy(false); }
+  }
+  async function signIn(token) {
+    await action(async () => {
+      const session = await json('/session',{},token);
+      await refresh(token);
+      setKey(token); setSession(session); sessionStorage.setItem('engine-key',token);
+    });
+  }
+  useEffect(() => {
+    fetch('/api/health').then(response => response.json()).then(data => setDemo(data.demo)).catch(() => setError('Could not reach Engine 1.'));
+    if (key) signIn(key);
+    const change = () => { setRoute(locationHash()); setSearch(''); setFilter(''); setCountry(''); setPage(0); };
+    window.addEventListener('hashchange',change);
+    return () => window.removeEventListener('hashchange',change);
+  },[]);
+  useEffect(() => {
+    if (!id || !session) return;
+    let cancelled = false;
+    setRun(null); setLocation(null); setDecisions({});
+    json(target).then(data => {
+      if (!cancelled) {setLocation(data); setInformation(data.confirmed);}
+    }).catch(error => {if (!cancelled) setError(error.message);});
+    return () => {cancelled = true;};
+  },[id,session]);
+  if (!session) return <main className="login"><p className="eyebrow">SOCIAL GENIUS / ENGINE 1</p><h1>Google Business Profile Health</h1>
+    <p>Review profile accuracy, audit coverage and corrections.</p>
+    {error && <p role="alert">{error}</p>}
+    <form onSubmit={event => {event.preventDefault();signIn(accessKey);}}>
+      <label>Access key<input type="password" required value={accessKey} onChange={event => setAccessKey(event.target.value)} /></label>
+      <button disabled={busy}>Sign in</button>
+    </form>
+    {demo && <div className="actions"><button onClick={() => signIn('demo-staff')}>Explore staff demo</button>
+      <button onClick={() => signIn('demo-client')}>Explore client demo</button></div>}</main>;
+  const isStaff = session.role === 'staff';
+  const nav = isStaff ? staff : client;
+  const [active,title] = nav.find(([path]) => path === route) || nav[0];
+  const latest = run || location?.audits[0];
+  const tasks = Object.values(location?.corrections || {});
+  const filtered = rows.filter(row => [row.name,row.city,row.industry].join(' ').toLowerCase().includes(search.toLowerCase())
+    && (!filter || row.industry === filter) && (!country || row.country === country));
+  function open(row) {setId(row.id);window.location.hash='audit';}
+  const statistics = [
+    ['Clients',new Set(rows.map(row => row.client)).size],['Locations', rows.length],
+    ['Healthy',rows.filter(row => row.audits[0]?.readiness === 'Healthy').length],
+    ['Corrections', rows.reduce((count,row) => count + Object.keys(row.corrections).length,0)],
+    ['Critical reviews', rows.filter(row => row.audits[0]?.critical.length).length],
+  ];
+  const demoLabel = session.demo && <p className="banner">Demonstration workspace · fictional businesses and synthetic photos</p>;
+  async function pdf() {
+    await action(async () => {
+      const blob = await (await api(target+'/report.pdf')).blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a'); link.href=url; link.download='profile-health.pdf'; link.click();
+      setTimeout(() => URL.revokeObjectURL(url),1000);
+    });
+  }
+  return <div className={closed ? 'shell collapsed' : 'shell'}>
+    <aside><button className="menu" aria-label="Toggle navigation" onClick={() => setClosed(!closed)}>☰</button>
+      <div className="brand">SOCIAL GENIUS<small>ENGINE 1</small></div>
+      <nav>{nav.map(([path,name]) => <a key={path} href={'#'+path} aria-current={path === active ? 'page' : undefined}>{name}</a>)}</nav>
+      <button className="signout" onClick={() => {sessionStorage.removeItem('engine-key');window.location.reload();}}>Sign out</button>
+    </aside>
+    <main><header><div><p className="eyebrow">GOOGLE BUSINESS PROFILE HEALTH</p><h1>{title}</h1></div>
+      {rows.length > 0 && active !== 'portfolio' && <label>Location<select value={id} onChange={event => setId(event.target.value)}>
+      {rows.map(row => <option key={row.id} value={row.id}>{row.name} · {row.city}</option>)}</select></label>}</header>
+      {demoLabel}{error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
+      {active === 'portfolio' && <>
+        <div className="metrics">{statistics.map(([name,count]) => <div className="card" key={name}><span>{name}</span><strong>{count}</strong></div>)}</div>
+        <section><div className="section-head"><h2>Client portfolio</h2><a className="button" href="#connection">Add client</a></div>
+          <div className="actions"><input aria-label="Search portfolio" placeholder="Search business, industry or location" value={search} onChange={event => {setSearch(event.target.value);setPage(0);}}/>
+          <select aria-label="Industry" value={filter} onChange={event => {setFilter(event.target.value);setPage(0);}}><option value="">All industries</option>{[...new Set(rows.map(row => row.industry))].map(value => <option key={value}>{value}</option>)}</select>
+          <select aria-label="Country" value={country} onChange={event => {setCountry(event.target.value);setPage(0);}}><option value="">All countries</option>{[...new Set(rows.map(row => row.country))].map(value => <option key={value}>{value}</option>)}</select></div>
+          <div className="scroll"><table><thead><tr><th>Business</th><th>Industry</th><th>Location</th><th>Health</th><th>Coverage</th><th>Next audit</th><th>Readiness</th></tr></thead>
+          <tbody>{filtered.slice(page*8,page*8+8).map(row => <tr key={row.id}><td><div className="business"><Photo row={row}/><button onClick={() => open(row)}>{row.name}</button></div></td>
+          <td>{row.industry}</td><td>{row.city}, {row.country}</td><td>{metric(row.audits[0]?.health)}</td><td>{metric(row.audits[0]?.coverage)}</td><td>{row.next || '—'}</td><td>{row.audits[0]?.readiness || 'Awaiting onboarding'}</td></tr>)}</tbody></table></div>
+          {!filtered.length && <p>No businesses match your search.</p>}<div className="actions"><button disabled={!page} onClick={() => setPage(page-1)}>Previous</button><button disabled={(page+1)*8 >= filtered.length} onClick={() => setPage(page+1)}>Next</button></div>
+        </section>
+      </>}
+      {active === 'connection' && <section><h2>Register a location</h2><p>Google connection requires an authorised integration. Live linking is unavailable in this build.</p>
+        {session.demo ? <p>Select a demonstration location above to inspect its audit.</p> :
+          <form className="form-grid" onSubmit={event => {event.preventDefault();const data = Object.fromEntries(new FormData(event.currentTarget)); if (!data.client) delete data.client;
+          action(async () => {const row = await json('/locations',{method:'POST',body:JSON.stringify(data)});await refresh();open(row);});}}>
+          {[['name','Business name'],['city','City'],['country','Country code'],['timezone','Time zone'],['industry','Industry']].map(([name,text]) => <label key={name}>{text}<input name={name} required/></label>)}
+          <label>Classification<select name="classification">{modes.map(mode => <option value={mode} key={mode}>{pretty(mode)}</option>)}</select></label>
+          <label>Client<select name="client"><option value="">New client</option>{[...new Map(rows.map(row=>[row.client,row])).values()].map(row => <option value={row.client} key={row.client}>{row.name}</option>)}</select></label>
+          <button disabled={busy}>Register location</button></form>}</section>}
+      {active !== 'portfolio' && active !== 'connection' && !location && <section>{id ? 'Loading location…' : 'No location selected.'}</section>}
+      {active === 'dashboard' && location && <><section className="hero"><Photo row={location}/><div><h2>{location.name}</h2><p>{location.city} · {pretty(location.classification)}</p><p>{session.demo ? 'Sample profile' : 'Google connection unavailable'}</p><a href="#approvals" className="button">View pending approvals</a></div></section><Summary latest={latest}/><section><p>Last audit {latest?.at.slice(0,10) || '—'}</p><p>Next audit {location.next || 'Unscheduled'}</p><p>{tasks.filter(task => task.state === 'AWAITING_APPROVAL').length} pending approvals</p></section></>}
+      {active === 'information' && location && <section><h2>Confirm business information</h2><form className="form-grid" onSubmit={event => {
+        event.preventDefault();action(async () => {setLocation(await json(target+'/information',{method:'PUT',body:JSON.stringify(information)}));setNotice('Business information saved.');});
+      }}>{[['name','Business name'],['phone','Telephone'],['website','Website'],['hours','Opening hours']].map(([key,title]) => <label key={key}>{title}<input value={information[key] || ''} required={key === 'name'} readOnly={session.demo} onChange={event => setInformation({...information,[key]:event.target.value})}/></label>)}
+      {!session.demo && <button disabled={busy}>Confirm information</button>}</form>{session.demo && <figure><img loading="lazy" src="/demo-assets/opening-hours.webp" alt="Synthetic opening-hours sign"/><figcaption>Sample evidence photograph</figcaption></figure>}</section>}
+      {active === 'audit' && location && <>
+        <section><div className="section-head"><div><h2>{location.name}</h2><p>Next audit {location.next || 'Unscheduled'}</p></div>
+        <div className="actions"><select aria-label="Audit trigger" value={kind} onChange={event => setKind(event.target.value)}>{['onboarding','quarterly','exception'].map(value => <option key={value}>{value}</option>)}</select>
+        {kind === 'exception' && <select aria-label="Exception type" value={exception} onChange={event => setException(event.target.value)}>{['hours','address','holiday','website','access','verification','restriction','suggestion','customer'].map(value => <option key={value}>{value}</option>)}</select>}
+        <button disabled={busy} onClick={() => action(async () => {setRun(await json(target+'/audits',{method:'POST',body:JSON.stringify({kind,exception:kind === 'exception' ? exception : null})}));if (!session.demo) {setLocation(await json(target));await refresh();}})}>Run audit</button></div></div></section>
+        <Summary latest={latest}/>
+        {latest && <section><h2>Rule results</h2><input placeholder="Search rules" aria-label="Search rules" value={search} onChange={event => setSearch(event.target.value)}/>
+          {Array.from(new Set(latest.results.map(rule => rule.category))).map(category => <details key={category} open><summary>{category}</summary>
+          {latest.results.filter(rule => rule.category === category && (rule.id+' '+rule.name).toLowerCase().includes(search.toLowerCase())).map(rule => <details className="rule" key={rule.id}><summary>{rule.id} {rule.name}<span className={'badge '+rule.status}>{pretty(rule.status)}</span></summary><p>{rule.evidence || 'Evidence unavailable'}</p>{rule.field && <p>Recorded {label(rule.current)} · Confirmed {label(rule.proposed)}</p>}{rule.action && <p>{rule.action}</p>}<a href={rule.policy}>Google guidance</a></details>)}</details>)}</section>}
+      </>}
+      {(active === 'corrections' || active === 'approvals') && location && <section><h2>Correction queue</h2>{!tasks.length && <p>No corrections yet.</p>}
+        {tasks.map(original => {const task=decisions[original.id] || original; return <article className="correction" key={task.id}><div className="section-head"><h3>{task.id}</h3><span className="badge">{pretty(task.state)}</span></div>
+          <div className="metrics"><div>Current<strong>{label(task.current)}</strong></div><div>Proposed<strong>{label(task.proposed)}</strong></div></div><p>{task.evidence}</p>
+          {!isStaff && task.state === 'AWAITING_APPROVAL' && <div className="actions">{[['approve','Approve'],['reject','Reject'],['changes','Request changes']].map(([decision,title]) => <button key={decision} disabled={busy || decision === 'approve' && task.proposed == null} onClick={() => action(async () => {
+            const updated=await json(target+'/corrections/'+task.id,{method:'POST',body:JSON.stringify({decision,version:task.version})});setDecisions(previous => ({...previous,[task.id]:updated}));
+          })}>{title}</button>)}</div>}{task.history.map(entry => <p key={entry.at}>{entry.at.slice(0,10)} · {pretty(entry.state)} · v{entry.version}</p>)}</article>;})}</section>}
+      {active === 'reports' && location && <><Summary latest={latest}/><section><div className="section-head"><h2>Audit history</h2><button disabled={busy} onClick={pdf}>Download PDF</button></div>
+        <p>Next audit {location.next || 'Unscheduled'}</p>{!location.audits.length && <p>No completed audits yet.</p>}
+        <div className="scroll"><table><thead><tr><th>Date</th><th>Trigger</th><th>Health</th><th>Coverage</th><th>Readiness</th></tr></thead><tbody>{location.audits.map(audit => <tr key={audit.id}><td>{audit.at.slice(0,10)}</td><td>{audit.kind}</td><td>{metric(audit.health)}</td><td>{metric(audit.coverage)}</td><td>{audit.readiness}</td></tr>)}</tbody></table></div></section></>}
+    </main>
+  </div>;
+}
+function Summary({latest}) {
+  if (!latest) return <section>No audit results yet.</section>;
+  return <div className="metrics">{[['Verified health',metric(latest.health)],['Audit coverage',metric(latest.coverage)],['Readiness',latest.readiness],['Critical checks',latest.critical.length]].map(([key,value]) => <div className="card" key={key}><span>{key}</span><strong>{value}</strong></div>)}</div>;
+}
+createRoot(document.getElementById('root')).render(<App/>);

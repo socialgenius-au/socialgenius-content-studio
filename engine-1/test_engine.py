@@ -1,0 +1,68 @@
+import datetime as dt
+import os
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+
+import app
+from audit import RULES, evaluate, next_quarter, score
+
+class Rules(unittest.TestCase):
+    def test_catalogue_missing_evidence(self):
+        rows = evaluate({"classification": "HYBRID"})
+        self.assertEqual(len(rows), 50)
+        self.assertEqual(set(RULES), {row["id"] for row in rows})
+        self.assertTrue(all(row["status"] == "UNABLE_TO_VERIFY" for row in rows))
+        self.assertIsNone(score(rows)["health"])
+
+    def test_service_area_private_address(self):
+        rows = evaluate({"classification": "SERVICE_AREA", "observed": {"addressPublic": False}}, ["B01", "B05"])
+        self.assertEqual([row["status"] for row in rows], ["NOT_APPLICABLE", "PASS"])
+
+    def test_normalization_and_conflict(self):
+        data = {"classification": "HYBRID", "confirmed": {"phone": "+61 2 5550 0100"}, "observed": {"phone": "+61 (2) 5550-0100"}}
+        self.assertEqual(evaluate(data, ["D01"])[0]["status"], "PASS")
+        data["reviews"] = {"D01": {"conflict": True, "evidence": "Client raised a dispute"}}
+        self.assertEqual(evaluate(data, ["D01"])[0]["status"], "REVIEW_REQUIRED")
+
+    def test_calendar_quarter(self):
+        self.assertEqual(next_quarter(dt.date(2023, 11, 30)), dt.date(2024, 2, 29))
+        self.assertEqual(next_quarter(dt.date(2024, 11, 30)), dt.date(2025, 2, 28))
+
+class API(unittest.TestCase):
+    def setUp(self):
+        directory = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.dict(os.environ, {"ENGINE_DB": directory + "/test.db"}))
+        self.enterContext(patch.multiple(app, DEMO=True, DATABASE_URL=None, STAFF_KEY="test-staff"))
+        self.client = self.enterContext(TestClient(app.app))
+        self.staff = {"Authorization": "Bearer demo-staff"}
+        self.owner = {"Authorization": "Bearer demo-client"}
+
+    def test_no_session(self):
+        self.assertEqual(self.client.get("/api/locations").status_code, 401)
+
+    def test_demo_tenant_isolation(self):
+        self.assertEqual(len(self.client.get("/api/locations", headers=self.staff).json()), 10)
+        self.assertEqual(len(self.client.get("/api/locations", headers=self.owner).json()), 1)
+        self.assertEqual(self.client.get("/api/locations/demo-2", headers=self.owner).status_code, 404)
+        self.assertEqual(self.client.get("/api/locations/demo-1", headers={"Authorization": "Bearer test-staff"}).status_code, 404)
+
+    def test_exception_is_targeted(self):
+        url = "/api/locations/demo-1/audits"
+        result = self.client.post(url, headers=self.staff, json={"kind": "exception", "exception": "hours"})
+        self.assertEqual([row["id"] for row in result.json()["results"]], ["C01","C02"])
+        self.assertEqual(self.client.post(url, headers=self.owner, json={"kind": "onboarding"}).status_code, 403)
+
+    def test_approval_version_and_role(self):
+        url = "/api/locations/demo-1/corrections/D01"
+        self.assertEqual(self.client.post(url, headers=self.staff, json={"decision": "approve", "version": 1}).status_code, 403)
+        self.assertEqual(self.client.post(url, headers=self.owner, json={"decision": "approve", "version": 2}).status_code, 409)
+        allowed = self.client.post(url, headers=self.owner, json={"decision": "approve", "version": 1})
+        self.assertEqual(allowed.json()["state"], "APPROVED")
+
+    def test_pdf(self):
+        pdf = self.client.get("/api/locations/demo-1/report.pdf", headers=self.owner)
+        self.assertTrue(pdf.content.startswith(b"%PDF"))
+        self.assertEqual(self.client.get("/api/locations/demo-2/report.pdf", headers=self.owner).status_code, 404)

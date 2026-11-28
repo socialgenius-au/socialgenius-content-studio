@@ -1,0 +1,13 @@
+# Social Genius Engine 1 acceptance checkpoint
+
+FastAPI and React application with a PostgreSQL deployment path. Use the demo staff and client buttons to explore fictional records. Demo approvals and re-audits are temporary so visitors cannot change shared fixtures. The supplied photographs are synthetic demonstration assets.
+
+Local run: install requirements and npm dependencies, run `npm exec vite build`, then start with `ENGINE_DEMO=1 uvicorn app:app`. Run backend tests with `python -m unittest -v` (requires httpx). Set DATABASE_URL for PostgreSQL. The app applies migrations/001.sql at startup. SQLite is available for local testing. GitHub and Railway acceptance use an isolated branch and project.
+
+This checkpoint implements the catalogue, selected deterministic comparisons and evidence-driven review logic. Rules without enough evidence return unable to verify. It does not implement Google OAuth, API submissions, public-state polling, background quarterly scheduling, communication integration, complete evidence management or all production security controls. The exact proposed category weighting and individual policy mapping still require validation. No Google-derived data is fetched or stored by this build.
+
+Official references
+- Business eligibility, representation and profile fields: https://support.google.com/business/answer/3038177
+- Service area and address visibility: https://support.google.com/business/answer/9157481
+- Business Profile APIs policy and storage restrictions: https://developers.google.com/my-business/content/policies
+- API access prerequisites: https://developers.google.com/my-business/content/prereqs

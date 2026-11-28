@@ -1,0 +1,50 @@
+A01 — Business eligibility
+A02 — Genuine business name
+A03 — Unnecessary keyword stuffing
+A04 — Google verification status
+A05 — Potential duplicate profiles
+A06 — Business operating status
+B01 — Physical address accuracy
+B02 — Address completeness
+B03 — Map coordinate accuracy
+B04 — Customer entrance location
+B05 — Correct public address visibility
+B06 — Legitimate service areas
+B07 — Physical location eligibility
+B08 — Business signage evidence where applicable
+C01 — Regular opening hours
+C02 — Weekly schedule completeness and consistency
+C03 — Special and public holiday hours
+C04 — Seasonal opening hours
+C05 — Additional service-specific hours
+D01 — Primary telephone number
+D02 — Additional telephone numbers
+D03 — Correct website URL
+D04 — Website availability
+D05 — HTTPS and website security
+D06 — Correct location-specific landing page
+D07 — Applicable booking and ordering links
+D08 — Supported social media links
+E01 — Primary category relevance
+E02 — Relevant secondary categories
+E03 — Irrelevant or misleading categories
+E04 — Regional Google category availability
+F01 — Description completeness
+F02 — Description length
+F03 — Description policy compliance
+F04 — Description factual accuracy
+F05 — Legitimate service completeness
+F06 — Applicable product information completeness
+F07 — Outdated product or service information
+G01 — Accessibility attributes
+G02 — Payment options
+G03 — Applicable facilities and amenities
+G04 — Delivery, pickup and service options
+H01 — Business name consistency
+H02 — Address consistency
+H03 — Telephone consistency
+H04 — Reputation baseline
+H05 — Review response baseline
+I01 — Authorised account permissions
+I02 — Google-suggested changes
+I03 — Available profile restriction information
