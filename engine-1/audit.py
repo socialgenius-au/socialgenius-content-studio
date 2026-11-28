@@ -7,6 +7,8 @@ import unicodedata
 from collections import Counter
 from urllib.parse import urlsplit
 
+from checks import CHECKS, distance, structured
+
 GROUPS = dict(zip("ABCDEFGHI", [
     "Identity and eligibility", "Location and maps", "Opening hours",
     "Contact and website", "Categories", "Description and services",
@@ -96,7 +98,7 @@ def valid_website(value):
 
 def applicable(code, location):
     kind = location["classification"]
-    if kind == "SERVICE_AREA" and code in {"B01", "B02", "B04", "B07", "B08", "H02"}:
+    if kind == "SERVICE_AREA" and code in {"B01", "B02", "B03", "B04", "B07", "B08", "H02"}:
         return False
     if kind == "STOREFRONT" and code == "B06":
         return False
@@ -105,7 +107,7 @@ def applicable(code, location):
 
 def automated(code, location):
     profile = location.get("observed", {})
-    confirmed = location.get("confirmed", {})
+    confirmed = confirmed_fields(location)
     if code == "A01" and location.get("eligibility") is not None:
         return "PASS" if location["eligibility"] else "FAIL"
     if code == "B05" and isinstance(profile.get("addressPublic"), bool):
@@ -117,6 +119,11 @@ def automated(code, location):
         return "PASS" if valid_website(url) and urlsplit(url).scheme == "https" else "FAIL"
     if code == "F02" and isinstance(profile.get("description"), str):
         return "PASS" if len(profile["description"]) <= 750 else "FAIL"
+    if code == "B03" and "coordinates" in profile and "coordinates" in confirmed:
+        try:
+            return "PASS" if distance(profile["coordinates"], confirmed["coordinates"]) <= 30 else "REVIEW_REQUIRED"
+        except (TypeError, ValueError):
+            return "UNABLE_TO_VERIFY"
     field = FIELDS.get(code)
     if field and field in confirmed and field in profile:
         try:
@@ -126,27 +133,59 @@ def automated(code, location):
     return "UNABLE_TO_VERIFY"
 
 
+def confirmed_fields(location):
+    confirmed = dict(location.get("confirmed", {}))
+    if all(confirmed.get(axis) is not None for axis in ("latitude", "longitude")):
+        confirmed["coordinates"] = [confirmed["latitude"], confirmed["longitude"]]
+    return confirmed
+
+
 def evaluate(location, codes=None):
     results = []
+    observed = location.get("observed", {})
+    confirmed = confirmed_fields(location)
+    safe = {key: value for key, value in observed.items() if key not in {"address", "coordinates"}} if location["classification"] == "SERVICE_AREA" else observed
     for code in RULES if codes is None else codes:
         rule = RULES[code]
         review = location.get("reviews", {}).get(code, {})
-        evidence = review.get("evidence", "").strip()
+        note = review.get("evidence", "").strip()
+        action = rule["manual"]
+        field = rule["field"]
+        missing, sources = [], []
+        current, proposed = safe.get(field), confirmed.get(field)
+        if code == "B05":
+            proposed = location["classification"] != "SERVICE_AREA"
         if not applicable(code, location):
-            status, evidence = "NOT_APPLICABLE", "Business classification or recorded applicability"
-        elif review.get("conflict") and evidence:
-            status = "REVIEW_REQUIRED"
-        elif review.get("status") in {"PASS", "FAIL", "REVIEW_REQUIRED"} and evidence:
-            status = review["status"]
+            status, reason = "NOT_APPLICABLE", "Excluded for this business type or declared applicability."
+            current = proposed = None
+        elif note and (review.get("conflict") or review.get("status") in {"PASS", "FAIL", "REVIEW_REQUIRED"}):
+            status = "REVIEW_REQUIRED" if review.get("conflict") else review["status"]
+            reason = note
+            sources = [{"source": "staff review", "recordedAt": review.get("at")}]
+        elif code in CHECKS:
+            status, missing, sources, action, reason = structured(code, location, safe)
         else:
             status = automated(code, location)
-            evidence = "Recorded business information" if status != "UNABLE_TO_VERIFY" else ""
-        field = rule["field"]
+            requirements = {"A01":["eligibility"],"B05":["observed.addressPublic"],
+                            "D05":["observed.website"],"F02":["observed.description"]}
+            if status == "UNABLE_TO_VERIFY":
+                missing = requirements.get(code, [side+"."+str(field) for side, data in (("observed",safe),("confirmed",confirmed)) if field not in data])
+                if not missing:
+                    missing = ["valid " + str(field) + " input"]
+                reason = "Required evidence is missing or invalid."
+            else:
+                reason = {"PASS":"The available inputs satisfy this check.", "FAIL":"The observed value did not satisfy the check.",
+                          "REVIEW_REQUIRED":"The observed and client-confirmed values differ."}[status]
+                sources = [{"source": "synthetic fixture" if location.get("demo") else "recorded profile data",
+                            "recordedAt": location.get("observedAt")}]
+                if field in confirmed:
+                    sources.append({"source":"client-confirmed information","recordedAt":location.get("confirmedAt")})
+            if field and status in {"FAIL","REVIEW_REQUIRED"} and proposed is not None:
+                action = f"Confirm the proposed {field} before applying it. Recheck the listing after the change."
         results.append({
-            **rule, "status": status, "evidence": evidence,
-            "current": location.get("observed", {}).get(field),
-            "proposed": location.get("confirmed", {}).get(field),
-            "action": rule["manual"] if status in {"FAIL", "REVIEW_REQUIRED", "UNABLE_TO_VERIFY"} else None,
+            **rule, "version":"2", "evidenceField":".".join(CHECKS[code][:2]) if code in CHECKS else None, "status":status, "evidence":reason, "sources":sources,
+            "missing":missing, "current":current, "proposed":proposed,
+            "action":action if status not in {"PASS","NOT_APPLICABLE"} else None,
         })
     return results
 

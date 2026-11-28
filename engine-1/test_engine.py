@@ -111,3 +111,37 @@ class API(unittest.TestCase):
         photo = self.client.get(store_path + "/front-photo", headers=staff)
         self.assertEqual(photo.headers["content-type"], "image/webp")
         self.assertEqual(Image.open(io.BytesIO(photo.content)).size, (40, 50))
+
+    def test_full_rule_scenarios_and_simulation(self):
+        expectations = {
+            "demo-2": {"PASS":42, "NOT_APPLICABLE":8},
+            "demo-3": {"PASS":49, "NOT_APPLICABLE":1},
+        }
+        for identifier, expected in expectations.items():
+            doc = self.client.get("/api/locations/"+identifier, headers=self.staff).json()
+            self.assertEqual(doc["fullAssessment"]["counts"], expected)
+            for row in doc["fullAssessment"]["results"]:
+                if row["status"] == "PASS":
+                    self.assertTrue(row["sources"], row["id"])
+                if row["status"] == "NOT_APPLICABLE":
+                    self.assertIsNone(row["current"])
+        staff = {"Authorization":"Bearer test-staff"}
+        simulation = self.client.post("/api/simulations", headers=staff).json()
+        owner = {"Authorization":"Bearer "+simulation["clientToken"]}
+        prefix = "/api/locations/"+simulation["id"]
+        before = self.client.get(prefix, headers=owner).json()
+        ten = ["A02","B01","B03","C01","D01","D03","E01","F04","F05","G01"]
+        self.assertEqual(len(before["fullAssessment"]["results"]),50)
+        self.assertEqual(self.client.get(prefix, headers=self.owner).status_code,404)
+        for code in ten:
+            self.assertIn(code, before["corrections"])
+            path = prefix+"/corrections/"+code
+            self.assertEqual(self.client.post(path+"/simulate",headers=staff,json={"decision":"simulate","version":1}).status_code,409)
+            self.assertEqual(self.client.post(path,headers=owner,json={"decision":"approve","version":1}).status_code,200)
+            result = self.client.post(path+"/simulate",headers=staff,json={"decision":"simulate","version":1})
+            self.assertEqual(result.json()["state"],"VERIFIED",result.text)
+            repeat = self.client.post(path+"/simulate",headers=staff,json={"decision":"simulate","version":1})
+            self.assertEqual(repeat.json()["history"],result.json()["history"])
+        after = self.client.get(prefix,headers=owner).json()
+        self.assertEqual(after["fullAssessment"]["counts"],{"PASS":49,"NOT_APPLICABLE":1})
+        self.assertEqual(after["next"],before["next"])

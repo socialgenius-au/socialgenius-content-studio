@@ -105,16 +105,17 @@ function App() {
   const isStaff = session.role === 'staff';
   const nav = isStaff ? staff : client;
   const [active,title] = nav.find(([path]) => path === route) || nav[0];
-  const latest = run || location?.audits[0];
+  const latest = location?.fullAssessment || location?.audits[0];
+  const shownAudit = run || latest;
   const tasks = Object.values(location?.corrections || {});
   const filtered = rows.filter(row => [row.name,row.city,row.industry].join(' ').toLowerCase().includes(search.toLowerCase())
     && (!filter || row.industry === filter) && (!country || row.country === country));
   function open(row) {setId(row.id);window.location.hash='audit';}
   const statistics = [
     ['Clients',new Set(rows.map(row => row.client)).size],['Locations', rows.length],
-    ['Healthy',rows.filter(row => row.audits[0]?.readiness === 'Healthy').length],
+    ['Healthy',rows.filter(row => (row.fullAssessment || row.audits[0])?.readiness === 'Healthy').length],
     ['Corrections', rows.reduce((count,row) => count + Object.keys(row.corrections).length,0)],
-    ['Critical reviews', rows.filter(row => row.audits[0]?.critical.length).length],
+    ['Critical reviews', rows.filter(row => (row.fullAssessment || row.audits[0])?.critical.length).length],
   ];
   const demoLabel = session.demo && <p className="banner">Demonstration workspace · fictional businesses and synthetic photos</p>;
   async function pdf() {
@@ -143,7 +144,7 @@ function App() {
           <select aria-label="Country" value={country} onChange={event => {setCountry(event.target.value);setPage(0);}}><option value="">All countries</option>{[...new Set(rows.map(row => row.country))].map(value => <option key={value}>{value}</option>)}</select></div>
           <div className="scroll"><table><thead><tr><th>Business</th><th>Industry</th><th>Location</th><th>Health</th><th>Coverage</th><th>Next audit</th><th>Readiness</th></tr></thead>
           <tbody>{filtered.slice(page*8,page*8+8).map(row => <tr key={row.id}><td><div className="business"><Photo row={row}/><button onClick={() => open(row)}>{row.name}</button></div></td>
-          <td>{row.industry}</td><td>{row.city}, {row.country}</td><td>{metric(row.audits[0]?.health)}</td><td>{metric(row.audits[0]?.coverage)}</td><td>{row.next || '—'}</td><td>{row.audits[0]?.readiness || 'Awaiting onboarding'}</td></tr>)}</tbody></table></div>
+          <td>{row.industry}</td><td>{row.city}, {row.country}</td><td>{metric((row.fullAssessment || row.audits[0])?.health)}</td><td>{metric((row.fullAssessment || row.audits[0])?.coverage)}</td><td>{row.next || '—'}</td><td>{(row.fullAssessment || row.audits[0])?.readiness || 'Awaiting onboarding'}</td></tr>)}</tbody></table></div>
           {!filtered.length && <p>No businesses match your search.</p>}<div className="actions"><button disabled={!page} onClick={() => setPage(page-1)}>Previous</button><button disabled={(page+1)*8 >= filtered.length} onClick={() => setPage(page+1)}>Next</button></div>
         </section>
       </>}
@@ -157,7 +158,12 @@ function App() {
           {[['name','Business name'],['city','City'],['country','Country code'],['timezone','Time zone'],['industry','Industry']].map(([name,text]) => <label key={name}>{text}<input name={name} required/></label>)}
           <label>Classification<select name="classification">{modes.map(mode => <option value={mode} key={mode}>{pretty(mode)}</option>)}</select></label>
           <label>Client<select name="client"><option value="">New client</option>{[...new Map(rows.map(row=>[row.client,row])).values()].map(row => <option value={row.client} key={row.client}>{row.name}</option>)}</select></label>
-          <button disabled={busy}>Register location</button></form>}</section>}
+          <button disabled={busy}>Register location</button></form>}
+        {!session.demo && <button disabled={busy} onClick={() => action(async () => {
+          const sandbox = await json('/simulations',{method:'POST'});
+          await refresh();open({id:sandbox.id});
+          setNotice('Synthetic approver access key (expires in 24 hours): '+sandbox.clientToken);
+        })}>Create isolated correction simulation</button>}</section>}
       {active !== 'portfolio' && active !== 'connection' && !location && <section>{id ? 'Loading location…' : 'No location selected.'}</section>}
       {active === 'dashboard' && location && <><section><div><h2>{location.name}</h2><p>{location.city} · {pretty(location.classification)}</p><p>{session.demo ? 'Sample profile' : 'Google connection unavailable'}</p><a href="#approvals" className="button">View pending approvals</a></div></section><Summary latest={latest}/><section><p>Last audit {latest?.at.slice(0,10) || '—'}</p><p>Next audit {location.next || 'Unscheduled'}</p><p>{tasks.filter(task => task.state === 'AWAITING_APPROVAL').length} pending approvals</p></section></>}
       {active === 'information' && location && <section><h2>Confirm business information</h2>{location.confirmationDue && <p className="banner">Please confirm your business information before {location.confirmationDue}.</p>}<form className="form-grid" onSubmit={event => {
@@ -174,9 +180,19 @@ function App() {
         {kind === 'exception' && <select aria-label="Exception type" value={exception} onChange={event => setException(event.target.value)}>{['hours','address','holiday','website','access','verification','restriction','suggestion','customer'].map(value => <option key={value}>{value}</option>)}</select>}
         <button disabled={busy} onClick={() => action(async () => {setRun(await json(target+'/audits',{method:'POST',body:JSON.stringify({kind,exception:kind === 'exception' ? exception : null})}));if (!session.demo) {setLocation(await json(target));await refresh();}})}>Run audit</button></div></div></section>
         <Summary latest={latest}/>
-        {latest && <section><h2>Rule results</h2><input placeholder="Search rules" aria-label="Search rules" value={search} onChange={event => setSearch(event.target.value)}/>
-          {Array.from(new Set(latest.results.map(rule => rule.category))).map(category => <details key={category} open><summary>{category}</summary>
-          {latest.results.filter(rule => rule.category === category && (rule.id+' '+rule.name).toLowerCase().includes(search.toLowerCase())).map(rule => <details className="rule" key={rule.id}><summary>{rule.id} {rule.name}<span className={'badge '+rule.status}>{pretty(rule.status)}</span></summary><p>{rule.evidence || 'Evidence unavailable'}</p>{rule.field && <p>Recorded {label(rule.current)} · Confirmed {label(rule.proposed)}</p>}{rule.action && <p>{rule.action}</p>}<a href={rule.policy}>Google guidance</a>
+        {shownAudit && <section><h2>Rule results</h2><input placeholder="Search rules" aria-label="Search rules" value={search} onChange={event => setSearch(event.target.value)}/>
+          {Array.from(new Set(shownAudit.results.map(rule => rule.category))).map(category => <details key={category} open><summary>{category}</summary>
+          {shownAudit.results.filter(rule => rule.category === category && (rule.id+' '+rule.name).toLowerCase().includes(search.toLowerCase())).map(rule => <details className="rule" key={rule.id}><summary>{rule.id} {rule.name}<span className={'badge '+rule.status}>{pretty(rule.status)}</span></summary><p>{rule.evidence || 'Evidence unavailable'}</p>
+          {!!rule.missing?.length && <><p>Needed: {rule.missing.join(', ')}</p><button onClick={() => action(async () => {const draft = await json(target+'/requests/'+rule.id);setNotice(draft.message);})}>Prepare information request</button></>}
+          {rule.sources?.map((entry,index) => <p key={index}>{entry.source}{entry.reference && ' · '+entry.reference}{entry.recordedAt && ' · '+entry.recordedAt.slice(0,10)}</p>)}{rule.field && <p>Recorded {label(rule.current)} · Confirmed {label(rule.proposed)}</p>}{rule.action && <p>{rule.action}</p>}<a href={rule.policy}>Google guidance</a>
+          {!session.demo && rule.evidenceField && rule.status !== 'NOT_APPLICABLE' && <form className="actions" onSubmit={event => {
+            event.preventDefault();
+            const input = new FormData(event.currentTarget);
+            action(async () => {
+              await json(target+'/evidence',{method:'PUT',body:JSON.stringify({rule:rule.id,value:JSON.parse(input.get('value')),reference:input.get('reference')})});
+              setNotice('Structured evidence saved. Run an audit to update the assessment.');
+            });
+          }}><label>{rule.evidenceField}<input name="value" placeholder='JSON value, e.g. "VERIFIED"' required/></label><label>Evidence reference<input name="reference" minLength={5} required/></label><button disabled={busy}>Save structured evidence</button></form>}
           {!session.demo && rule.status !== 'NOT_APPLICABLE' && <form className="actions" onSubmit={event => {
             event.preventDefault();const review = Object.fromEntries(new FormData(event.currentTarget));
             action(async () => {await json(target+'/reviews/'+rule.id,{method:'PUT',body:JSON.stringify(review)});setNotice('Evidence saved for the next audit.');});
@@ -184,10 +200,13 @@ function App() {
       </>}
       {(active === 'corrections' || active === 'approvals') && location && <section><h2>Correction queue</h2>{!tasks.length && <p>No corrections yet.</p>}
         {tasks.map(original => {const task=decisions[original.id] || original; return <article className="correction" key={task.id}><div className="section-head"><h3>{task.id}</h3><span className="badge">{pretty(task.state)}</span></div>
-          <div className="metrics"><div>Current<strong>{label(task.current)}</strong></div><div>Proposed<strong>{label(task.proposed)}</strong></div></div><p>{task.evidence}</p>
+          <div className="metrics"><div>Current<strong>{label(task.current)}</strong></div><div>Proposed<strong>{label(task.proposed)}</strong></div></div><p>{task.evidence}</p>{task.action && <p>{task.action}</p>}
           {!isStaff && task.state === 'AWAITING_APPROVAL' && <div className="actions">{[['approve','Approve'],['reject','Reject'],['changes','Request changes']].map(([decision,title]) => <button key={decision} disabled={busy || decision === 'approve' && task.proposed == null} onClick={() => action(async () => {
             const updated=await json(target+'/corrections/'+task.id,{method:'POST',body:JSON.stringify({decision,version:task.version})});setDecisions(previous => ({...previous,[task.id]:updated}));
-          })}>{title}</button>)}</div>}{task.history.map(entry => <p key={entry.at}>{entry.at.slice(0,10)} · {pretty(entry.state)} · v{entry.version}</p>)}</article>;})}</section>}
+          })}>{title}</button>)}</div>}{isStaff && location.simulation && task.state === 'APPROVED' && <button disabled={busy} onClick={() => action(async () => {
+            await json(target+'/corrections/'+task.id+'/simulate',{method:'POST',body:JSON.stringify({version:task.version,decision:'simulate'})});
+            setLocation(await json(target));
+          })}>Simulate approved correction</button>}{task.history.map(entry => <p key={entry.at}>{entry.at.slice(0,10)} · {pretty(entry.state)} · v{entry.version}</p>)}</article>;})}</section>}
       {active === 'reports' && location && <><Summary latest={latest}/><section><div className="section-head"><h2>Audit history</h2><button disabled={busy} onClick={pdf}>Download PDF</button></div>
         <p>Next audit {location.next || 'Unscheduled'}</p>{!location.audits.length && <p>No completed audits yet.</p>}
         <div className="scroll"><table><thead><tr><th>Date</th><th>Trigger</th><th>Health</th><th>Coverage</th><th>Readiness</th></tr></thead><tbody>{location.audits.map(audit => <tr key={audit.id}><td>{audit.at.slice(0,10)}</td><td>{audit.kind}</td><td>{metric(audit.health)}</td><td>{metric(audit.coverage)}</td><td>{audit.readiness}</td></tr>)}</tbody></table></div></section></>}
@@ -196,6 +215,6 @@ function App() {
 }
 function Summary({latest}) {
   if (!latest) return <section>No audit results yet.</section>;
-  return <div className="metrics">{[['Verified health',metric(latest.health)],['Audit coverage',metric(latest.coverage)],['Readiness',latest.readiness],['Critical checks',latest.critical.length]].map(([key,value]) => <div className="card" key={key}><span>{key}</span><strong>{value}</strong></div>)}</div>;
+  return <div className="metrics">{[['Readiness',latest.readiness],['Audit coverage',metric(latest.coverage)],['Health of verified checks',metric(latest.health)],['Critical checks',latest.critical.length]].map(([key,value]) => <div className="card" key={key}><span>{key}</span><strong>{value}</strong></div>)}</div>;
 }
 createRoot(document.getElementById('root')).render(<App/>);

@@ -2,6 +2,7 @@ import asyncio
 import datetime as dt
 import logging
 import io
+import hashlib
 import json
 import os
 import secrets
@@ -17,12 +18,15 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import BaseModel, Field, model_validator
 from reportlab.pdfgen import canvas
 
-from audit import EXCEPTIONS, RULES, evaluate, next_quarter, score
+from audit import EXCEPTIONS, RULES, confirmed_fields, evaluate, next_quarter, score
+from checks import CHECKS
+from fixtures import fixture
 
 ROOT = Path(__file__).parent
 DATABASE_URL = os.getenv("DATABASE_URL")
 MODES = {"STOREFRONT", "SERVICE_AREA", "HYBRID", "INELIGIBLE_OR_REVIEW"}
 LOGGER = logging.getLogger(__name__)
+LAST_SCHEDULE_TICK = None
 DEMO = os.getenv("ENGINE_DEMO") == "1"
 STAFF_KEY = os.getenv("ENGINE_STAFF_KEY")
 CLIENT_KEY = os.getenv("ENGINE_CLIENT_KEY")
@@ -64,10 +68,10 @@ def save(connection, location):
     query(connection, "UPDATE locations SET data = ? WHERE id = ?", json.dumps(location), location["id"])
 
 
-def run(location, kind, exception=None):
+def run(location, kind, exception=None, codes=None):
     now = stamp()
     audit_id = secrets.token_hex(8)
-    results = evaluate(location, EXCEPTIONS[exception] if exception else None)
+    results = evaluate(location, EXCEPTIONS[exception] if exception else codes)
     for result in results:
         result.update(auditId=audit_id, locationId=location["id"], evaluatedAt=now)
         code = result["id"]
@@ -75,7 +79,8 @@ def run(location, kind, exception=None):
             continue
         previous = location["corrections"].get(code)
         values = {key: result[key] for key in ("current", "proposed", "evidence")}
-        if previous and all(previous[key] == value for key, value in values.items()):
+        values.update(action=result["action"], sources=result["sources"])
+        if previous and all(previous.get(key) == value for key, value in values.items()):
             continue
         location["corrections"][code] = {
             **values, "id": code, "state": "AWAITING_APPROVAL",
@@ -84,6 +89,14 @@ def run(location, kind, exception=None):
         }
     record = {"id": audit_id, "kind": kind, "at": now, "results": results, **score(results)}
     location["audits"].insert(0, record)
+    del location["audits"][100:]
+    prior = location.get("fullAssessment")
+    if kind in {"onboarding", "quarterly"}:
+        location["fullAssessment"] = record
+    elif prior:
+        updated = {row["id"]: row for row in results}
+        merged = [updated.get(row["id"], row) for row in prior["results"]]
+        location["fullAssessment"] = {**prior, **score(merged), "results":merged, "at":now}
     if kind in {"onboarding", "quarterly"}:
         today = dt.datetime.now(ZoneInfo(location["timezone"])).date()
         location["next"] = next_quarter(today).isoformat()
@@ -115,17 +128,32 @@ def seed(connection):
             observed={"name": name, "phone": "+61 2 5550 0101", "addressPublic": mode != "SERVICE_AREA"},
             eligibility=index != 10, demo=True, audits=[], corrections={},
         )
+        if index in {1,2,3}:
+            fixture(location, index == 1, stamp())
         run(location, "onboarding")
+        existing = query(connection, "SELECT data FROM locations WHERE id = ?", location["id"]).fetchone()
+        if existing and index in {1,2,3}:
+            previous = json.loads(existing[0])
+            if previous.get("demo") and previous.get("fixtureVersion") != location["fixtureVersion"]:
+                location["audits"].extend(previous.get("audits", []))
+                location["next"] = previous.get("next", location["next"])
+                save(connection, location)
         query(connection, "INSERT INTO locations VALUES (?, ?, ?) ON CONFLICT(id) DO NOTHING",
               location["id"], tenant, json.dumps(location))
 
 
 def process_schedule():
     with database() as connection:
+        query(connection, "DELETE FROM identities WHERE expires_at <= ?", stamp())
         ids = [row[0] for row in query(connection, "SELECT id FROM locations")]
     for location_id in ids:
         with database() as connection:
             location = get(connection, location_id, None, edit=True)
+            if location.get("simulation") and location["deleteAfter"] <= stamp():
+                query(connection, "DELETE FROM location_photos WHERE location_id = ?", location_id)
+                query(connection, "DELETE FROM identities WHERE tenant = ?", location["client"])
+                query(connection, "DELETE FROM locations WHERE id = ?", location_id)
+                continue
             if location.get("demo") or not location.get("next"):
                 continue
             today = dt.datetime.now(ZoneInfo(location["timezone"])).date()
@@ -140,17 +168,21 @@ def process_schedule():
 
 
 async def scheduler():
+    global LAST_SCHEDULE_TICK
     while True:
         try:
             await asyncio.to_thread(process_schedule)
+            LAST_SCHEDULE_TICK = stamp()
         except Exception:
-            LOGGER.error("Engine 1 quarterly scheduler run failed")
+            LOGGER.exception("Engine 1 quarterly scheduler run failed")
         await asyncio.sleep(900)
 
 
 @asynccontextmanager
 async def lifespan(app):
     with database() as connection:
+        if DATABASE_URL:
+            query(connection, "SELECT pg_advisory_xact_lock(73825131)")
         for migration in sorted((ROOT / "migrations").glob("*.sql")):
             query(connection, migration.read_text())
         if DEMO:
@@ -169,12 +201,18 @@ app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
 
 def session(authorization: str = Header(default="")):
     value = authorization.removeprefix("Bearer ")
+    if value:
+        digest = hashlib.sha256(value.encode()).hexdigest()
+        with database() as connection:
+            row = query(connection, "SELECT id, role, tenant, expires_at FROM identities WHERE token_hash = ?", digest).fetchone()
+        if row and row[3] > stamp():
+            return (row[1], row[2], row[0])
     if STAFF_KEY and secrets.compare_digest(value, STAFF_KEY):
-        return ("staff", None)
+        return ("staff", None, "legacy-staff")
     if CLIENT_KEY and CLIENT_ID and secrets.compare_digest(value, CLIENT_KEY):
-        return ("client", CLIENT_ID)
+        return ("client", CLIENT_ID, "legacy-client")
     if DEMO and value in {"demo-staff", "demo-client"}:
-        return ("demo", "demo-1" if value == "demo-client" else None)
+        return ("demo", "demo-1" if value == "demo-client" else None, value)
     raise HTTPException(401, "Enter a valid access key")
 
 
@@ -187,7 +225,7 @@ def enforce(actor, location):
 def health():
     with database() as connection:
         query(connection, "SELECT 1").fetchone()
-    return {"status": "ready", "demo": DEMO, "mapsEmbedKey": os.getenv("ENGINE_MAPS_EMBED_KEY", "")}
+    return {"status": "ready", "demo": DEMO, "mapsEmbedKey": os.getenv("ENGINE_MAPS_EMBED_KEY", ""), "schedulerLastSuccessfulTick": LAST_SCHEDULE_TICK}
 
 
 @app.get("/api/session")
@@ -200,7 +238,7 @@ def locations(actor=Depends(session)):
     with database() as connection:
         rows = query(connection, "SELECT data FROM locations WHERE tenant = ?", actor[1]) if actor[1] else query(connection, "SELECT data FROM locations")
         data = [json.loads(row[0]) for row in rows]
-    return [{**row, "audits": [{key: value for key, value in audit.items() if key != "results"} for audit in row["audits"][:1]]}
+    return [{**row, "fullAssessment": (None if not row.get("fullAssessment") else {k:v for k,v in row["fullAssessment"].items() if k != "results"}), "audits": [{key: value for key, value in audit.items() if key != "results"} for audit in row["audits"][:1]]}
             for row in data if row.get("demo", False) == (actor[0] == "demo")]
 
 
@@ -327,9 +365,16 @@ def confirmation(location_id: str, body: ProfileInput, actor=Depends(session)):
         new = body.model_dump(exclude_defaults=True)
         for code, task in location["corrections"].items():
             field = RULES[code]["field"]
-            if field and previous.get(field) != new.get(field):
-                task.update(proposed=new.get(field), version=task["version"] + 1, state="AWAITING_APPROVAL")
-        location["confirmed"] = new
+            if field == "coordinates":
+                candidate = confirmed_fields({"confirmed": new}).get(field)
+            else:
+                candidate = new.get(field, previous.get(field)) if field not in {"phone","website","hours","address"} else new.get(field)
+            if field and task.get("proposed") != candidate and (field in new or field in {"phone","website","hours","address","coordinates"}):
+                task.update(proposed=candidate, version=task["version"] + 1, state="AWAITING_APPROVAL")
+        location["confirmed"] = {**previous, **new}
+        for key in ("phone","website","hours","address","latitude","longitude"):
+            if key not in new:
+                location["confirmed"].pop(key, None)
         location["confirmedAt"] = stamp()
         location.pop("confirmationDue", None)
         save(connection, location)
@@ -408,10 +453,144 @@ def decision(location_id: str, code: str, body: Decision, actor=Depends(session)
             raise HTTPException(422, "A proposed value is required before approval")
         task["state"] = states[body.decision]
         task["history"].append({"state": task["state"], "version": body.version, "at": stamp(),
-                                "actor": actor[1], "approvedValue": task["proposed"] if body.decision == "approve" else None})
+                                "actor": actor[2], "approvedValue": task["proposed"] if body.decision == "approve" else None})
         if not location.get("demo"):
             save(connection, location)
     return task
+
+
+class IdentityInput(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    role: str
+    tenant: str | None = None
+
+
+@app.post("/api/identities", status_code=201)
+def create_identity(body: IdentityInput, actor=Depends(session)):
+    if actor[0] != "staff" or actor[1] or actor[2] != "legacy-staff":
+        raise HTTPException(403, "Identity administrator required")
+    if body.role not in {"staff","client"} or (body.role == "client") != bool(body.tenant):
+        raise HTTPException(422, "A client identity requires a tenant")
+    token = secrets.token_urlsafe(32)
+    identity = secrets.token_hex(16)
+    with database() as connection:
+        if body.tenant:
+            row = query(connection, "SELECT data FROM locations WHERE tenant = ?", body.tenant).fetchone()
+            if not row or json.loads(row[0]).get("demo"):
+                raise HTTPException(404, "Tenant unavailable")
+        query(connection, "INSERT INTO identities VALUES (?,?,?,?,?,?)", identity, body.name, body.role,
+              body.tenant, hashlib.sha256(token.encode()).hexdigest(),
+              (dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=30)).isoformat())
+    return {"id":identity,"token":token}
+
+
+@app.delete("/api/identities/{identity_id}", status_code=204)
+def revoke_identity(identity_id: str, actor=Depends(session)):
+    if actor[0] != "staff" or actor[2] != "legacy-staff":
+        raise HTTPException(403, "Identity administrator required")
+    with database() as connection:
+        query(connection, "DELETE FROM identities WHERE id = ?", identity_id)
+
+
+@app.post("/api/simulations", status_code=201)
+def create_simulation(actor=Depends(session)):
+    if actor[0] != "staff" or actor[1]:
+        raise HTTPException(403, "Staff access required")
+    identity = secrets.token_hex(16)
+    identifier = secrets.token_hex(12)
+    token = secrets.token_urlsafe(32)
+    expires = dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=1)
+    location = dict(id=identifier, client=identifier, name="Harbour Appliance Co. (simulation)",
+                    city="Sydney", country="AU", timezone="Australia/Sydney",
+                    classification="STOREFRONT", industry="Appliances", simulation=True,
+                    deleteAfter=expires.isoformat(), audits=[], corrections={})
+    fixture(location, True, stamp())
+    run(location, "onboarding")
+    with database() as connection:
+        query(connection, "INSERT INTO locations VALUES (?,?,?)", identifier, identifier, json.dumps(location))
+        query(connection, "INSERT INTO identities VALUES (?,?,?,?,?,?)", identity, "Synthetic approver", "client",
+              identifier, hashlib.sha256(token.encode()).hexdigest(), expires.isoformat())
+    return {"id":identifier, "clientToken":token}
+
+
+class EvidenceInput(BaseModel):
+    rule: str
+    value: object
+    reference: str = Field(min_length=5, max_length=500)
+
+
+@app.put("/api/locations/{location_id}/evidence")
+def record_evidence(location_id: str, body: EvidenceInput, actor=Depends(session)):
+    if actor[1] or actor[0] == "demo":
+        raise HTTPException(403, "Staff access required")
+    if body.rule not in CHECKS or len(json.dumps(body.value)) > 10000:
+        raise HTTPException(422, "Unknown evidence field or oversized value")
+    with database() as connection:
+        location = get(connection, location_id, None, edit=True)
+        enforce(actor, location)
+        source, key, *_ = CHECKS[body.rule]
+        location.setdefault("evidence", {}).setdefault(source, {})[key] = {
+            "value":body.value,"source":source,"reference":body.reference,"recordedAt":stamp(),
+        }
+        result = evaluate(location, [body.rule])[0]
+        if result["missing"] and result["missing"][0].startswith("valid "):
+            raise HTTPException(422, "Evidence format is invalid")
+        save(connection, location)
+    return result
+
+
+@app.post("/api/locations/{location_id}/corrections/{code}/simulate")
+def simulate(location_id: str, code: str, body: Decision, actor=Depends(session)):
+    if actor[1] or actor[0] == "demo":
+        raise HTTPException(403, "Staff access required")
+    with database() as connection:
+        location = get(connection, location_id, None, edit=True)
+        enforce(actor, location)
+        if not location.get("simulation"):
+            raise HTTPException(409, "Simulation is available only for isolated synthetic records")
+        task = location["corrections"].get(code)
+        if not task or task["version"] != body.version:
+            raise HTTPException(409, "Correction version is no longer current")
+        if task["state"] == "VERIFIED":
+            return task
+        field = RULES[code]["field"]
+        if task["state"] != "APPROVED" or not field or task["proposed"] is None:
+            raise HTTPException(409, "A current approved and supported proposal is required")
+        if location["observed"].get(field) != task["current"]:
+            raise HTTPException(409, "Observed value changed since approval")
+        for state in ("SUBMITTED","SIMULATED_RESULT"):
+            task["history"].append({"state":state,"at":stamp(),"version":body.version})
+        location["observed"][field] = task["proposed"]
+        location["observedAt"] = stamp()
+        mirrored = {"hours":"weeklyIntervals", "description":"description"}.get(field)
+        if mirrored:
+            item = location["evidence"]["profile"][mirrored]
+            item.update(value=task["proposed"], recordedAt=location["observedAt"])
+        related = {"name":["A03","H01"],"phone":["H03"],"address":["D06","H02"],
+                   "category":["E03","E04"],"hours":["C02"],"description":["F01","F02","F03"],
+                   "services":["F07"]}.get(field, [])
+        record = run(location, "verification", codes=[code, *related])
+        state = "VERIFIED" if record["results"][0]["status"] == "PASS" else "VERIFICATION_FAILED"
+        task["state"] = state
+        task["history"].append({"state":state,"at":stamp(),"version":body.version,"auditId":record["id"]})
+        location["corrections"][code] = task
+        for result in record["results"][1:]:
+            check = location["corrections"].get(result["id"])
+            if check and result["status"] == "PASS":
+                check["state"] = "RESOLVED_BY_RECHECK"
+        save(connection, location)
+        return task
+
+
+@app.get("/api/locations/{location_id}/requests/{code}")
+def request_draft(location_id: str, code: str, actor=Depends(session)):
+    location = location_detail(location_id, actor)
+    if code not in RULES:
+        raise HTTPException(404, "Unknown check")
+    result = evaluate(location, [code])[0]
+    if not result["missing"]:
+        raise HTTPException(409, "This check has no missing inputs")
+    return {"delivery":"draft","message":f"Could you provide {', '.join(result['missing'])} for {location['name']}? This will help us check {result['name'].lower()}."}
 
 
 @app.get("/api/locations/{location_id}/report.pdf")
