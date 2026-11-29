@@ -43,7 +43,7 @@ function App() {
   function locationHash() { return window.location.hash.slice(1); }
   async function api(path, options = {}, token = key) {
     const response = await fetch('/api' + path,{...options,headers:{Authorization:'Bearer ' + token,'Content-Type':'application/json'}});
-    if (!response.ok) throw new Error((await response.json()).detail?.toString() || 'Request failed.');
+    if (!response.ok) {const detail=(await response.json()).detail;throw new Error(Array.isArray(detail)?detail.map(item=>item.msg || JSON.stringify(item)).join('; '):typeof detail==='object'&&detail!==null?JSON.stringify(detail):detail || 'Request failed.');}
     return response;
   }
   const json = async (...args) => (await api(...args)).json();
@@ -157,7 +157,7 @@ function App() {
           const classification = new FormData(event.currentTarget).get('classification');
           action(async () => {
             const updated = await json(target+'/information',{method:'PUT',body:JSON.stringify({...location.confirmed,classification})});
-            setLocation(updated);setNotice('Classification saved.');
+            setLocation(updated);setInformation(updated.confirmed);setNotice('Classification saved.');
           });
         }}><label>Confirm how customers are served<select name="classification" defaultValue={location.classification}>
           {modes.map(mode => <option key={mode} value={mode}>{pretty(mode)}</option>)}
@@ -180,14 +180,14 @@ function App() {
         })}>Create isolated correction simulation</button>}</section>}
       {active !== 'portfolio' && active !== 'connection' && !location && <section>{id ? 'Loading location…' : 'No location selected.'}</section>}
       {active === 'dashboard' && location && <><section><div><h2>{location.name}</h2><p>{location.city} · {pretty(location.classification)}</p><p>{session.demo ? 'Sample profile' : 'Google connection unavailable'}</p><a href="#approvals" className="button">View pending approvals</a></div></section><Summary latest={latest}/><section><p>Last assessed {latest?.at.slice(0,10) || '—'}</p><p>Next audit {location.next || 'Unscheduled'}</p><p>{tasks.filter(task => task.state === 'AWAITING_APPROVAL').length} pending approvals</p></section></>}
-      {active === 'information' && location && <section><h2>Confirm business information</h2>{location.confirmationDue && <p className="banner">Please confirm your business information before {location.confirmationDue}.</p>}<form className="form-grid" onSubmit={event => {
-        event.preventDefault();action(async () => {setLocation(await json(target+'/information',{method:'PUT',body:JSON.stringify({...information,latitude:information.latitude === '' ? null : information.latitude,longitude:information.longitude === '' ? null : information.longitude})}));setNotice('Business information saved.');});
+      {(active === 'information' || (active === 'connection' && isStaff && !session.demo)) && location && <section><h2>Confirm business information</h2><p>Owner-supplied information, not Google-verified. Public address and pin are available only for storefront and hybrid businesses.</p>{location.confirmationDue && <p className="banner">Please confirm your business information before {location.confirmationDue}.</p>}<form className="form-grid" onSubmit={event => {
+        event.preventDefault();action(async () => {const payload={...information,latitude:information.latitude === '' ? null : information.latitude,longitude:information.longitude === '' ? null : information.longitude};if(!['STOREFRONT','HYBRID'].includes(location.classification)){delete payload.address;delete payload.latitude;delete payload.longitude;}const updated=await json(target+'/information',{method:'PUT',body:JSON.stringify(payload)});setLocation(updated);setInformation(updated.confirmed);setNotice('Business information saved.');});
       }}>{[['name','Business name'],['phone','Telephone'],['website','Website'],['hours','Opening hours']].map(([key,title]) => <label key={key}>{title}<input value={information[key] || ''} required={key === 'name'} readOnly={session.demo} onChange={event => setInformation({...information,[key]:event.target.value})}/></label>)}
       {!session.demo && ['STOREFRONT','HYBRID'].includes(location.classification) && <>
         <label>Public street address<input value={information.address || ''} maxLength={500} onChange={event => setInformation({...information,address:event.target.value})}/></label>
         {[['latitude','Map latitude',85],['longitude','Map longitude',180]].map(([key,title,limit]) => <label key={key}>{title}<input type="number" step="any" min={-limit} max={limit} value={information[key] ?? ''} onChange={event => setInformation({...information,[key]:event.target.value})}/></label>)}
       </>}
-      {!session.demo && <button disabled={busy}>Confirm information</button>}</form>{session.demo && <figure><img loading="lazy" src="/demo-assets/opening-hours.webp" alt="Synthetic opening-hours sign"/><figcaption>Sample evidence photograph</figcaption></figure>}</section>}
+      {!session.demo && <button disabled={busy}>Save business information</button>}</form>{session.demo && <figure><img loading="lazy" src="/demo-assets/opening-hours.webp" alt="Synthetic opening-hours sign"/><figcaption>Sample evidence photograph</figcaption></figure>}</section>}
       {active === 'audit' && location && <>
         <section><div className="section-head"><div><h2>{location.name}</h2><p>Next audit {location.next || 'Unscheduled'}</p></div>
         <div className="actions"><select aria-label="Audit trigger" value={kind} onChange={event => setKind(event.target.value)}>{['onboarding','quarterly','exception'].map(value => <option key={value}>{value}</option>)}</select>
