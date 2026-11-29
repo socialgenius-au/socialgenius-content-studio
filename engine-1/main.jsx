@@ -104,7 +104,7 @@ function App() {
       <button onClick={() => signIn('demo-client')}>Explore client demo</button></div>}</main>;
   const isStaff = session.role === 'staff';
   const nav = isStaff ? staff : client;
-  const [active,title] = nav.find(([path]) => path === route) || nav[0];
+  const [active,title] = isStaff && !session.demo && route === 'add-client' ? ['add-client','Add client'] : nav.find(([path]) => path === route) || nav[0];
   const latest = location?.fullAssessment || location?.audits[0];
   const shownAudit = run || latest;
   const tasks = Object.values(location?.corrections || {});
@@ -133,12 +133,12 @@ function App() {
       <button className="signout" onClick={() => {sessionStorage.removeItem('engine-key');window.location.reload();}}>Sign out</button>
     </aside>
     <main><header><div><p className="eyebrow">GOOGLE BUSINESS PROFILE HEALTH</p><h1>{title}</h1></div>
-      {rows.length > 0 && active !== 'portfolio' && <label>Location<select value={id} onChange={event => setId(event.target.value)}>
+      {rows.length > 0 && !['portfolio','add-client'].includes(active) && <label>Location<select value={id} onChange={event => setId(event.target.value)}>
       {rows.map(row => <option key={row.id} value={row.id}>{row.name} · {row.city}</option>)}</select></label>}</header>
       {demoLabel}{error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
       {active === 'portfolio' && <>
         <div className="metrics">{statistics.map(([name,count]) => <div className="card" key={name}><span>{name}</span><strong>{count}</strong></div>)}</div>
-        <section><div className="section-head"><h2>Client portfolio</h2><a className="button" href="#connection">Add client</a></div>
+        <section><div className="section-head"><h2>Client portfolio</h2>{!session.demo && <a className="button" href="#add-client">Add client</a>}</div>
           <div className="actions"><input aria-label="Search portfolio" placeholder="Search business, industry or location" value={search} onChange={event => {setSearch(event.target.value);setPage(0);}}/>
           <select aria-label="Industry" value={filter} onChange={event => {setFilter(event.target.value);setPage(0);}}><option value="">All industries</option>{[...new Set(rows.map(row => row.industry))].map(value => <option key={value}>{value}</option>)}</select>
           <select aria-label="Country" value={country} onChange={event => {setCountry(event.target.value);setPage(0);}}><option value="">All countries</option>{[...new Set(rows.map(row => row.country))].map(value => <option key={value}>{value}</option>)}</select></div>
@@ -151,6 +151,14 @@ function App() {
       {location && ['connection','audit','dashboard','information'].includes(active) && <LocationPanel location={location} mapsKey={mapsKey} uploadedPhoto={uploadedPhoto?.id === id ? uploadedPhoto.url : null} busy={busy} uploadPhoto={file => action(async () => {
         await api(target+'/front-photo',{method:'PUT',body:file});setPhotoRevision(previous => previous+1);setNotice('Business photo saved.');
       })}/>}
+      {active === 'add-client' && <section><h2>Register a new client</h2><p>Create a separate business account. Existing client information is not changed.</p>        {
+          <form className="form-grid" onSubmit={event => {event.preventDefault();const data = Object.fromEntries(new FormData(event.currentTarget)); if (!data.client) delete data.client;
+          action(async () => {const row = await json('/locations',{method:'POST',body:JSON.stringify(data)});await refresh();setId(row.id);window.location.hash="connection";});}}>
+          {[['name','Business name'],['city','City'],['country','Country code'],['timezone','Time zone'],['industry','Industry']].map(([name,text]) => <label key={name}>{text}<input name={name} required/></label>)}
+          <label>Classification<select name="classification">{modes.map(mode => <option value={mode} key={mode}>{pretty(mode)}</option>)}</select></label>
+          <label>Client<select name="client"><option value="">New client</option></select></label>
+          <button disabled={busy}>Register location</button></form>}
+<a href="#portfolio">Cancel</a></section>}
       {active === 'connection' && <section><h2>Register a location</h2>{location?.pilot ? <><p>Smplee Packaging · read-only Google Business Profile pilot.</p>
         <form className="actions" onSubmit={event => {
           event.preventDefault();
@@ -166,19 +174,12 @@ function App() {
           const auth = await json('/pilot/google/start',{method:'POST'});
           window.location.assign(auth.url);
         })}>Authorise Google read and run pilot audit</button></> : <p>Google access is available for the authorised pilot location.</p>}
-        {session.demo ? <p>Select a demonstration location above to inspect its audit.</p> :
-          <form className="form-grid" onSubmit={event => {event.preventDefault();const data = Object.fromEntries(new FormData(event.currentTarget)); if (!data.client) delete data.client;
-          action(async () => {const row = await json('/locations',{method:'POST',body:JSON.stringify(data)});await refresh();open(row);});}}>
-          {[['name','Business name'],['city','City'],['country','Country code'],['timezone','Time zone'],['industry','Industry']].map(([name,text]) => <label key={name}>{text}<input name={name} required/></label>)}
-          <label>Classification<select name="classification">{modes.map(mode => <option value={mode} key={mode}>{pretty(mode)}</option>)}</select></label>
-          <label>Client<select name="client"><option value="">New client</option>{[...new Map(rows.map(row=>[row.client,row])).values()].map(row => <option value={row.client} key={row.client}>{row.name}</option>)}</select></label>
-          <button disabled={busy}>Register location</button></form>}
         {!session.demo && <button disabled={busy} onClick={() => action(async () => {
           const sandbox = await json('/simulations',{method:'POST'});
           await refresh();open({id:sandbox.id});
           setNotice('Synthetic approver access key (expires in 24 hours): '+sandbox.clientToken);
         })}>Create isolated correction simulation</button>}</section>}
-      {active !== 'portfolio' && active !== 'connection' && !location && <section>{id ? 'Loading location…' : 'No location selected.'}</section>}
+      {!['portfolio','connection','add-client'].includes(active) && !location && <section>{id ? 'Loading location…' : 'No location selected.'}</section>}
       {active === 'dashboard' && location && <><section><div><h2>{location.name}</h2><p>{location.city} · {pretty(location.classification)}</p><p>{session.demo ? 'Sample profile' : 'Google connection unavailable'}</p><a href="#approvals" className="button">View pending approvals</a></div></section><Summary latest={latest}/><section><p>Last assessed {latest?.at.slice(0,10) || '—'}</p><p>Next audit {location.next || 'Unscheduled'}</p><p>{tasks.filter(task => task.state === 'AWAITING_APPROVAL').length} pending approvals</p></section></>}
       {(active === 'information' || (active === 'connection' && isStaff && !session.demo)) && location && <section><h2>Confirm business information</h2><p>Owner-supplied information, not Google-verified. Public address and pin are available only for storefront and hybrid businesses.</p>{location.confirmationDue && <p className="banner">Please confirm your business information before {location.confirmationDue}.</p>}<form className="form-grid" onSubmit={event => {
         event.preventDefault();action(async () => {const payload={...information,latitude:information.latitude === '' ? null : information.latitude,longitude:information.longitude === '' ? null : information.longitude};if(!['STOREFRONT','HYBRID'].includes(location.classification)){delete payload.address;delete payload.latitude;delete payload.longitude;}const updated=await json(target+'/information',{method:'PUT',body:JSON.stringify(payload)});setLocation(updated);setInformation(updated.confirmed);setNotice('Business information saved.');});
