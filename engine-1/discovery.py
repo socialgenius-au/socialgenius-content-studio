@@ -2,7 +2,7 @@
 import re
 import unicodedata
 from difflib import SequenceMatcher
-from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 IDENTIFIER = re.compile(r"[A-Za-z0-9_-]{1,300}")
 AU = {"low":{"latitude":-44.0,"longitude":112.0},"high":{"latitude":-9.0,"longitude":154.0}}
@@ -110,26 +110,29 @@ def search_requests(search):
 
 
 def link_target(value):
-    """Read supported Maps link parameters without fetching a supplied URL."""
-    if IDENTIFIER.fullmatch(value):
+    """Allow supported Maps locators; send URLs only to the fixed Google resolver."""
+    if IDENTIFIER.fullmatch(value) and not re.fullmatch(r"0x[0-9a-fA-F]+",value):
         return "id", value
     try:
         url = urlsplit(value)
-        if url.scheme != "https" or url.hostname not in {"www.google.com","maps.google.com","www.google.com.au","google.com"} or url.username or url.password or url.port not in {None,443}:
+        if url.scheme != "https" or url.username or url.password or url.port not in {None,443}:
             raise ValueError
-        path = url.path
-        if not path.startswith("/maps") and url.hostname != "maps.google.com":
+        if url.hostname == "maps.app.goo.gl" and re.fullmatch(r"/[A-Za-z0-9_-]+/?",url.path):
+            return "url", value
+        if url.hostname not in {"www.google.com","maps.google.com","www.google.com.au","google.com"}:
+            raise ValueError
+        if not (url.path == "/maps" or url.path.startswith("/maps/") or
+                url.hostname == "maps.google.com" and url.path in {"","/"}):
             raise ValueError
         params = parse_qs(url.query)
         candidate = (params.get("query_place_id") or [""])[0]
-        if IDENTIFIER.fullmatch(candidate):
-            return "id", candidate
         query = (params.get("query") or params.get("q") or [""])[0]
-        if query.startswith("place_id:") and IDENTIFIER.fullmatch(query[9:]):
-            return "id",query[9:]
-        name = unquote(path.split("/")[3]).replace("+"," ") if path.startswith("/maps/place/") and len(path.split("/"))>3 else query
-        if 2 <= len(name.strip()) <= 200:
-            return "name", name.strip()
-    except (ValueError, IndexError):
+        if not candidate and query.startswith("place_id:"):
+            candidate = query[9:]
+        if IDENTIFIER.fullmatch(candidate) and not re.fullmatch(r"0x[0-9a-fA-F]+",candidate):
+            return "id", candidate
+        if re.match(r"^/maps/place/[^/]+",url.path):
+            return "url", value
+    except ValueError:
         pass
-    raise ValueError("Paste a full Google Maps listing URL with a place name or Place ID. Expand shortened share links in Google Maps first.")
+    raise ValueError("Enter a Google Place ID or a Google Maps link pointing to one listing.")

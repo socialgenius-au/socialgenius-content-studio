@@ -480,3 +480,31 @@ class API(unittest.TestCase):
         self.assertEqual(self.client.post("/api/qualification/usage/avoided",headers=staff).status_code,204)
         usage = self.client.get("/api/qualification/usage",headers=staff).json()
         self.assertEqual((usage["requests"],usage["success"],usage["avoided"]),(2,2,1))
+
+    def test_maps_resolution_uses_official_provider_and_reuses_details(self):
+        staff = {"Authorization":"Bearer test-staff"}
+        for url in ("https://maps.app.goo.gl/AbC123",
+                    "https://www.google.com/maps/place/Smplee+Packaging/data=!1s0x123:0xab"):
+            remote = self.place("Smplee Packaging","ChIJ-test")
+            with patch.dict(os.environ,{"GOOGLE_PLACES_API_KEY":"test-places","GOOGLE_MAPS_RESOLUTION_API_KEY":"test-resolver"}), patch.object(app,"google_json",side_effect=[{"entities":[{"place":"places/ChIJ-test"}]},remote]) as calls:
+                response = self.client.post("/api/discovery/search",headers=staff,json={"name":"Smplee Packaging","locator":url})
+                self.assertEqual(response.status_code,200,response.text)
+                self.assertEqual(response.json()["direct"]["profile"]["id"],"ChIJ-test")
+                self.assertEqual(response.headers["cache-control"],"no-store")
+                self.assertEqual(calls.call_count,2)
+                self.assertEqual(calls.call_args_list[0].args,(
+                    "https://mapstools.googleapis.com/v1:resolveMapsUrls","Google Maps Resolution","test-resolver",{"urls":[url]}))
+                self.assertEqual(calls.call_args_list[1].args[0],"https://places.googleapis.com/v1/places/ChIJ-test")
+
+    def test_failed_resolution_never_fetches_place_details(self):
+        staff = {"Authorization":"Bearer test-staff"}
+        for payload,wanted in [
+            ({"entities":[{}],"failedRequests":{"0":{"code":3}}},422),
+            ({"entities":[{"place":"places/0xabcd"}]},502),
+            ({"entities":[{"place":"places/g/11_1xf0njm"}]},502),
+        ]:
+            with patch.object(app,"google_json",return_value=payload) as sent:
+                response = self.client.post("/api/discovery/search",headers=staff,json={
+                    "name":"Smplee Packaging","locator":"https://maps.app.goo.gl/AbC123"})
+                self.assertEqual(response.status_code,wanted,response.text)
+                self.assertEqual(sent.call_count,1)

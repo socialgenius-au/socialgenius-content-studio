@@ -266,6 +266,8 @@ async def lifespan(app):
         tasks.append(asyncio.create_task(scheduler()))
     if os.getenv("ENGINE_DISCOVERY_PILOT_TEST") == "1":
         tasks.append(asyncio.create_task(asyncio.to_thread(places_smoke_check)))
+    if resolution_url := os.getenv("ENGINE_MAPS_RESOLUTION_SMOKE_URL"):
+        tasks.append(asyncio.create_task(asyncio.to_thread(maps_resolution_smoke,resolution_url)))
     try:
         yield
     finally:
@@ -327,17 +329,24 @@ class PlaceSearch(BaseModel):
     locator: str = Field(default="",max_length=2000)
 
 def places_request(path, mask, body=None):
-    from urllib.request import Request as URLRequest, urlopen
+    return google_json("https://places.googleapis.com/v1/" + path, "Google Places",
+                       os.getenv("GOOGLE_PLACES_API_KEY"), body, mask)
+
+
+def google_json(url, service, key, body, mask=None):
+    from urllib.request import Request as URLRequest, HTTPRedirectHandler, build_opener
     from urllib.error import HTTPError, URLError
-    key = os.getenv("GOOGLE_PLACES_API_KEY")
     if not key:
-        raise HTTPException(503, "Google Places API key is not configured")
-    req = URLRequest("https://places.googleapis.com/v1/" + path,
-        data=json.dumps(body).encode() if body is not None else None,
-        headers={"X-Goog-Api-Key": key, "X-Goog-FieldMask": mask,
-                 "Content-Type": "application/json"})
+        raise HTTPException(503, f"{service} API key is not configured")
+    class NoRedirect(HTTPRedirectHandler):
+        def redirect_request(self, *args, **kwargs):
+            return None
+    headers = {"X-Goog-Api-Key":key,"Content-Type":"application/json"}
+    if mask:
+        headers["X-Goog-FieldMask"] = mask
+    req = URLRequest(url,data=json.dumps(body).encode() if body is not None else None,headers=headers)
     try:
-        with urlopen(req, timeout=7) as response:
+        with build_opener(NoRedirect()).open(req, timeout=7) as response:
             return json.loads(response.read(2000000))
     except HTTPError as exc:
         reason = None
@@ -347,9 +356,9 @@ def places_request(path, mask, body=None):
                            if item.get("domain") == "googleapis.com"
                            and re.fullmatch(r"[A-Z_]{3,80}", item.get("reason", ""))), None)
         detail = f"HTTP {exc.code}" + (f", {reason}" if reason else "")
-        raise HTTPException(502, f"Google Places request failed ({detail}). Check API access, billing and key restrictions.")
+        raise HTTPException(502, f"{service} request failed ({detail}). Check API access, billing and key restrictions.")
     except (URLError, TimeoutError, ValueError):
-        raise HTTPException(502, "Google Places retrieval unavailable; retry later")
+        raise HTTPException(502, f"{service} retrieval unavailable; retry later")
 
 @app.post("/api/discovery/search")
 def discover_places(body: PlaceSearch, actor=Depends(session)):
@@ -364,15 +373,13 @@ def discover_places(body: PlaceSearch, actor=Depends(session)):
             kind, target = discovery.link_target(body.locator.strip())
         except ValueError as exc:
             raise HTTPException(422,str(exc)) from None
-        if kind == "id":
-            direct = tracked_places(actor,"place details",lambda:read_google_place(target))
-            rating = discovery.assess(direct["profile"], body)
-            results = [] if rating == "unrelated" else [{**direct["profile"],"match":rating}]
-            direct = {**direct,"match":rating,"proof":prove_place(direct["profile"],actor) if rating=="exact" else None} if results else None
-        else:
-            if discovery.normalized(target) != discovery.normalized(body.name):
-                raise HTTPException(422,"The Maps link and entered business name disagree")
-            results = search_google_places(body, actor)
+        place_id = resolve_maps_url(target, actor) if kind == "url" else target
+        details = tracked_places(actor,"place details",lambda:read_google_place(place_id))
+        if details["profile"].get("id") != place_id:
+            raise HTTPException(502,"Place Details did not return the resolved Place ID")
+        rating = discovery.assess(details["profile"],body)
+        results = [] if rating == "unrelated" else [{**details["profile"],"match":rating}]
+        direct = {**details,"match":rating,"proof":prove_place(details["profile"],actor) if rating=="exact" else None} if results else None
     else:
         results = search_google_places(body, actor)
     if not direct and not any(item["match"] == "exact" for item in results) and time.monotonic()-started < 16 and not body.locator.strip() and body.country:
@@ -386,6 +393,57 @@ def discover_places(body: PlaceSearch, actor=Depends(session)):
     return {"places":results,"direct":direct,"source":"Google Maps",
             "elapsedMs":round((time.monotonic()-started)*1000),
             "outcome":"candidates" if results else "no_reliable_match"}
+
+
+def resolve_maps_url(url, actor):
+    def resolve():
+        key = os.getenv("GOOGLE_MAPS_RESOLUTION_API_KEY") or os.getenv("GOOGLE_PLACES_API_KEY")
+        payload = google_json("https://mapstools.googleapis.com/v1:resolveMapsUrls",
+                              "Google Maps Resolution",key,{"urls":[url]})
+        try:
+            if "0" in payload.get("failedRequests",{}):
+                raise HTTPException(422,"Google Resolution could not resolve this Maps link to one place")
+            entities = payload["entities"]
+            resource = entities[0]["place"] if len(entities)==1 else ""
+            parent, _, place_id = resource.partition("/")
+            if parent != "places" or not discovery.IDENTIFIER.fullmatch(place_id) or re.fullmatch(r"0x[0-9a-fA-F]+",place_id):
+                raise ValueError
+        except (KeyError,TypeError,ValueError,AttributeError,IndexError):
+            raise HTTPException(502,"Google Resolution did not return a valid Place ID") from None
+        return place_id
+    return tracked_places(actor,"resolve Maps URL",resolve)
+
+
+def maps_resolution_smoke(url):
+    actor = ("staff",None,"acceptance-maps-resolution")
+    base = {"city":"Auburn","state":"NSW","postcode":"2144","address":"3 Verona Street","country":"AU"}
+    started = time.monotonic()
+    try:
+        result = discover_places(PlaceSearch(name="Smplee Packaging",phone="0469 311 789",locator=url,**base),actor)
+        detail = result["direct"]
+        if not detail or detail["match"]!="exact" or not detail["proof"]:
+            LOGGER.warning("Maps resolution pilot Smplee Packaging: resolved details did not establish exact identity (%.2fs)",time.monotonic()-started)
+            return
+        smplee_id = detail["profile"]["id"]
+        LOGGER.warning("Maps resolution pilot Smplee Packaging: PASS place ID %s; %dms total; %dms details",
+                       smplee_id,result["elapsedMs"],detail["elapsedMs"])
+        other = PlaceSearch(name="Social Genius",website="socialgenius.com.au",**base)
+        lookup_started = time.monotonic()
+        matches = search_google_places(other,actor)
+        candidates = [row for row in matches if row["match"]=="exact"]
+        if len(candidates)!=1:
+            LOGGER.warning("Maps resolution pilot Social Genius: exact candidate count %d",len(candidates))
+            return
+        result = discover_places(other.model_copy(update={"locator":candidates[0]["id"]}),actor)
+        detail = result["direct"]
+        if detail and detail["match"]=="exact" and detail["proof"]:
+            social_id = detail["profile"]["id"]
+            LOGGER.warning("Maps resolution pilot Social Genius: PASS place ID %s; %.2fs total; distinct IDs %s",
+                           social_id,time.monotonic()-lookup_started,social_id!=smplee_id)
+        else:
+            LOGGER.warning("Maps resolution pilot Social Genius: details identity mismatch")
+    except HTTPException as exc:
+        LOGGER.warning("Maps resolution pilot: %s (%.2fs)",exc.detail,time.monotonic()-started)
 
 
 SEARCH_MASK = ("places.id,places.displayName,places.formattedAddress,places.addressComponents,"
