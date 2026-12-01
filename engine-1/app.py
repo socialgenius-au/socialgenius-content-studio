@@ -369,6 +369,7 @@ def preview_audit(body: PreviewInput):
         raise HTTPException(422, "Enter a business name and street address.")
     search = PlaceSearch(name=name, address=address, postcode=body.postcode)
     timestamp = stamp()
+    signals = []
     if body.demo:
         if not DEMO:
             raise HTTPException(404, "Example audit unavailable")
@@ -379,7 +380,8 @@ def preview_audit(body: PreviewInput):
     else:
         identity = preview_phone_key(body.phone)
         request = next(discovery.search_requests(search))
-        mask = SEARCH_MASK + ",places.businessStatus,places.primaryTypeDisplayName"
+        mask = SEARCH_MASK + (",places.businessStatus,places.primaryTypeDisplayName,"
+                              "places.regularOpeningHours,places.nationalPhoneNumber,places.websiteUri,places.location,places.photos")
         def lookup():
             with database() as connection:
                 records = [json.loads(row[0]) for row in query(connection,"SELECT data FROM locations")]
@@ -409,6 +411,7 @@ def preview_audit(body: PreviewInput):
         profile = {"name":row["displayName"]["text"],"address":row.get("formattedAddress"),
                    "mapsUrl":row.get("googleMapsUri"),"attributions":row.get("attributions",[])}
         source = "Google Maps"
+        signals = public_profile_checks(row)
         observed = {"name":profile["name"]}
         if profile["address"]:
             observed["address"] = profile["address"]
@@ -422,7 +425,79 @@ def preview_audit(body: PreviewInput):
     findings = [{key:rule[key] for key in ("id","name","status","evidence","action")}
                 for rule in sorted(results, key=result_priority) if rule["status"] in {"FAIL","REVIEW_REQUIRED"}][:5]
     return {"outcome":"complete","profile":profile,"source":source,"at":timestamp,
-            "assessment":score(results),"findings":findings}
+            "assessment":score(results),"findings":findings,"publicChecks":signals}
+
+
+def public_profile_checks(row):
+    checks = []
+    def add(label, state, detail):
+        checks.append({"label":label,"state":state,"detail":detail})
+
+    phone = row.get("nationalPhoneNumber")
+    if not phone:
+        add("Public phone","Unavailable","Google did not return a phone number. Check the public listing and add the customer contact number if it is missing.")
+    elif not re.fullmatch(r"(?:0[23478]\d{8}|13\d{4}|(?:1300|1800)\d{6})",discovery.phone(phone)) or not re.fullmatch(r"\+?[0-9 ().-]+",phone):
+        add("Public phone","Review",f"{phone} has an unexpected Australian number format. Confirm the customer contact number.")
+    else:
+        add("Public phone","Found",phone)
+
+    website = row.get("websiteUri")
+    add("Website","Found" if website else "Unavailable",website or "Google did not return a website link. Add your official website if the listing is missing it.")
+    pin = row.get("location") or {}
+    has_pin = all(type(pin.get(axis)) in (int,float) and -bound <= pin[axis] <= bound
+                  for axis,bound in (("latitude",90),("longitude",180)))
+    add("Map pin","Found" if has_pin else "Unavailable",
+        "A pin is published. Confirm that it leads to the customer entrance." if has_pin
+        else "Google did not return coordinates. Check that the listing has a usable map pin and entrance directions.")
+    add("Listing photos","Found" if row.get("photos") else "Unavailable",
+        "Google returned photo references. Storefront match and photo age need a dated photo review." if row.get("photos")
+        else "Google did not return photo references. Check whether the listing has a current storefront photo.")
+    status = row.get("businessStatus")
+    if status in {"CLOSED_TEMPORARILY","CLOSED_PERMANENTLY"}:
+        add("Operating status","Review","Google shows this business as " + status.removeprefix("CLOSED_").lower() + " closed. Confirm that this is current.")
+
+    hours = row.get("regularOpeningHours") or {}
+    periods = hours.get("periods") or []
+    days = ("Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday")
+    def minute(point):
+        day,hour,minute = (point[key] for key in ("day","hour","minute"))
+        if not all(type(value) is int for value in (day,hour,minute)) or not (0 <= day < 7 and 0 <= hour < 24 and 0 <= minute < 60):
+            raise ValueError("Invalid opening hours")
+        return day * 1440 + hour * 60 + minute
+    ranges = []
+    problems = []
+    for period in periods:
+        try:
+            start = minute(period["open"])
+            if len(periods) == 1 and start == 0 and "close" not in period:
+                continue  # Google represents continuously open businesses with this sentinel.
+            end = minute(period["close"])
+            if end < start and period["close"]["day"] != period["open"]["day"]:
+                end += 10080
+            day = days[start // 1440]
+            if end <= start:
+                problems.append(f"{day}: closing time is at or before opening. Check AM/PM or the overnight closing day.")
+                continue
+            if end - start < 30:
+                problems.append(f"{day}: a trading period lasts only {end-start} minutes. Confirm that it is intentional.")
+            ranges.append((start,end))
+            if end > 10080:
+                ranges.append((0,end-10080))
+        except (KeyError,TypeError,ValueError):
+            problems.append("A weekly period is incomplete or cannot be read. Compare it with the published schedule.")
+    ordered = sorted(ranges)
+    if any(right[0] < left[1] for left,right in zip(ordered,ordered[1:])):
+        problems.append("Weekly trading periods overlap. Check for duplicate or conflicting entries.")
+    descriptions = hours.get("weekdayDescriptions") or []
+    if problems:
+        add("Opening hours","Review"," ".join(dict.fromkeys(problems)))
+    elif periods or descriptions:
+        add("Opening hours","Found","Published schedule available. Compare it with your actual trading and holiday hours.")
+    else:
+        add("Opening hours","Unavailable","Google did not return regular hours. Check the listing and add your trading hours if they are missing.")
+    if descriptions:
+        checks[-1]["items"] = descriptions
+    return checks
 
 def places_request(path, mask, body=None):
     return google_json("https://places.googleapis.com/v1/" + path, "Google Places",
