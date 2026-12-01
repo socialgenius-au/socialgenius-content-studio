@@ -1,3 +1,4 @@
+import GbpApproved, {dashboardRoutes} from './GbpApproved.jsx';
 import BusinessEligibility from './BusinessEligibility.jsx';
 import Qualification from './Qualification.jsx';
 import React, {useEffect, useState} from 'react';
@@ -5,8 +6,8 @@ import {createRoot} from 'react-dom/client';
 import './app.css';
 import LocationPanel from './LocationPanel.jsx';
 
-const staff = [['business-eligibility','Business Eligibility'],['qualification','Client Qualification'],['portfolio','Command centre'],['connection','Client connection'],['audit','Audit workspace'],['corrections','Corrections & approvals'],['local','Local SEO & competitors'],['reports','Reports & history']];
-const client = [['business-eligibility','Business Eligibility'],['qualification','Qualification Centre'],['dashboard','My business'],['information','Business information'],['approvals','My approvals'],['reports','My reports']];
+const staff = [['staff-overview','Command Centre'],['business-eligibility','Business Eligibility'],['qualification','Client Qualification'],['portfolio','Command centre'],['connection','Client connection'],['audit','Audit workspace'],['corrections','Corrections & approvals'],['local','Local SEO & competitors'],['reports','Reports & history']];
+const client = [['client-overview','GBP Overview'],['business-eligibility','Business Eligibility'],['qualification','Qualification Centre'],['dashboard','My business'],['information','Business information'],['approvals','My approvals'],['reports','My reports']];
 const modes = ['STOREFRONT','SERVICE_AREA','HYBRID','INELIGIBLE_OR_REVIEW'];
 const pretty = value => value?.toLowerCase().replaceAll('_',' ') || '—';
 const metric = value => value == null ? '—' : value + '%';
@@ -266,6 +267,12 @@ function App() {
       setTimeout(() => URL.revokeObjectURL(url),1000);
     });
   }
+  const dashboardRoute=dashboardRoutes.has(route) && route.startsWith(isStaff?'staff-':'client-') ? route
+    : (!route || route==='dashboard'&&!isStaff) ? (isStaff?'staff-overview':'client-overview') : null;
+  if(dashboardRoute) return <GbpApproved staff={isStaff} demo={session.demo} rows={rows} location={location} route={dashboardRoute} select={setId}
+    photo={uploadedPhoto?.id===id?uploadedPhoto.url:null} mapsKey={mapsKey} error={error} notice={notice} busy={busy}
+    signOut={()=>{sessionStorage.removeItem('engine-key');window.location.reload();}}
+    upload={file=>action(async()=>{await api(target+'/front-photo',{method:'PUT',body:file});setPhotoRevision(previous=>previous+1);setNotice('Business photo saved.');})}/>;
   return <div className={closed ? 'shell collapsed' : 'shell'}>
     <aside><button className="menu" aria-label="Toggle navigation" onClick={() => setClosed(!closed)}>☰</button>
       <div className="brand">SOCIAL GENIUS<small>ENGINE 1</small></div>
