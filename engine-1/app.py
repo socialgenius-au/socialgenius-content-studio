@@ -98,10 +98,12 @@ def run(location, kind, exception=None, codes=None):
         updated = {row["id"]: row for row in results}
         merged = [updated.get(row["id"], row) for row in prior["results"]]
         location["fullAssessment"] = {**prior, **score(merged), "results":merged, "at":now}
-    if kind in {"onboarding", "quarterly"}:
+    if kind in {"onboarding", "quarterly"} and record["coverage"] == 100 and not record["critical"]:
         today = dt.datetime.now(ZoneInfo(location["timezone"])).date()
         location["next"] = next_quarter(today).isoformat()
         location.pop("confirmationDue", None)
+    elif kind == "onboarding":
+        location.pop("next", None)
     return record
 
 
@@ -436,7 +438,7 @@ def audit_location(location_id: str, body: AuditInput, actor=Depends(session)):
         if location.get("demo"):
             copy = dict(location, audits=[], corrections={})
             return run(copy, body.kind, body.exception)
-        if body.kind == "onboarding" and location.get("next"):
+        if body.kind == "onboarding" and location.get("next") and location.get("fullAssessment", {}).get("coverage") == 100 and not location.get("fullAssessment", {}).get("critical"):
             raise HTTPException(409, "Onboarding audit already completed")
         if body.kind == "quarterly":
             today = dt.datetime.now(ZoneInfo(location["timezone"])).date().isoformat()
