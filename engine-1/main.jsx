@@ -192,19 +192,40 @@ function AuditPreview({demo,grant}) {
         <a href="#client-overview">Client sign-in</a><a href="#staff-overview">Staff sign-in</a>
       </div>
     </> : <>
-      <h1>Your profile check</h1>
+      <h1>Your free Google profile audit</h1>
       <section className="card" aria-label="Audit result">
         <h2>{result.profile.name}</h2><p>{result.profile.address}</p>
         <p>Source: {result.source} · {new Date(result.at).toLocaleString()}</p>
         {result.profile.mapsUrl && <a href={result.profile.mapsUrl} target="_blank" rel="noreferrer">View listing on Google Maps</a>}
         {(result.profile.attributions || []).map((item,index)=><p key={index}>{item.provider}</p>)}
-        <h3>Audit coverage {metric(result.assessment.coverage)}</h3>
-        <p>A full assessment needs business confirmation and additional evidence. This preview cannot confirm account access, restrictions or eligibility.</p>
-        {result.findings.length ? <ul>{result.findings.map(rule=><li key={rule.id}><strong>{rule.name}</strong><p>{rule.evidence} {rule.action}</p></li>)}</ul>
-          : <p>The available evidence did not identify a correction. Checks with missing evidence remain open.</p>}
+      </section>
+      <section aria-label="Public listing findings">
+        <h2>What customers can see</h2>
+        <div className="metrics">
+          {(result.publicChecks || []).slice().sort((a,b)=>Number(b.state==='Review')-Number(a.state==='Review')).map(check=>
+            <article className="card" key={check.label}>
+              <span className={'badge '+(check.state==='Found'?'PASS':'')}>{check.state}</span>
+              <h3>{check.label}</h3>
+              <p style={{overflowWrap:'anywhere'}}>{check.detail}</p>
+              {check.items && <details><summary>See Google’s published hours</summary><ul>{check.items.map(item=><li key={item}>{item}</li>)}</ul></details>}
+            </article>)}
+        </div>
+        {result.findings.length > 0 && <ul>{result.findings.map(rule=><li key={rule.id}><strong>{rule.name}</strong><p>{rule.evidence} {rule.action}</p></li>)}</ul>}
+        <details>
+          <summary>What needs more evidence</summary>
+          <p>Full audit coverage is {metric(result.assessment.coverage)}. Public checks above describe the information Google returned. Actual business details, photo dates and account status require supporting evidence.</p>
+        </details>
+      </section>
+      <section aria-label="Optional services">
+        <h2>Want help with the next step?</h2>
+        <div className="metrics">
+          <article className="card"><h3>One-time profile fix</h3><p>Review the findings, correct confirmed issues and refresh the listing and images.</p>
+            <a href="mailto:socialgenius.au@gmail.com?subject=One-time%20Google%20profile%20fix">Ask about the $200 fix</a></article>
+          <article className="card"><h3>Ongoing maintenance</h3><p>Keep your profile current with twice-monthly updates and ongoing content support.</p>
+            <a href="mailto:socialgenius.au@gmail.com?subject=Google%20profile%20maintenance">Ask about monthly plans</a></article>
+        </div>
       </section>
       <div className="actions">
-        <a className="button" href="mailto:socialgenius.au@gmail.com?subject=Google%20Business%20Profile%20service">Ask about full access</a>
         <a href="#client-overview">Client sign-in</a>
         <button onClick={()=>setResult(null)}>Check another business</button>
       </div>
