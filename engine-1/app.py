@@ -284,7 +284,7 @@ app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
 async def prevent_places_storage(request: Request, call_next):
     response = await call_next(request)
     path = request.url.path
-    if path.startswith("/api/discovery/") or "/guided-discovery" in path or path.endswith(("/place","/competitors")):
+    if path.startswith("/api/discovery/") or path == "/api/preview-audit" or "/guided-discovery" in path or path.endswith(("/place","/competitors")):
         response.headers["Cache-Control"] = "no-store"
     return response
 
@@ -328,6 +328,52 @@ class PlaceSearch(BaseModel):
     phone: str = Field(default="",max_length=40)
     website: str = Field(default="",max_length=240)
     locator: str = Field(default="",max_length=2000)
+
+
+class PreviewInput(BaseModel):
+    name: str = Field(min_length=2, max_length=200)
+    address: str = Field(min_length=3, max_length=220)
+    postcode: str = Field(pattern=r"^[0-9]{4}$")
+    demo: bool = False
+
+
+@app.post("/api/preview-audit")
+def preview_audit(body: PreviewInput):
+    search = PlaceSearch(name=body.name.strip(), address=body.address.strip(), postcode=body.postcode)
+    timestamp = stamp()
+    if body.demo:
+        if not DEMO:
+            raise HTTPException(404, "Example audit unavailable")
+        location = {"name":"Harbour Appliance Co.","city":"Sydney","country":"AU","classification":"STOREFRONT","demo":True}
+        fixture(location, True, timestamp)
+        profile = {"name":location["name"],"address":"10 Example Street, Sydney NSW 2000"}
+        source = "Fictional example"
+    else:
+        request = next(discovery.search_requests(search))
+        data = tracked_places(("preview", None, "public-preview"), "public preview search",
+            lambda: places_request("places:searchText", SEARCH_MASK + ",places.businessStatus,places.primaryTypeDisplayName", request))
+        matches = {row["id"]: row for row in data.get("places", [])
+                   if row.get("id") and not row.get("pureServiceAreaBusiness") and discovery.assess(row, search) == "exact"}
+        if len(matches) != 1:
+            return {"outcome":"no_reliable_match"}
+        row = next(iter(matches.values()))
+        profile = {"name":row["displayName"]["text"],"address":row.get("formattedAddress"),
+                   "mapsUrl":row.get("googleMapsUri"),"attributions":row.get("attributions",[])}
+        source = "Google Maps"
+        observed = {"name":profile["name"]}
+        if profile["address"]:
+            observed["address"] = profile["address"]
+        if row.get("businessStatus"):
+            observed["operatingStatus"] = row["businessStatus"]
+        if row.get("primaryTypeDisplayName", {}).get("text"):
+            observed["category"] = row["primaryTypeDisplayName"]["text"]
+        location = {"country":"AU","classification":"INELIGIBLE_OR_REVIEW",
+                    "confirmed":{"name":search.name},"observed":observed,"observedSource":source,"observedAt":timestamp}
+    results = evaluate(location)
+    findings = [{key:rule[key] for key in ("id","name","status","evidence","action")}
+                for rule in sorted(results, key=result_priority) if rule["status"] in {"FAIL","REVIEW_REQUIRED"}][:5]
+    return {"outcome":"complete","profile":profile,"source":source,"at":timestamp,
+            "assessment":score(results),"findings":findings}
 
 def places_request(path, mask, body=None):
     return google_json("https://places.googleapis.com/v1/" + path, "Google Places",
@@ -1407,6 +1453,12 @@ def tracked_places(actor, operation, call, location_id=None):
             query(connection,"SELECT pg_advisory_xact_lock(240148)")
         else:
             connection.execute("BEGIN IMMEDIATE")
+        if operation == "public preview search":
+            allowance = os.getenv("ENGINE_PUBLIC_PREVIEW_REQUESTS", "0")
+            allowance = int(allowance) if re.fullmatch(r"[0-9]{1,5}", allowance) else 0
+            used = query(connection,"SELECT COUNT(*) FROM place_usage WHERE operation = ?",operation).fetchone()[0]
+            if used >= allowance:
+                raise HTTPException(503, "Live preview searches are currently unavailable.")
         date = stamp()[:10]
         count = query(connection,"SELECT COUNT(*) FROM place_usage WHERE at >= ? AND status <> 'avoided'",date).fetchone()[0]
         if count >= usage_limit():
