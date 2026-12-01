@@ -18,6 +18,25 @@ def address_words(value):
     return [terms.get(word,word) for word in normalized(value).split()]
 
 
+STREET_LINE = re.compile(r"^\s*(?:(?:(?:shop|unit|suite)\s+)?(?P<unit>\d+[a-z]?)\s*/\s*)?"
+                         r"(?P<number>\d+[a-z]?(?:\s*[-–]\s*\d+[a-z]?)?)\s+(?P<street>.+)$",re.I)
+
+
+def street_line(value):
+    return next((match for segment in value.split(",") if (match := STREET_LINE.fullmatch(segment))),None)
+
+
+def same_street_number(left,right):
+    left,right = [re.sub(r"\s+","",value.lower()).replace("–","-") for value in (left,right)]
+    if left == right:
+        return True
+    for single,span in ((left,right),(right,left)):
+        if single.isdigit() and re.fullmatch(r"\d+-\d+",span):
+            first,last = map(int,span.split("-"))
+            return first <= int(single) <= last
+    return False
+
+
 def domain(value):
     try:
         return (urlsplit(value if "://" in value else "//"+value).hostname or "").lower().removeprefix("www.")
@@ -55,9 +74,27 @@ def assess(place, search):
         checks.append((normalized(search.city),parts("locality","sublocality","postal_town","sublocality_level_1")))
     if search.address:
         street = parts("route")
-        number = parts("street_number")
+        number = {components["street_number"].get(field,"") for field in ("shortText","longText")} - {""} if "street_number" in components else set()
         wanted = address_words(search.address)
-        if street and number:
+        submitted_line = street_line(search.address)
+        listed_line = street_line(place.get("formattedAddress",""))
+        if listed_line and not number:
+            number = {listed_line["number"]}
+        if listed_line and not street:
+            street = {listed_line["street"]}
+        if submitted_line and street and number:
+            wanted_street = address_words(submitted_line["street"])
+            match = any(same_street_number(submitted_line["number"],n)
+                        and wanted_street[:len(address_words(s))] == address_words(s) for n in number for s in street)
+            units = parts("subpremise")
+            if listed_line and listed_line["unit"]:
+                units.add(normalized(listed_line["unit"]))
+            if submitted_line["unit"] and units and normalized(submitted_line["unit"]) not in units:
+                return "unrelated"
+            if not match:
+                return "unrelated"
+            checks.append(("matched",{"matched"}))
+        elif street and number:
             match = any(wanted[:len(address_words(n+" "+s))]==address_words(n+" "+s) for n in number for s in street)
             if not match:
                 return "unrelated"
@@ -92,7 +129,12 @@ def search_requests(search):
     region = search.country.upper()
     country = "Australia" if region == "AU" else region
     locality = " ".join(x.strip() for x in (search.city,search.state,search.postcode,country) if x.strip())
-    variants = [f"{search.name.strip()} {search.address.strip()} {locality}".strip(),
+    line = street_line(search.address)
+    address = search.address.strip()
+    if line:
+        suffix = search.address.split(line.group(),1)[1]
+        address = f'{line["number"]} {line["street"]}{suffix}'.strip()
+    variants = [f"{search.name.strip()} {address} {locality}".strip(),
                 f"{search.name.strip()} {locality}".strip(),
                 search.name.strip()]
     if not any((search.address,search.city,search.state,search.postcode)):
