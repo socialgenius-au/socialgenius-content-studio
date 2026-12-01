@@ -7,7 +7,7 @@ import unicodedata
 from collections import Counter
 from urllib.parse import urlsplit
 
-from checks import CHECKS, distance, structured
+from checks import CHECKS, distance, phone_key, structured
 
 GROUPS = dict(zip("ABCDEFGHI", [
     "Identity and eligibility", "Location and maps", "Opening hours",
@@ -45,6 +45,10 @@ def catalogue():
         code, name = line.strip().split(" — ", 1)
         group = code[0]
         policy = "https://support.google.com/business/answer/9157481" if code in {"B05", "B06"} else POLICY
+        if group == "C":
+            policy = "https://support.google.com/business/answer/15300403"
+        if group in {"D", "E", "F", "G"}:
+            policy = "https://support.google.com/business/answer/3039617"
         if group == "H":
             policy = "https://support.google.com/business/answer/7091"
         if group == "I":
@@ -68,12 +72,12 @@ def next_quarter(day):
     return dt.date(year, month, min(day.day, calendar.monthrange(year, month)[1]))
 
 
-def normalize(field, value):
+def normalize(field, value, country=None):
     if not isinstance(value, str):
         return value
     value = unicodedata.normalize("NFC", value).strip()
     if field == "phone":
-        return re.sub(r"[\s().-]", "", value)
+        return phone_key(value, country)
     if field in {"name", "address"}:
         return NORMALISE_SPACE.sub(" ", value.casefold())
     if field == "website":
@@ -127,7 +131,7 @@ def automated(code, location):
     field = FIELDS.get(code)
     if field and field in confirmed and field in profile:
         try:
-            return "PASS" if normalize(field, confirmed[field]) == normalize(field, profile[field]) else "REVIEW_REQUIRED"
+            return "PASS" if normalize(field, confirmed[field], location.get("country")) == normalize(field, profile[field], location.get("country")) else "REVIEW_REQUIRED"
         except ValueError:
             return "REVIEW_REQUIRED"
     return "UNABLE_TO_VERIFY"
@@ -178,10 +182,11 @@ def evaluate(location, codes=None):
         if not applicable(code, location):
             status, reason = "NOT_APPLICABLE", "Excluded for this business type or declared applicability."
             current = proposed = None
-        elif note and (review.get("conflict") or review.get("status") in {"PASS", "FAIL", "REVIEW_REQUIRED"}):
-            status = "REVIEW_REQUIRED" if review.get("conflict") else review["status"]
-            reason = note
-            sources = [{"source": "staff review", "recordedAt": review.get("at")}]
+            exclusion = location.get("excluded", {}).get(code)
+            if isinstance(exclusion, dict):
+                sources = [{"source":"staff applicability review", "reference":exclusion["reference"],
+                            "recordedAt":exclusion["recordedAt"]}]
+                reason = "Applicability review recorded for this business."
         elif code in {"D04", "D05"} and website_check and website_check.get("requestedWebsite") == safe.get("website"):
             status, action, reason = website_observation(code, website_check)
             if status == "UNABLE_TO_VERIFY":
@@ -200,8 +205,16 @@ def evaluate(location, codes=None):
                     missing = ["valid " + str(field) + " input"]
                 reason = "Required evidence is missing or invalid."
             else:
-                reason = {"PASS":"The available inputs satisfy this check.", "FAIL":"The observed value did not satisfy the check.",
-                          "REVIEW_REQUIRED":"The observed and client-confirmed values differ."}[status]
+                subject = (rule["name"] if not field else re.sub(r"(?<!^)(?=[A-Z])", " ", field).lower())
+                if code == "B03" and status != "UNABLE_TO_VERIFY":
+                    separation = distance(current, proposed)
+                    reason = f"The listing pin is {separation:.0f} metres from the confirmed location. The audit tolerance is 30 metres."
+                elif field and field in confirmed and field in safe:
+                    matched = "matches" if status == "PASS" else "differs from"
+                    reason = f"The observed {subject} {matched} the business-supplied value."
+                else:
+                    reason = {"PASS":"The available inputs satisfy this check.", "FAIL":"The observed evidence did not satisfy this check.",
+                              "REVIEW_REQUIRED":"The recorded evidence requires further review."}[status]
                 sources = [{"source": "synthetic fixture" if location.get("demo") else location.get("observedSource", "recorded profile data"),
                             "recordedAt": location.get("observedAt")}]
                 provenance = location.get("profileEvidence", {})
@@ -218,8 +231,18 @@ def evaluate(location, codes=None):
                     sources.append(provenance.get("confirmed", {}).get(field) or {"source":"client-confirmed information","recordedAt":location.get("confirmedAt")})
             if field and status in {"FAIL","REVIEW_REQUIRED"} and proposed is not None:
                 action = f"Confirm the proposed {field} before applying it. Recheck the listing after the change."
+        if applicable(code, location) and note and (review.get("conflict") or review.get("status") in {"PASS", "FAIL", "REVIEW_REQUIRED"}):
+            recorded = review.get("status")
+            sources.append({"source": "staff review", "recordedAt": review.get("at")})
+            if review.get("conflict") or (status in {"PASS", "FAIL"} and recorded != status):
+                status = "REVIEW_REQUIRED"
+                reason = f"{reason} Staff review requires reconciliation. {note}"
+            elif status == "UNABLE_TO_VERIFY" or recorded == "FAIL" or recorded == status:
+                status, reason, missing = recorded, note, []
+            elif status == "REVIEW_REQUIRED":
+                reason = f"{reason} Staff evidence: {note}"
         results.append({
-            **rule, "version":"2", "profileField":field or ("eligibility" if code == "A01" else "website" if code == "D05" else "description" if code == "F02" else None), "evidenceField":".".join(CHECKS[code][:2]) if code in CHECKS else None, "status":status, "evidence":reason, "sources":sources,
+            **rule, "version":"2", "profileField":field or ("eligibility" if code == "A01" else "website" if code == "D05" else "description" if code == "F02" else None), "evidenceField":".".join(CHECKS[code][:2]) if code in CHECKS else None, "status":status, "evidence":reason, "sources":sources, "optional":code in OPTIONAL,
             "missing":missing, "current":current, "proposed":proposed,
             "action":action if status not in {"PASS","NOT_APPLICABLE"} else None,
         })

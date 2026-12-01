@@ -21,7 +21,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import BaseModel, Field, model_validator
 from reportlab.pdfgen import canvas
 
-from audit import EXCEPTIONS, RULES, confirmed_fields, evaluate, next_quarter, normalize, result_priority, score
+from audit import EXCEPTIONS, OPTIONAL, RULES, confirmed_fields, evaluate, next_quarter, normalize, result_priority, score
 from checks import CHECKS, schedule_valid
 from fixtures import fixture
 import pilot
@@ -117,8 +117,8 @@ def run(location, kind, exception=None, codes=None, preserve_correction=None):
         updated = {row["id"]: row for row in results}
         merged = [updated.get(row["id"], row) for row in prior["results"]]
         location["fullAssessment"] = {**prior, **score(merged), "results":merged, "at":now}
-    assessment = location.get("fullAssessment", record)
-    ready = assessment["coverage"] == 100 and not assessment["critical"]
+    assessment = location.get("fullAssessment")
+    ready = assessment and assessment["coverage"] == 100 and not assessment["critical"]
     if kind == "quarterly" or (ready and not location.get("next")):
         today = dt.datetime.now(ZoneInfo(location["timezone"])).date()
         location["next"] = next_quarter(today).isoformat()
@@ -320,10 +320,9 @@ def places_request(path, mask, body=None):
         reason = None
         with suppress(ValueError, TypeError, KeyError, AttributeError):
             payload = json.loads(exc.read(8192))
-            allowed = {"API_KEY_SERVICE_BLOCKED", "API_KEY_HTTP_REFERRER_BLOCKED", "API_KEY_IP_ADDRESS_BLOCKED",
-                       "SERVICE_DISABLED", "BILLING_DISABLED", "API_KEY_INVALID", "CONSUMER_INVALID"}
-            reason = next((item.get("reason") for item in payload["error"].get("details", [])
-                           if item.get("reason") in allowed), None)
+            reason = next((item["reason"] for item in payload["error"].get("details", [])
+                           if item.get("domain") == "googleapis.com"
+                           and re.fullmatch(r"[A-Z_]{3,80}", item.get("reason", ""))), None)
         detail = f"HTTP {exc.code}" + (f", {reason}" if reason else "")
         raise HTTPException(502, f"Google Places request failed ({detail}). Check API access, billing and key restrictions.")
     except (URLError, TimeoutError, ValueError):
@@ -705,6 +704,31 @@ def save_review(location_id: str, code: str, body: ManualReview, actor=Depends(s
     return {"status": "saved"}
 
 
+class ApplicabilityInput(BaseModel):
+    applies: bool
+    reference: str = Field(min_length=5, max_length=1000)
+
+
+@app.put("/api/locations/{location_id}/applicability/{code}")
+def set_applicability(location_id: str, code: str, body: ApplicabilityInput, actor=Depends(session)):
+    if actor[0] != "staff" or actor[1]:
+        raise HTTPException(403, "Staff access required")
+    if code not in OPTIONAL or len(body.reference.strip()) < 5:
+        raise HTTPException(422, "This rule requires evaluation or a valid applicability reference")
+    with database() as connection:
+        location = get(connection, location_id, None, edit=True)
+        enforce(actor, location)
+        excluded = location.setdefault("excluded", {})
+        if body.applies:
+            excluded.pop(code, None)
+        else:
+            excluded[code] = {"reference":body.reference.strip(),"recordedAt":stamp()}
+        if location.get("fullAssessment") and not location.get("pilot"):
+            run(location, "verification", codes=[code])
+        save(connection, location)
+    return {"status":"saved"}
+
+
 class AuditInput(BaseModel):
     kind: str
     exception: str | None = None
@@ -996,7 +1020,7 @@ def reassess_correction(location_id: str, code: str, body: CorrectionObservation
         location.get("reviews", {}).pop(code, None)
         record = run(location, "verification", codes=dependent_rules(code, field), preserve_correction=code)
         result = record["results"][0]
-        verified = result["status"] == "PASS" and normalize(field, body.value) == normalize(field, task["proposed"])
+        verified = result["status"] == "PASS" and normalize(field, body.value, location["country"]) == normalize(field, task["proposed"], location["country"])
         task["state"] = "VERIFIED" if verified else "VERIFICATION_FAILED"
         task["history"].append({"state": task["state"], "at": captured, "version": body.version,
                                 "actor": actor[2], "auditId": record["id"], "reference": body.reference})

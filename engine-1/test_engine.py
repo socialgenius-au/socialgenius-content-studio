@@ -28,6 +28,16 @@ class Rules(unittest.TestCase):
         data["reviews"] = {"D01": {"conflict": True, "evidence": "Client raised a dispute"}}
         self.assertEqual(evaluate(data, ["D01"])[0]["status"], "REVIEW_REQUIRED")
 
+    def test_local_phone_formats_and_conflicting_review(self):
+        data = {"country":"AU","classification":"STOREFRONT",
+                "confirmed":{"phone":"02 5550 0100"}, "observed":{"phone":"+61 2 5550 0100"}}
+        self.assertEqual(evaluate(data, ["D01"])[0]["status"], "PASS")
+        data["reviews"] = {"D01":{"status":"FAIL","evidence":"Owner reported an incorrect phone."}}
+        result = evaluate(data, ["D01"])[0]
+        self.assertEqual(result["status"], "REVIEW_REQUIRED")
+        self.assertIn("reconciliation", result["evidence"])
+        self.assertGreater(len(result["sources"]), 1)
+
     def test_calendar_quarter(self):
         self.assertEqual(next_quarter(dt.date(2023, 11, 30)), dt.date(2024, 2, 29))
         self.assertEqual(next_quarter(dt.date(2024, 11, 30)), dt.date(2025, 2, 28))
@@ -171,6 +181,21 @@ class API(unittest.TestCase):
             self.assertEqual(rows[code]["status"],"PASS")
             self.assertEqual(rows[code]["sources"][0]["source"],"first-party website check")
         self.assertGreater(self.client.get(path,headers=staff).json()["websiteMonitoring"]["nextAt"], app.stamp())
+
+    def test_optional_rule_exclusion_requires_reference(self):
+        staff, path, _ = self.create_live_location()
+        self.client.post(path+"/audits", headers=staff, json={"kind":"onboarding"})
+        self.assertEqual(self.client.put(path+"/applicability/A01",headers=staff,
+                                        json={"applies":False,"reference":"Owner confirmation"}).status_code,422)
+        self.assertEqual(self.client.put(path+"/applicability/D07",headers=staff,
+                                        json={"applies":False,"reference":"Owner confirms no bookings or ordering"}).status_code,200)
+        assessment = self.client.get(path+"/intelligence",headers=staff).json()["assessment"]
+        row = next(row for row in assessment["results"] if row["id"] == "D07")
+        self.assertEqual(row["status"], "NOT_APPLICABLE")
+        self.assertEqual(row["sources"][0]["reference"], "Owner confirms no bookings or ordering")
+        self.client.put(path+"/applicability/D07",headers=staff,json={"applies":True,"reference":"Online ordering introduced"})
+        assessment = self.client.get(path+"/intelligence",headers=staff).json()["assessment"]
+        self.assertEqual(next(row for row in assessment["results"] if row["id"] == "D07")["status"],"UNABLE_TO_VERIFY")
 
     def test_no_session(self):
         self.assertEqual(self.client.get("/api/locations").status_code, 401)

@@ -265,7 +265,7 @@ function App() {
           <div className="actions"><input aria-label="Search portfolio" placeholder="Search business, industry or location" value={search} onChange={event => {setSearch(event.target.value);setPage(0);}}/>
           <select aria-label="Industry" value={filter} onChange={event => {setFilter(event.target.value);setPage(0);}}><option value="">All industries</option>{[...new Set(rows.map(row => row.industry))].map(value => <option key={value}>{value}</option>)}</select>
           <select aria-label="Country" value={country} onChange={event => {setCountry(event.target.value);setPage(0);}}><option value="">All countries</option>{[...new Set(rows.map(row => row.country))].map(value => <option key={value}>{value}</option>)}</select></div>
-          <div className="scroll"><table><thead><tr><th>Business</th><th>Industry</th><th>Location</th><th>Readiness</th><th>Coverage</th><th>Verified checks</th><th>Next audit</th></tr></thead>
+          <div className="scroll"><table><thead><tr><th>Business</th><th>Industry</th><th>Location</th><th>Readiness</th><th>Coverage</th><th>Verified checks passed</th><th>Next audit</th></tr></thead>
           <tbody>{filtered.slice(page*8,page*8+8).map(row => <tr key={row.id}><td><div className="business"><Photo row={row}/><button onClick={() => open(row)}>{row.name}</button></div></td>
           <td>{row.industry}</td><td>{row.city}, {row.country}</td><td>{(row.fullAssessment || row.audits[0])?.readiness || 'Awaiting onboarding'}</td><td>{metric((row.fullAssessment || row.audits[0])?.coverage)}</td><td>{metric((row.fullAssessment || row.audits[0])?.health)}</td><td>{row.next || '—'}</td></tr>)}</tbody></table></div>
           {!filtered.length && <p>No businesses match your search.</p>}<div className="actions"><button disabled={!page} onClick={() => setPage(page-1)}>Previous</button><button disabled={(page+1)*8 >= filtered.length} onClick={() => setPage(page+1)}>Next</button></div>
@@ -326,6 +326,7 @@ function App() {
         {kind === 'exception' && <select aria-label="Exception type" value={exception} onChange={event => setException(event.target.value)}>{['hours','address','holiday','website','access','verification','restriction','suggestion','customer'].map(value => <option key={value}>{value}</option>)}</select>}
         <button disabled={busy} onClick={() => action(async () => {setRun(await json(target+'/audits',{method:'POST',body:JSON.stringify({kind,exception:kind === 'exception' ? exception : null})}));if (!session.demo) {setLocation(await json(target));await refresh();}})}>Run audit</button></div></div></section>
         <Summary latest={latest}/>
+        {shownAudit && <Recommendations audit={shownAudit}/>}
         {shownAudit && <section><h2>Rule results</h2><input placeholder="Search rules" aria-label="Search rules" value={search} onChange={event => setSearch(event.target.value)}/>
           {Array.from(new Set(shownAudit.results.map(rule => rule.category))).map(category => <details key={category} open><summary>{category}</summary>
           {shownAudit.results.filter(rule => rule.category === category && (rule.id+' '+rule.name).toLowerCase().includes(search.toLowerCase())).map(rule => <details className="rule" key={rule.id}><summary>{rule.id} {rule.name}<span className={'badge '+rule.status}>{pretty(rule.status)}</span></summary><p>{rule.evidence || 'Evidence unavailable'}</p>
@@ -352,6 +353,18 @@ function App() {
               setNotice('Structured evidence saved. Run an audit to update the assessment.');
             });
           }}><label>{rule.evidenceField}<input name="value" placeholder='JSON value, e.g. "VERIFIED"' required/></label><label>Evidence reference<input name="reference" minLength={5} required/></label><button disabled={busy}>Save structured evidence</button></form>}
+          {!session.demo && rule.optional && <form className="actions" onSubmit={event => {
+            event.preventDefault();
+            const data = Object.fromEntries(new FormData(event.currentTarget));
+            action(async () => {
+              await json(target+'/applicability/'+rule.id,{method:'PUT',body:JSON.stringify({applies:data.applies === 'yes',reference:data.reference})});
+              setRun(null);setLocation(await json(target));await refresh();
+            });
+          }}><label>Applies to this business<select name="applies" defaultValue={rule.status === 'NOT_APPLICABLE' ? 'no' : 'yes'}>
+            <option value="yes">Yes</option><option value="no">No</option></select></label>
+            <label>Applicability reference<input name="reference" minLength={5} maxLength={1000} required/></label>
+            <button disabled={busy}>Save applicability</button>
+          </form>}
           {!session.demo && rule.status !== 'NOT_APPLICABLE' && <form className="actions" onSubmit={event => {
             event.preventDefault();const review = Object.fromEntries(new FormData(event.currentTarget));
             action(async () => {await json(target+'/reviews/'+rule.id,{method:'PUT',body:JSON.stringify(review)});setNotice('Evidence saved for the next audit.');});
@@ -384,6 +397,18 @@ function App() {
       {location && ['reports','dashboard','audit'].includes(active) && <Monitoring location={location}/>}
     </main>
   </div>;
+}
+function Recommendations({audit}) {
+  const priorities = audit.results.filter(rule => rule.action && ['FAIL','REVIEW_REQUIRED','UNABLE_TO_VERIFY'].includes(rule.status))
+    .sort((left,right) => Number(right.severity === 'Critical') - Number(left.severity === 'Critical')
+      || Number(left.status === 'UNABLE_TO_VERIFY') - Number(right.status === 'UNABLE_TO_VERIFY')
+      || left.id.localeCompare(right.id))
+    .slice(0,5);
+  if (!priorities.length) return null;
+  return <section><h2>Priority actions</h2><ol>{priorities.map(rule => <li key={rule.id}>
+    <strong>{rule.id} {rule.name}</strong> · {pretty(rule.status)}
+    <p>{rule.action}</p>
+  </li>)}</ol></section>;
 }
 function Monitoring({location}) {
   const events = location.monitoringEvents || [];

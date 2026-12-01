@@ -37,6 +37,19 @@ def digits(value):
     return re.sub(r"\D", "", value)
 
 
+def phone_key(value, country=None):
+    if not isinstance(value, str):
+        raise ValueError("Expected a telephone number")
+    prefix = {"AU": "61", "NZ": "64", "GB": "44"}.get(country)
+    stripped = value.strip()
+    if not re.fullmatch(r"\+?[0-9 ().-]+", stripped):
+        return stripped.casefold()
+    number = digits(stripped)
+    if prefix and len(number) > 1 and number.startswith("0") and not number.startswith("00"):
+        return prefix + number[1:]
+    return number[2:] if number.startswith("00") else number
+
+
 def schedule_valid(value):
     if not isinstance(value, dict) or set(value) != {"Mon","Tue","Wed","Thu","Fri","Sat","Sun"}:
         return False
@@ -68,7 +81,12 @@ def structured(code, location, profile):
     if missing:
         return "UNABLE_TO_VERIFY", missing, [], action, "Required evidence is missing."
     try:
-        passed = predicate(entry["value"], profile)
+        if code == "H03":
+            country = location.get("country")
+            passed = (bool(digits(entry["value"])) and
+                      phone_key(entry["value"], country) == phone_key(profile["phone"], country))
+        else:
+            passed = predicate(entry["value"], profile)
     except (KeyError, TypeError, ValueError, AttributeError):
         return "UNABLE_TO_VERIFY", [f"valid {source}.{key}"], [entry], action, "Evidence format is invalid."
     outcome = "PASS" if passed else "REVIEW_REQUIRED"
