@@ -6,6 +6,7 @@ import time
 import textwrap
 import io
 import hashlib
+import hmac
 import json
 import os
 import secrets
@@ -26,6 +27,7 @@ from checks import CHECKS, schedule_valid
 from fixtures import fixture
 import pilot
 import eligibility
+import discovery
 from website import endpoint, inspect_website
 
 ROOT = Path(__file__).parent
@@ -262,7 +264,7 @@ async def lifespan(app):
     tasks = []
     if os.getenv("ENGINE_SCHEDULER") == "1":
         tasks.append(asyncio.create_task(scheduler()))
-    if os.getenv("ENGINE_PLACES_SMOKE_QUERY"):
+    if os.getenv("ENGINE_DISCOVERY_PILOT_TEST") == "1":
         tasks.append(asyncio.create_task(asyncio.to_thread(places_smoke_check)))
     try:
         yield
@@ -316,6 +318,13 @@ def enforce(actor, location):
 class PlaceSearch(BaseModel):
     name: str = Field(min_length=2, max_length=200)
     city: str = Field(default="", max_length=120)
+    state: str = Field(default="",max_length=100)
+    postcode: str = Field(default="",max_length=20)
+    country: str = Field(default="AU",pattern=r"^(?:[A-Z]{2})?$")
+    address: str = Field(default="",max_length=220)
+    phone: str = Field(default="",max_length=40)
+    website: str = Field(default="",max_length=240)
+    locator: str = Field(default="",max_length=2000)
 
 def places_request(path, mask, body=None):
     from urllib.request import Request as URLRequest, urlopen
@@ -328,7 +337,7 @@ def places_request(path, mask, body=None):
         headers={"X-Goog-Api-Key": key, "X-Goog-FieldMask": mask,
                  "Content-Type": "application/json"})
     try:
-        with urlopen(req, timeout=12) as response:
+        with urlopen(req, timeout=7) as response:
             return json.loads(response.read(2000000))
     except HTTPError as exc:
         reason = None
@@ -346,61 +355,137 @@ def places_request(path, mask, body=None):
 def discover_places(body: PlaceSearch, actor=Depends(session)):
     if actor[0] != "staff" or actor[1]:
         raise HTTPException(403, "Staff access required")
-    if len(body.name.strip()) < 2:
+    if len(discovery.normalized(body.name)) < 2:
         raise HTTPException(422, "Enter a business name")
-    return JSONResponse({"places": tracked_places(actor,"text search",lambda:search_google_places(body.name, body.city)), "source": "Google Maps"}, headers={"Cache-Control":"no-store"})
+    started = time.monotonic()
+    direct = None
+    if body.locator.strip():
+        try:
+            kind, target = discovery.link_target(body.locator.strip())
+        except ValueError as exc:
+            raise HTTPException(422,str(exc)) from None
+        if kind == "id":
+            direct = tracked_places(actor,"place details",lambda:read_google_place(target))
+            rating = discovery.assess(direct["profile"], body)
+            results = [] if rating == "unrelated" else [{**direct["profile"],"match":rating}]
+            direct = {**direct,"match":rating,"proof":prove_place(direct["profile"],actor) if rating=="exact" else None} if results else None
+        else:
+            if discovery.normalized(target) != discovery.normalized(body.name):
+                raise HTTPException(422,"The Maps link and entered business name disagree")
+            results = search_google_places(body, actor)
+    else:
+        results = search_google_places(body, actor)
+    return {"places":results,"direct":direct,"source":"Google Maps",
+            "elapsedMs":round((time.monotonic()-started)*1000),
+            "outcome":"candidates" if results else "no_reliable_match"}
 
 
-def search_google_places(name, city):
-    data = places_request("places:searchText",
-        "places.id,places.displayName,places.formattedAddress,places.googleMapsUri,places.attributions",
-        {"textQuery": f"{name.strip()} {city.strip()}".strip(), "pageSize": 5,
-         "includePureServiceAreaBusinesses": True})
-    return data.get("places", [])
+SEARCH_MASK = ("places.id,places.displayName,places.formattedAddress,places.addressComponents,"
+               "places.googleMapsUri,places.attributions,places.pureServiceAreaBusiness")
+
+
+def search_google_places(search, actor):
+    matches = {}
+    mask = SEARCH_MASK
+    if search.phone:
+        mask += ",places.nationalPhoneNumber"
+    if search.website:
+        mask += ",places.websiteUri"
+    started = time.monotonic()
+    for payload in discovery.search_requests(search):
+        if time.monotonic()-started >= 15:
+            break
+        data = tracked_places(actor,"text search",lambda:places_request("places:searchText",mask,payload))
+        for row in data.get("places",[]):
+            rating = discovery.assess(row,search)
+            if rating != "unrelated" and row.get("id"):
+                matches[row["id"]] = {**row,"match":rating}
+        if any(row["match"] == "exact" for row in matches.values()):
+            break
+    return sorted(matches.values(),key=lambda row:row["match"] != "exact")
+
+
+def place_signature(actor, place_id, name, country, expires):
+    secret = os.getenv("GOOGLE_PLACES_API_KEY")
+    if not secret:
+        raise HTTPException(503,"Google Places API key is not configured")
+    data = json.dumps([actor[2],place_id,discovery.normalized(name),country.upper(),expires]).encode()
+    return hmac.new(secret.encode(),b"engine-1-place-link:"+data,hashlib.sha256).hexdigest()
+
+
+def prove_place(profile, actor):
+    name = profile.get("displayName",{}).get("text","")
+    country = next((c.get("shortText","") for c in profile.get("addressComponents",[]) if "country" in c.get("types",[])),"")
+    if not name or not country:
+        return None
+    expires = int(time.time()) + 600
+    return str(expires)+"."+place_signature(actor,profile["id"],name,country,expires)
+
+
+def validate_place_proof(actor, place_id, name, country, proof):
+    expiry, _, digest = (proof or "").partition(".")
+    if not expiry.isascii() or not expiry.isdigit() or len(expiry) > 12 or int(expiry) < time.time():
+        raise HTTPException(409,"Retrieve and confirm this Google listing before linking it")
+    expected = place_signature(actor,place_id,name,country,int(expiry))
+    if not hmac.compare_digest(digest,expected):
+        raise HTTPException(409,"The listing identity differs from the business name or country")
+
+
+@app.post("/api/discovery/verify/{place_id}")
+def verify_discovery(place_id: str, body: PlaceSearch, actor=Depends(session)):
+    result = discover_details(place_id,actor)
+    result["match"] = discovery.assess(result["profile"],body)
+    if result["match"] != "exact":
+        result["proof"] = None
+    return result
 
 
 @app.get("/api/discovery/places/{place_id}")
 def discover_details(place_id: str, actor=Depends(session)):
     if actor[0] != "staff" or actor[1]:
         raise HTTPException(403, "Staff access required")
-    if not re.fullmatch(r"[A-Za-z0-9_-]{1,300}", place_id):
+    if not discovery.IDENTIFIER.fullmatch(place_id):
         raise HTTPException(422, "Invalid place identifier")
-    return tracked_places(actor,"place details",lambda:read_google_place(place_id))
+    result = tracked_places(actor,"place details",lambda:read_google_place(place_id))
+    return {**result,"proof":prove_place(result["profile"],actor)}
 
 
 def read_google_place(place_id):
     start = time.monotonic()
     data = places_request("places/" + place_id,
-        "id,displayName,formattedAddress,location,nationalPhoneNumber,websiteUri,regularOpeningHours,businessStatus,primaryTypeDisplayName,types,rating,userRatingCount,googleMapsUri,attributions,pureServiceAreaBusiness")
+        "id,displayName,formattedAddress,addressComponents,location,nationalPhoneNumber,websiteUri,regularOpeningHours,businessStatus,primaryTypeDisplayName,types,rating,userRatingCount,googleMapsUri,attributions,pureServiceAreaBusiness")
     return {"profile": data, "source": "Google Maps", "retrievedAt": stamp(),
             "elapsedMs": round((time.monotonic()-start)*1000)}
 
+
 def places_smoke_check():
-    """Exercise the live provider from Railway without accessing client records."""
-    name = os.environ["ENGINE_PLACES_SMOKE_QUERY"]
-    city = os.getenv("ENGINE_PLACES_SMOKE_CITY", "")
-    started = time.monotonic()
-    try:
-        matches = search_google_places(name, city)
-        selected = next((row for row in matches if normalize("name", row.get("displayName", {}).get("text")) ==
-                         normalize("name", name)), None)
-        if selected is None:
-            LOGGER.warning("Google Places acceptance check: no exact name match among %d candidates (%.2fs)",
-                           len(matches), time.monotonic() - started)
-            return
-        result = read_google_place(selected["id"])
-        elapsed = time.monotonic() - started
-        profile = result["profile"]
-        if profile.get("id") != selected["id"] or not profile.get("displayName"):
-            LOGGER.warning("Google Places acceptance check: selected listing details incomplete (%.2fs)", elapsed)
-            return
-        LOGGER.warning("Google Places acceptance check: %s in %.2fs (details %.2fs, %d public fields)",
-                       "PASS" if elapsed <= 30 else "TIME LIMIT EXCEEDED",
-                       elapsed, result["elapsedMs"] / 1000, len(profile))
-    except HTTPException as exc:
-        LOGGER.warning("Google Places acceptance check: %s (%.2fs)", exc.detail, time.monotonic() - started)
-    except (KeyError, TypeError, ValueError):
-        LOGGER.warning("Google Places acceptance check: malformed provider response")
+    actor = ("staff",None,"acceptance-discovery-smoke")
+    address = "3 Verona Street"
+    cases = [("Smplee Packaging",{"phone":"0469 311 789"}),("Social Genius",{"website":"socialgenius.com.au"})]
+    if os.getenv("ENGINE_DISCOVERY_PILOT_TEST") != "1":
+        return
+    identifiers = set()
+    for name, hints in cases:
+        for mode in ("name only","full address"):
+            started = time.monotonic()
+            try:
+                search = PlaceSearch(name=name,**({} if mode=="name only" else dict(city="Auburn",state="NSW",postcode="2144",address=address)))
+                rows = search_google_places(search,actor)
+                street = PlaceSearch(name=name,city="Auburn",state="NSW",postcode="2144",address=address)
+                selected = next((row for row in rows if discovery.assess(row,street)=="exact"),None)
+                if not selected:
+                    LOGGER.warning("Discovery pilot %s %s: no exact address match (%.2fs)",name,mode,time.monotonic()-started)
+                    continue
+                result = tracked_places(actor,"place details",lambda:read_google_place(selected["id"]))
+                valid = discovery.assess(result["profile"],PlaceSearch(**street.model_dump(exclude=set(hints)),**hints))=="exact"
+                elapsed = time.monotonic()-started
+                if valid and mode=="full address":
+                    identifiers.add(result["profile"]["id"])
+                LOGGER.warning("Discovery pilot %s %s: %s, exact identity and details check; %.2fs total, %.2fs direct ID",
+                    name,mode,("PASS" if elapsed<30 else "TIME LIMIT EXCEEDED") if valid else "DETAILS MISMATCH",elapsed,result["elapsedMs"]/1000)
+            except HTTPException as exc:
+                LOGGER.warning("Discovery pilot %s %s: %s (%.2fs)",name,mode,exc.detail,time.monotonic()-started)
+    LOGGER.warning("Discovery pilot distinct IDs verified: %s",len(identifiers)==2)
 
 
 class WebsiteMonitoringInput(BaseModel):
@@ -468,6 +553,7 @@ def configure_website_monitoring(location_id: str, body: WebsiteMonitoringInput,
 
 
 class PlaceLink(BaseModel):
+    proof: str = Field(default="",max_length=100)
     placeId: str = Field(pattern=r"^[A-Za-z0-9_-]{1,300}$")
 
 
@@ -482,6 +568,7 @@ def link_place(location_id: str, body: PlaceLink, actor=Depends(session)):
         enforce(actor, location)
         if location.get("qualification",{}).get("category") == 4:
             raise HTTPException(409,"Reassess the prospect before changing its listing link")
+        validate_place_proof(actor,body.placeId,location["name"],location["country"],body.proof)
         location["placeId"] = body.placeId
         save(connection, location)
     return {"placeId": body.placeId}
@@ -547,6 +634,7 @@ def locations(actor=Depends(session)):
 
 
 class LocationInput(BaseModel):
+    placeProof: str = Field(default="",max_length=100)
     name: str = Field(min_length=1, max_length=200)
     city: str = Field(min_length=1, max_length=100)
     country: str = Field(pattern="^[A-Z]{2}$")
@@ -567,8 +655,10 @@ def create_location(body: LocationInput, actor=Depends(session)):
         ZoneInfo(body.timezone)
     except (ZoneInfoNotFoundError, ValueError):
         raise HTTPException(422, "Use an IANA time zone")
+    if body.placeId:
+        validate_place_proof(actor,body.placeId,body.name,body.country,body.placeProof)
     tenant = body.client or secrets.token_hex(10)
-    location = {**body.model_dump(exclude_none=True), "client": tenant, "id": secrets.token_hex(10),
+    location = {**body.model_dump(exclude_none=True,exclude={"placeProof"}), "client": tenant, "id": secrets.token_hex(10),
                 "audits": [], "corrections": {}, "confirmed": {"name": body.name},
                 "qualification":{"category":3,"reason":"Qualification pending","needed":["genuine","leadOnly","customersVisit","visitsCustomers","premises"]}}
     with database() as connection:

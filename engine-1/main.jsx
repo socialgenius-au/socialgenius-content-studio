@@ -41,42 +41,55 @@ function LiveProfile({result}) {
 }
 
 function Discovery({json,action,busy,location,onLinked,onRegistrationListing}) {
-  const [name,setName] = useState(location?.name || '');
-  const [city,setCity] = useState(location?.city || '');
+  const [criteria,setCriteria] = useState(null);
   const [matches,setMatches] = useState(null);
   const [result,setResult] = useState(null);
   const [elapsed,setElapsed] = useState(0);
-  return <section><h2>Discover business on Google Maps</h2>
-    {location?.placeId && location.qualification?.category!==4 && <button disabled={busy} onClick={() => action(async () => {
+  const description = {exact:'Exact match',possible:'Possible match · check identity',unrelated:'Details conflict with the search'};
+  return <section><h2>Find a Google Maps listing</h2>
+    {location?.placeId && <button disabled={busy} onClick={() => action(async () => {
       setResult(await json('/locations/'+location.id+'/place'));
     })}>Refresh linked listing</button>}
-    <form className="form-grid" onSubmit={event => {
-      event.preventDefault();setMatches(null);setResult(null);
+    <form onSubmit={event => {
+      event.preventDefault();
+      const input=Object.fromEntries(new FormData(event.currentTarget));
+      input.country=input.country.trim().toUpperCase();
+      setMatches(null);setResult(null);setCriteria(input);
       action(async () => {
-        const start = performance.now();
-        const data = await json('/discovery/search',{method:'POST',body:JSON.stringify({name,city})});
+        const start=performance.now();
+        const data=await json('/discovery/search',{method:'POST',body:JSON.stringify(input)});
         setMatches(data.places);setElapsed(performance.now()-start);
+        if(data.direct)setResult({...data.direct,totalMs:performance.now()-start});
       });
-    }}>
-      <label>Business name<input required minLength={2} value={name} onChange={e=>setName(e.target.value)}/></label>
-      <label>City or suburb (optional)<input value={city} onChange={e=>setCity(e.target.value)}/></label>
+    }}><div className="form-grid">
+      <label>Business name<input name="name" required minLength={2} defaultValue={location?.name||''}/></label>
+      <label>Suburb or city<input name="city" placeholder="Auburn"/></label>
+      <label>State<input name="state" placeholder="NSW"/></label>
+      <label>Postcode<input name="postcode" placeholder="2144"/></label>
+      <label>Country code<input name="country" defaultValue={location?.country||'AU'} maxLength={2}/></label>
+      <label>Street or full address<input name="address" placeholder="3 Verona Street"/></label>
+      <label>Phone (optional)<input name="phone" type="tel"/></label>
+      <label>Website (optional)<input name="website"/></label>
+      <label>Google Maps listing link or Place ID (optional)<input name="locator"/></label>
       <button disabled={busy}>Find business</button>
-    </form>
-    {matches && <div><p><strong translate="no">Google Maps</strong> · {matches.length} matches</p>
-      {matches.length === 0 && <p>No matching listing found. Try adding the suburb.</p>}
+    </div></form>
+    {matches && <div><p><strong translate="no">Google Maps</strong> · {matches.length} relevant candidates</p>
+      {matches.length === 0 && <p>No reliable match. Check the name and address, try a Place ID, or continue with manual registration.</p>}
       {matches.map(place => <div className="actions" key={place.id}><button disabled={busy} onClick={() => {
-        if (result?.profile.id === place.id) {action(async () => {await json('/qualification/usage/avoided',{method:'POST'});});return;}
+        if(result?.profile.id===place.id){action(async()=>{await json('/qualification/usage/avoided',{method:'POST'});});return;}
         setResult(null);action(async () => {
-          const start = performance.now();
-          const data = await json('/discovery/places/'+encodeURIComponent(place.id));
+          const start=performance.now();
+          const data=await json('/discovery/verify/'+encodeURIComponent(place.id),{method:'POST',body:JSON.stringify(criteria)});
           setResult({...data,totalMs:elapsed+performance.now()-start});
         });
-      }}>{place.displayName?.text} · {place.formattedAddress || 'Address unavailable'}</button>{place.googleMapsUri && <a href={place.googleMapsUri} target="_blank" rel="noreferrer">View listing on Maps</a>}<Attributions place={place}/></div>)}
-    </div>}
+      }}>{place.displayName?.text} · {place.formattedAddress || 'Address unavailable'}</button>
+      <span>{description[place.match]}</span>{place.googleMapsUri && <a href={place.googleMapsUri} target="_blank" rel="noreferrer">View listing on Maps</a>}
+      <Attributions place={place}/></div>)}</div>}
     {result && <><LiveProfile result={result}/>
-      {onRegistrationListing && <button disabled={busy} onClick={() => onRegistrationListing(result.profile.id)}>Use listing for new client</button>}
-      {location && result.profile.id !== location.placeId && <button disabled={busy} onClick={() => action(async () => {
-        const linked = await json('/locations/'+location.id+'/place',{method:'PUT',body:JSON.stringify({placeId:result.profile.id})});
+      {result.match && <p>{description[result.match]}{!result.proof && '. Confirm the missing or conflicting identity details before linking.'}</p>}
+      {onRegistrationListing && result.proof && result.match==='exact' && <button disabled={busy} onClick={() => onRegistrationListing({id:result.profile.id,proof:result.proof})}>Use listing for new client</button>}
+      {location && result.proof && result.match==='exact' && result.profile.id !== location.placeId && <button disabled={busy} onClick={() => action(async () => {
+        const linked = await json('/locations/'+location.id+'/place',{method:'PUT',body:JSON.stringify({placeId:result.profile.id,proof:result.proof})});
         onLinked(linked.placeId);
       })}>Link listing to {location.name}</button>}
     </>}
@@ -286,7 +299,7 @@ function App() {
         {registrationPlace && <div className="actions"><p>Google Maps listing selected</p><button onClick={() => setRegistrationPlace(null)}>Remove selection</button></div>}
         {
           <form className="form-grid" onSubmit={event => {event.preventDefault();const data = Object.fromEntries(new FormData(event.currentTarget)); if (!data.client) delete data.client;
-          if (registrationPlace) data.placeId = registrationPlace;
+          if (registrationPlace) {data.placeId=registrationPlace.id;data.placeProof=registrationPlace.proof;}
           action(async () => {const row = await json('/locations',{method:'POST',body:JSON.stringify(data)});setRegistrationPlace(null);await refresh();setId(row.id);window.location.hash="qualification";});}}>
           {[['name','Business name'],['city','City'],['country','Country code'],['timezone','Time zone'],['industry','Industry']].map(([name,text]) => <label key={name}>{text}<input name={name} required/></label>)}
           <label>Classification<select name="classification">{modes.map(mode => <option value={mode} key={mode}>{pretty(mode)}</option>)}</select></label>

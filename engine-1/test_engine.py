@@ -93,9 +93,11 @@ class API(unittest.TestCase):
 
     def test_places_link_retains_only_identifier_and_competitor_lookup_excludes_subject(self):
         staff, path, _ = self.create_live_location()
-        remote = {"id": "company-1", "displayName": {"text": "Provider data"}, "rating": 4.8}
-        with patch.object(app, "places_request", return_value=remote) as places:
-            link = self.client.put(path+"/place", headers=staff, json={"placeId": "company-1"})
+        remote = {"id": "company-1", "displayName": {"text": "Unit Test Company"}, "rating": 4.8, "addressComponents":[{"types":["country"],"shortText":"AU"}]}
+        with patch.dict(os.environ,{"GOOGLE_PLACES_API_KEY":"test-key"}), patch.object(app, "places_request", return_value=remote) as places:
+            proof = self.client.post("/api/discovery/verify/company-1",headers=staff,json={"name":"Unit Test Company"}).json()["proof"]
+            self.assertEqual(self.client.put(path+"/place",headers=staff,json={"placeId":"other-company","proof":proof}).status_code,409)
+            link = self.client.put(path+"/place", headers=staff, json={"placeId":"company-1","proof":proof})
             self.assertEqual(link.json(), {"placeId": "company-1"})
             self.assertEqual(self.client.get(path+"/place", headers=staff).json()["profile"], remote)
             places.assert_called_with("places/company-1", unittest.mock.ANY)
@@ -160,14 +162,60 @@ class API(unittest.TestCase):
         self.assertEqual(self.client.get(path+"/intelligence",headers=staff).json()["openMonitoringEvents"], [])
         self.assertIn("resolvedAt", self.client.get(path,headers=staff).json()["monitoringEvents"][0])
 
-    def test_provider_smoke_calls_search_and_details_without_writing_location(self):
-        data = {"id":"demo-google-id","displayName":{"text":"Smplee Packaging"}}
-        settings = {"ENGINE_PLACES_SMOKE_QUERY":"Smplee Packaging","ENGINE_PLACES_SMOKE_CITY":"Sydney"}
-        with patch.dict(os.environ, settings), patch.object(app,"places_request",side_effect=[{"places":[data]}, data]) as places:
-            with self.assertLogs(app.LOGGER, level="WARNING") as logs:
+    @staticmethod
+    def place(name, identifier, country="AU", state="NSW", postcode="2144", number="3"):
+        fields={"country":country,"administrative_area_level_1":state,"postal_code":postcode,
+                "street_number":number,"route":"Verona Street","locality":"Auburn"}
+        return {"id":identifier,"displayName":{"text":name},"addressComponents":[
+            {"types":[key],"shortText":value,"longText":value} for key,value in fields.items()]}
+
+    def test_discovery_geography_matching_and_bounded_fallback(self):
+        staff={"Authorization":"Bearer test-staff"}
+        smplee=self.place("Smplee Packaging","smplee")
+        outsider=self.place("Smplee Packaging","wrong-country","US","WA","98001")
+        other=self.place("Social Genius","social")
+        request={"name":"Smplee Packaging","city":"Auburn","state":"NSW","postcode":"2144",
+                 "address":"3 Verona Street, Auburn NSW 2144, Australia"}
+        with patch.object(app,"places_request",side_effect=[{"places":[outsider,other]},{"places":[smplee]}]) as places:
+            response=self.client.post("/api/discovery/search",headers=staff,json=request)
+            self.assertEqual([row["id"] for row in response.json()["places"]],["smplee"])
+            self.assertEqual(response.json()["places"][0]["match"],"exact")
+            self.assertEqual(places.call_count,2)
+            self.assertEqual(places.call_args_list[0].args[2]["regionCode"],"AU")
+            self.assertIn("locationBias",places.call_args_list[0].args[2])
+        with patch.object(app,"places_request",return_value={"places":[smplee]}) as places:
+            no_match=self.client.post("/api/discovery/search",headers=staff,json={**request,"address":"33 Verona Street"})
+            self.assertEqual(no_match.json()["outcome"],"no_reliable_match")
+            self.assertEqual(places.call_count,3)
+        with patch.object(app,"places_request",return_value={"places":[self.place("Smplee Packagings","nearby")]}) as places:
+            near=self.client.post("/api/discovery/search",headers=staff,json={"name":"Smplee Packaging"})
+            self.assertEqual(near.json()["places"][0]["match"],"possible")
+            self.assertEqual(places.call_args_list[0].args[2]["textQuery"],"Smplee Packaging")
+
+    def test_direct_google_maps_links_verify_identity(self):
+        staff={"Authorization":"Bearer test-staff"}
+        smplee=self.place("Smplee Packaging","smplee")
+        link="https://www.google.com/maps/search/?api=1&query=Smplee&query_place_id=smplee"
+        with patch.dict(os.environ,{"GOOGLE_PLACES_API_KEY":"test"}), patch.object(app,"places_request",return_value=smplee) as places:
+            lookup=self.client.post("/api/discovery/search",headers=staff,json={"name":"Smplee Packaging","locator":link})
+            self.assertEqual(lookup.json()["direct"]["match"],"exact")
+            self.assertTrue(lookup.json()["direct"]["proof"])
+            self.assertEqual(places.call_count,1)
+            wrong=self.client.post("/api/discovery/search",headers=staff,json={"name":"Social Genius","locator":"smplee"})
+            self.assertIsNone(wrong.json()["direct"])
+            blocked=self.client.post("/api/discovery/search",headers=staff,json={"name":"Smplee Packaging","locator":"https://www.google.com@example.org/maps/?query_place_id=smplee"})
+            self.assertEqual(blocked.status_code,422)
+            self.assertEqual(places.call_count,2)
+
+    def test_provider_smoke_uses_two_distinct_ids(self):
+        a={**self.place("Smplee Packaging","smplee"),"nationalPhoneNumber":"0469 311 789"}
+        b={**self.place("Social Genius","social"),"websiteUri":"https://socialgenius.com.au"}
+        responses=[{"places":[a]},a,{"places":[a]},a,{"places":[b]},b,{"places":[b]},b]
+        with patch.dict(os.environ,{"ENGINE_DISCOVERY_PILOT_TEST":"1"}), patch.object(app,"places_request",side_effect=responses) as places:
+            with self.assertLogs(app.LOGGER,level="WARNING") as logs:
                 app.places_smoke_check()
-        self.assertIn("acceptance check: PASS", logs.output[0])
-        self.assertEqual(places.call_args_list[1].args[0], "places/demo-google-id")
+        self.assertEqual(places.call_count,8)
+        self.assertIn("distinct IDs verified: True",logs.output[-1])
 
     def test_website_monitoring_updates_audit_once_and_preserves_website_evidence(self):
         staff, path, _ = self.create_live_location()
@@ -422,12 +470,12 @@ class API(unittest.TestCase):
 
     def test_usage_counts_and_cap(self):
         staff = {"Authorization":"Bearer test-staff"}
-        with patch.dict(os.environ, {"ENGINE_PLACES_DAILY_LIMIT":"2","ENGINE_PLACES_ESTIMATE_USD":"0.02"}), patch.object(app,"search_google_places",return_value=[] ) as retrieval:
+        with patch.dict(os.environ, {"ENGINE_PLACES_DAILY_LIMIT":"2","ENGINE_PLACES_ESTIMATE_USD":"0.02"}), patch.object(app,"places_request",return_value={"places":[]} ) as retrieval:
             for _ in range(2):
-                response = self.client.post("/api/discovery/search",headers=staff,json={"name":"Sample business"})
+                response = self.client.post("/api/discovery/search",headers=staff,json={"name":"Sample business","country":""})
                 self.assertEqual(response.status_code,200)
                 self.assertEqual(response.headers["cache-control"],"no-store")
-            self.assertEqual(self.client.post("/api/discovery/search",headers=staff,json={"name":"Sample business"}).status_code,429)
+            self.assertEqual(self.client.post("/api/discovery/search",headers=staff,json={"name":"Sample business","country":""}).status_code,429)
             self.assertEqual(retrieval.call_count,2)
         self.assertEqual(self.client.post("/api/qualification/usage/avoided",headers=staff).status_code,204)
         usage = self.client.get("/api/qualification/usage",headers=staff).json()
