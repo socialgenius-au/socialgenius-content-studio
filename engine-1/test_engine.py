@@ -11,6 +11,24 @@ import website
 from audit import RULES, evaluate, next_quarter, score
 
 class Rules(unittest.TestCase):
+    def test_public_listing_flags_bad_hours_and_preserves_overnight_hours(self):
+        def point(day,hour,minute=0):
+            return dict(day=day,hour=hour,minute=minute)
+        def checks(periods):
+            return {row["label"]:row for row in app.public_profile_checks({
+                "nationalPhoneNumber":"0470 ABC 123",
+                "regularOpeningHours":{"periods":periods},
+            })}
+        overnight = {"open":point(6,19),"close":point(0,2)}
+        self.assertEqual(checks([overnight])["Opening hours"]["state"],"Found")
+        self.assertEqual(checks([{"open":point(0,0)}])["Opening hours"]["state"],"Found")
+        flagged = checks([overnight,{"open":point(0,1),"close":point(0,1,15)},
+                          {"open":point(1,18),"close":point(1,9)}])
+        for text in ("overlap","15 minutes","at or before opening"):
+            self.assertIn(text,flagged["Opening hours"]["detail"])
+        self.assertEqual(flagged["Public phone"]["state"],"Review")
+        self.assertEqual(flagged["Listing photos"]["state"],"Unavailable")
+
     def test_discovery_accepts_street_without_house_number(self):
         profile = {"displayName":{"text":"Budget mart"},
                    "formattedAddress":"85 Auburn Rd, Auburn NSW 2144, Australia",
