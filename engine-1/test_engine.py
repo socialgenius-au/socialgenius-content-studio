@@ -66,14 +66,14 @@ class WebsiteTests(unittest.TestCase):
 class API(unittest.TestCase):
     def setUp(self):
         directory = self.enterContext(tempfile.TemporaryDirectory())
-        self.enterContext(patch.dict(os.environ, {"ENGINE_DB": directory + "/test.db"}))
+        self.enterContext(patch.dict(os.environ, {"ENGINE_DB": directory + "/test.db", "ENGINE_PREVIEW_PHONE_SECRET":"test-preview-secret"}))
         self.enterContext(patch.multiple(app, DEMO=True, DATABASE_URL=None, STAFF_KEY="test-staff"))
         self.client = self.enterContext(TestClient(app.app))
         self.staff = {"Authorization": "Bearer demo-staff"}
         self.owner = {"Authorization": "Bearer demo-client"}
 
     def test_preview_is_read_only_and_uses_one_bounded_search(self):
-        payload = {"name":"Example Wholesale","address":"3 Verona Street, Auburn NSW","postcode":"2144"}
+        payload = {"name":"Example Wholesale","address":"3 Verona Street, Auburn NSW","postcode":"2144","phone":"0469 311 789"}
         profile = {"id":"one","displayName":{"text":"Example Wholesale"},"formattedAddress":"3 Verona Street, Auburn NSW 2144",
                    "addressComponents":[{"types":[key],"shortText":value} for key,value in
                        (("country","AU"),("street_number","3"),("route","Verona Street"),
@@ -93,8 +93,21 @@ class API(unittest.TestCase):
                 places.assert_called_once()
         self.assertEqual(self.client.get("/api/locations").status_code,401)
 
+    def test_preview_phone_limit_and_staff_override(self):
+        payload = {"name":"Example Wholesale","address":"3 Verona Street","postcode":"2144","phone":"0469 311 789"}
+        headers = {"Authorization":"Bearer test-staff"}
+        with patch.dict(os.environ,{"ENGINE_PUBLIC_PREVIEW_REQUESTS":"10"}), patch.object(app,"places_request",return_value={"places":[]}) as places:
+            for phone in ("0469 311 789","+61 469 311 789"):
+                self.assertEqual(self.client.post("/api/preview-audit",json={**payload,"phone":phone}).status_code,200)
+            self.assertEqual(self.client.post("/api/preview-audit",json=payload).status_code,429)
+            self.assertEqual(self.client.post("/api/preview-audit/grant",json={"phone":payload["phone"]},headers=self.owner).status_code,403)
+            self.assertEqual(self.client.post("/api/preview-audit/grant",json={"phone":payload["phone"]},headers=headers).status_code,204)
+            self.assertEqual(self.client.post("/api/preview-audit",json=payload).status_code,200)
+            self.assertEqual(self.client.post("/api/preview-audit",json=payload).status_code,429)
+            self.assertEqual(places.call_count,3)
+
     def test_preview_rejects_wrong_postcode_and_labels_example(self):
-        payload = {"name":"Harbour Appliance Co.","address":"10 Example Street","postcode":"2000"}
+        payload = {"name":"Harbour Appliance Co.","address":"10 Example Street","postcode":"2000","phone":"0469 311 789"}
         example = self.client.post("/api/preview-audit",json={**payload,"demo":True})
         self.assertEqual(example.json()["source"],"Fictional example")
         self.assertTrue(example.json()["findings"])
