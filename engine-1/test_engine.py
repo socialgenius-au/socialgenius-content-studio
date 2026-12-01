@@ -11,6 +11,17 @@ import website
 from audit import RULES, evaluate, next_quarter, score
 
 class Rules(unittest.TestCase):
+    def test_discovery_accepts_street_without_house_number(self):
+        profile = {"displayName":{"text":"Budget mart"},
+                   "formattedAddress":"85 Auburn Rd, Auburn NSW 2144, Australia",
+                   "addressComponents":[{"types":[key],"shortText":value} for key,value in
+                     (("country","AU"),("postal_code","2144"),("administrative_area_level_1","NSW"),
+                      ("street_number","85"),("route","Auburn Road"))]}
+        query = app.PlaceSearch(name="Budget Mart",address="Auburn Rd, Auburn NSW",postcode="2144")
+        self.assertEqual(app.discovery.assess(profile,query),"exact")
+        for changes in ({"address":"Auburn St, Auburn NSW"},{"address":"87 Auburn Rd, Auburn NSW"},{"postcode":"2145"}):
+            self.assertEqual(app.discovery.assess(profile,query.model_copy(update=changes)),"unrelated")
+
     def test_discovery_accepts_arcade_unit_and_street_range(self):
         search = app.PlaceSearch(name="Nayaab Restaurant",postcode="2144",
             address="inside the auburn arcade, 15/75-77 Auburn Rd, Auburn NSW")
