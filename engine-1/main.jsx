@@ -1,10 +1,11 @@
+import Qualification from './Qualification.jsx';
 import React, {useEffect, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import './app.css';
 import LocationPanel from './LocationPanel.jsx';
 
-const staff = [['portfolio','Command centre'],['connection','Client connection'],['audit','Audit workspace'],['corrections','Corrections & approvals'],['local','Local SEO & competitors'],['reports','Reports & history']];
-const client = [['dashboard','My business'],['information','Business information'],['approvals','My approvals'],['reports','My reports']];
+const staff = [['qualification','Client Qualification'],['portfolio','Command centre'],['connection','Client connection'],['audit','Audit workspace'],['corrections','Corrections & approvals'],['local','Local SEO & competitors'],['reports','Reports & history']];
+const client = [['qualification','Business eligibility'],['dashboard','My business'],['information','Business information'],['approvals','My approvals'],['reports','My reports']];
 const modes = ['STOREFRONT','SERVICE_AREA','HYBRID','INELIGIBLE_OR_REVIEW'];
 const pretty = value => value?.toLowerCase().replaceAll('_',' ') || '—';
 const metric = value => value == null ? '—' : value + '%';
@@ -64,6 +65,7 @@ function Discovery({json,action,busy,location,onLinked,onRegistrationListing}) {
     {matches && <div><p><strong translate="no">Google Maps</strong> · {matches.length} matches</p>
       {matches.length === 0 && <p>No matching listing found. Try adding the suburb.</p>}
       {matches.map(place => <div className="actions" key={place.id}><button disabled={busy} onClick={() => {
+        if (result?.profile.id === place.id) {action(async () => {await json('/qualification/usage/avoided',{method:'POST'});});return;}
         setResult(null);action(async () => {
           const start = performance.now();
           const data = await json('/discovery/places/'+encodeURIComponent(place.id));
@@ -220,7 +222,8 @@ function App() {
       <button disabled={busy}>Sign in</button>
     </form>
     {demo && <div className="actions"><button onClick={() => signIn('demo-staff')}>Explore staff demo</button>
-      <button onClick={() => signIn('demo-client')}>Explore client demo</button></div>}</main>;
+      <button onClick={() => signIn('demo-client')}>Explore client demo</button>
+      {[[2,'correctable'],[3,'awaiting'],[4,'unsuitable']].map(([number,kind])=><button key={kind} onClick={()=>{window.location.hash='qualification';signIn('demo-eligibility-'+kind);}}>Client outcome {number}</button>)}</div>}</main>;
   const isStaff = session.role === 'staff';
   const nav = isStaff ? staff : client;
   const [active,title] = isStaff && !session.demo && route === 'add-client' ? ['add-client','Add client'] : nav.find(([path]) => path === route) || nav[0];
@@ -233,7 +236,7 @@ function App() {
   });
   const filtered = rows.filter(row => [row.name,row.city,row.industry].join(' ').toLowerCase().includes(search.toLowerCase())
     && (!filter || row.industry === filter) && (!country || row.country === country));
-  function open(row) {setId(row.id);window.location.hash='audit';}
+  function open(row) {setId(row.id);window.location.hash=row.qualification?.category>=3?'qualification':'audit';}
   const statistics = [
     ['Clients',new Set(rows.map(row => row.client)).size],['Locations', rows.length],
     ['Healthy',rows.filter(row => (row.fullAssessment || row.audits[0])?.readiness === 'Healthy').length],
@@ -259,6 +262,7 @@ function App() {
       {rows.length > 0 && !['portfolio','add-client'].includes(active) && <label>Location<select value={id} onChange={event => setId(event.target.value)}>
       {rows.map(row => <option key={row.id} value={row.id}>{row.name} · {row.city}</option>)}</select></label>}</header>
       {demoLabel}{error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
+      {active === 'qualification' && <Qualification staff={isStaff} canIssueAccess={session.canIssueAccess} demo={session.demo} rows={rows} location={location} json={json} action={action} busy={busy} select={setId} refresh={refresh}/>}
       {active === 'portfolio' && <>
         <div className="metrics">{statistics.map(([name,count]) => <div className="card" key={name}><span>{name}</span><strong>{count}</strong></div>)}</div>
         <section><div className="section-head"><h2>Client portfolio</h2>{!session.demo && <a className="button" href="#add-client">Add client</a>}</div>
@@ -271,7 +275,7 @@ function App() {
           {!filtered.length && <p>No businesses match your search.</p>}<div className="actions"><button disabled={!page} onClick={() => setPage(page-1)}>Previous</button><button disabled={(page+1)*8 >= filtered.length} onClick={() => setPage(page+1)}>Next</button></div>
         </section>
       </>}
-      {location && ['connection','audit','dashboard','information'].includes(active) && <LocationPanel location={location} mapsKey={mapsKey} uploadedPhoto={uploadedPhoto?.id === id ? uploadedPhoto.url : null} busy={busy} uploadPhoto={file => action(async () => {
+      {location && ['qualification','connection','audit','dashboard','information'].includes(active) && <LocationPanel location={location} mapsKey={mapsKey} uploadedPhoto={uploadedPhoto?.id === id ? uploadedPhoto.url : null} busy={busy} uploadPhoto={file => action(async () => {
         await api(target+'/front-photo',{method:'PUT',body:file});setPhotoRevision(previous => previous+1);setNotice('Business photo saved.');
       })}/>}
       {isStaff && !session.demo && ['add-client','connection'].includes(active) && <Discovery key={active+':'+(location?.id || '')} json={json} action={action} busy={busy}
@@ -283,7 +287,7 @@ function App() {
         {
           <form className="form-grid" onSubmit={event => {event.preventDefault();const data = Object.fromEntries(new FormData(event.currentTarget)); if (!data.client) delete data.client;
           if (registrationPlace) data.placeId = registrationPlace;
-          action(async () => {const row = await json('/locations',{method:'POST',body:JSON.stringify(data)});setRegistrationPlace(null);await refresh();setId(row.id);window.location.hash="connection";});}}>
+          action(async () => {const row = await json('/locations',{method:'POST',body:JSON.stringify(data)});setRegistrationPlace(null);await refresh();setId(row.id);window.location.hash="qualification";});}}>
           {[['name','Business name'],['city','City'],['country','Country code'],['timezone','Time zone'],['industry','Industry']].map(([name,text]) => <label key={name}>{text}<input name={name} required/></label>)}
           <label>Classification<select name="classification">{modes.map(mode => <option value={mode} key={mode}>{pretty(mode)}</option>)}</select></label>
           <label>Client<select name="client"><option value="">New client</option></select></label>

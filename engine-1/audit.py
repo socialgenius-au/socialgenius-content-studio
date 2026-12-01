@@ -179,7 +179,15 @@ def evaluate(location, codes=None):
         current, proposed = safe.get(field), confirmed.get(field)
         if code == "B05":
             proposed = location["classification"] != "SERVICE_AREA"
-        if not applicable(code, location):
+        qualification = location.get("qualification")
+        if code == "A01" and qualification and not qualification.get("legacy"):
+            status = {1:"PASS",2:"PASS",3:"UNABLE_TO_VERIFY",4:"FAIL"}[qualification["category"]]
+            reason = qualification.get("reason","Qualification pending")
+            missing = qualification.get("needed",[])
+            sources = [{"source":item["source"],"reference":item["reference"],"recordedAt":item["at"]}
+                       for item in qualification.get("evidence",{}).values()]
+            action = qualification.get("fix") or action
+        elif not applicable(code, location):
             status, reason = "NOT_APPLICABLE", "Excluded for this business type or declared applicability."
             current = proposed = None
             exclusion = location.get("excluded", {}).get(code)

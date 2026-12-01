@@ -15,7 +15,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import BaseModel, Field, model_validator
@@ -25,6 +25,7 @@ from audit import EXCEPTIONS, OPTIONAL, RULES, confirmed_fields, evaluate, next_
 from checks import CHECKS, schedule_valid
 from fixtures import fixture
 import pilot
+import eligibility
 from website import endpoint, inspect_website
 
 ROOT = Path(__file__).parent
@@ -193,7 +194,7 @@ def process_website_schedule():
             with database() as connection:
                 location = get(connection, location_id, None)
             schedule = location.get("websiteMonitoring", {})
-            if schedule.get("enabled") and schedule.get("nextAt", "") <= now:
+            if not eligibility.blocked(location) and schedule.get("enabled") and schedule.get("nextAt", "") <= now:
                 update_website_check(location_id, location, automatic=True)
         except HTTPException as exc:
             if exc.status_code not in {404, 409, 422}:
@@ -217,7 +218,7 @@ def process_schedule():
                 query(connection, "DELETE FROM identities WHERE tenant = ?", location["client"])
                 query(connection, "DELETE FROM locations WHERE id = ?", location_id)
                 continue
-            if location.get("demo") or not location.get("next"):
+            if location.get("demo") or eligibility.blocked(location) or not location.get("next"):
                 continue
             today = dt.datetime.now(ZoneInfo(location["timezone"])).date()
             due = dt.date.fromisoformat(location["next"])
@@ -274,6 +275,15 @@ async def lifespan(app):
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
+@app.middleware("http")
+async def prevent_places_storage(request: Request, call_next):
+    response = await call_next(request)
+    path = request.url.path
+    if path.startswith("/api/discovery/") or path.endswith(("/place","/competitors")):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 def session(authorization: str = Header(default="")):
     value = authorization.removeprefix("Bearer ")
     if value:
@@ -286,8 +296,12 @@ def session(authorization: str = Header(default="")):
         return ("staff", None, "legacy-staff")
     if CLIENT_KEY and CLIENT_ID and secrets.compare_digest(value, CLIENT_KEY):
         return ("client", CLIENT_ID, "legacy-client")
-    if DEMO and value in {"demo-staff", "demo-client"}:
-        return ("demo", "demo-1" if value == "demo-client" else None, value)
+    demo_clients = {"demo-client":"demo-1", "demo-eligibility-correctable":"demo-2",
+                    "demo-eligibility-awaiting":"demo-4","demo-eligibility-unsuitable":"demo-10"}
+    if DEMO and (value == "demo-staff" or value in demo_clients):
+        tenant = demo_clients.get(value)
+        # Location identifiers are the tenant identifiers for these four fixtures.
+        return ("demo", tenant, value)
     raise HTTPException(401, "Enter a valid access key")
 
 
@@ -334,7 +348,7 @@ def discover_places(body: PlaceSearch, actor=Depends(session)):
         raise HTTPException(403, "Staff access required")
     if len(body.name.strip()) < 2:
         raise HTTPException(422, "Enter a business name")
-    return {"places": search_google_places(body.name, body.city), "source": "Google Maps"}
+    return JSONResponse({"places": tracked_places(actor,"text search",lambda:search_google_places(body.name, body.city)), "source": "Google Maps"}, headers={"Cache-Control":"no-store"})
 
 
 def search_google_places(name, city):
@@ -351,7 +365,7 @@ def discover_details(place_id: str, actor=Depends(session)):
         raise HTTPException(403, "Staff access required")
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,300}", place_id):
         raise HTTPException(422, "Invalid place identifier")
-    return read_google_place(place_id)
+    return tracked_places(actor,"place details",lambda:read_google_place(place_id))
 
 
 def read_google_place(place_id):
@@ -405,11 +419,15 @@ def eligible_website(location):
 
 
 def update_website_check(location_id, snapshot, automatic=False):
+    if snapshot.get("qualification",{}).get("category") == 4:
+        raise HTTPException(409,"Reassess the prospect before checking its website")
     url = eligible_website(snapshot)
     state = inspect_website(url)
     state.update(checkedAt=stamp(), requestedWebsite=url)
     with database() as connection:
         location = get(connection, location_id, None, edit=True)
+        if location.get("qualification",{}).get("category") == 4:
+            raise HTTPException(409,"Reassess the prospect before checking its website")
         if eligible_website(location) != url:
             raise HTTPException(409, "The business website changed during the check")
         schedule = location.get("websiteMonitoring", {})
@@ -419,7 +437,7 @@ def update_website_check(location_id, snapshot, automatic=False):
         location["websiteCheck"] = state
         if schedule.get("enabled"):
             schedule["nextAt"] = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=7)).isoformat()
-        if location.get("fullAssessment") and not location.get("pilot"):
+        if location.get("fullAssessment") and not location.get("pilot") and not eligibility.blocked(location):
             run(location, "verification", codes=["D04", "D05"])
         save(connection, location)
     return state
@@ -459,10 +477,11 @@ def link_place(location_id: str, body: PlaceLink, actor=Depends(session)):
         raise HTTPException(403, "Staff access required")
     # Check the selected identifier with Google and persist only the identifier.
     location_detail(location_id, actor)
-    discover_details(body.placeId, actor)
     with database() as connection:
         location = get(connection, location_id, None, edit=True)
         enforce(actor, location)
+        if location.get("qualification",{}).get("category") == 4:
+            raise HTTPException(409,"Reassess the prospect before changing its listing link")
         location["placeId"] = body.placeId
         save(connection, location)
     return {"placeId": body.placeId}
@@ -471,9 +490,11 @@ def link_place(location_id: str, body: PlaceLink, actor=Depends(session)):
 @app.get("/api/locations/{location_id}/place")
 def linked_place(location_id: str, actor=Depends(session)):
     location = location_detail(location_id, actor)
+    if location.get("qualification",{}).get("category") == 4:
+        raise HTTPException(409,"Reassess the prospect before retrieving Google information")
     if not location.get("placeId"):
         raise HTTPException(404, "Link the business listing from Client connection first")
-    return discover_details(location["placeId"], actor)
+    return tracked_places(actor,"linked details",lambda:read_google_place(location["placeId"]),location_id)
 
 
 class CompetitorQuery(BaseModel):
@@ -490,12 +511,14 @@ def competitors(location_id: str, body: CompetitorQuery, actor=Depends(session))
     # market and Places Text Search instead of defaulting all clients to Sydney.
     if min(len(body.category.strip()), len(body.area.strip())) < 2:
         raise HTTPException(422, "Enter a category and search area")
+    if eligibility.blocked(location):
+        raise HTTPException(409,"Complete qualification before competitor discovery")
     phrase = f"{body.category.strip()} in {body.area.strip()}, {location['country']}"
-    data = places_request("places:searchText",
+    data = tracked_places(actor,"competitor search",lambda:places_request("places:searchText",
         "places.id,places.displayName,places.formattedAddress,places.googleMapsUri,"
         "places.rating,places.userRatingCount,places.websiteUri,places.attributions",
         {"textQuery": phrase, "regionCode": location["country"], "pageSize": 10,
-         "includePureServiceAreaBusinesses": True})
+         "includePureServiceAreaBusinesses": True}),location_id)
     rows = [place for place in data.get("places", []) if place["id"] != location.get("placeId")
             and (location.get("placeId") or normalize("name", place.get("displayName", {}).get("text"))
                  != normalize("name", location["name"]))]
@@ -511,7 +534,7 @@ def health():
 
 @app.get("/api/session")
 def current_session(actor=Depends(session)):
-    return {"role": "client" if actor[1] else "staff", "demo": actor[0] == "demo"}
+    return {"role": "client" if actor[1] else "staff", "demo": actor[0] == "demo", "canIssueAccess": actor[2] == "legacy-staff"}
 
 
 @app.get("/api/locations")
@@ -519,7 +542,7 @@ def locations(actor=Depends(session)):
     with database() as connection:
         rows = query(connection, "SELECT data FROM locations WHERE tenant = ?", actor[1]) if actor[1] else query(connection, "SELECT data FROM locations")
         data = [json.loads(row[0]) for row in rows]
-    return [{**row, "fullAssessment": (None if not row.get("fullAssessment") else {k:v for k,v in row["fullAssessment"].items() if k != "results"}), "audits": [{key: value for key, value in audit.items() if key != "results"} for audit in row["audits"][:1]]}
+    return [{**(client_view(row) if actor[1] else {**row, "qualificationHistory":None, "qualification": {"category":row.get("qualification",{}).get("category",3)}}), "fullAssessment": (None if not row.get("fullAssessment") else {k:v for k,v in row["fullAssessment"].items() if k != "results"}), "audits": [{key: value for key, value in audit.items() if key != "results"} for audit in row["audits"][:1]]}
             for row in data if row.get("demo", False) == (actor[0] == "demo")]
 
 
@@ -544,11 +567,10 @@ def create_location(body: LocationInput, actor=Depends(session)):
         ZoneInfo(body.timezone)
     except (ZoneInfoNotFoundError, ValueError):
         raise HTTPException(422, "Use an IANA time zone")
-    if body.placeId:
-        discover_details(body.placeId, actor)
     tenant = body.client or secrets.token_hex(10)
     location = {**body.model_dump(exclude_none=True), "client": tenant, "id": secrets.token_hex(10),
-                "audits": [], "corrections": {}, "confirmed": {"name": body.name}}
+                "audits": [], "corrections": {}, "confirmed": {"name": body.name},
+                "qualification":{"category":3,"reason":"Qualification pending","needed":["genuine","leadOnly","customersVisit","visitsCustomers","premises"]}}
     with database() as connection:
         if body.client and not query(connection, "SELECT id FROM locations WHERE tenant = ?", tenant).fetchone():
             raise HTTPException(404, "Client unavailable")
@@ -561,7 +583,7 @@ def location_detail(location_id: str, actor=Depends(session)):
     with database() as connection:
         location = get(connection, location_id, actor[1])
     enforce(actor, location)
-    return location
+    return client_view(location) if actor[1] else location
 
 
 class PhotoTooLarge(Exception):
@@ -723,7 +745,7 @@ def set_applicability(location_id: str, code: str, body: ApplicabilityInput, act
             excluded.pop(code, None)
         else:
             excluded[code] = {"reference":body.reference.strip(),"recordedAt":stamp()}
-        if location.get("fullAssessment") and not location.get("pilot"):
+        if location.get("fullAssessment") and not location.get("pilot") and not eligibility.blocked(location):
             run(location, "verification", codes=[code])
         save(connection, location)
     return {"status":"saved"}
@@ -745,6 +767,8 @@ def audit_location(location_id: str, body: AuditInput, actor=Depends(session)):
     with database() as connection:
         location = get(connection, location_id, None, edit=True)
         enforce(actor, location)
+        if eligibility.blocked(location):
+            raise HTTPException(409, "Complete business qualification before running a full audit")
         if location.get("pilot"):
             raise HTTPException(409, "Run the read-only Google pilot from Client Connection")
         if location.get("demo"):
@@ -1004,7 +1028,7 @@ def reassess_correction(location_id: str, code: str, body: CorrectionObservation
         enforce(actor, location)
         task = location["corrections"].get(code)
         field = RULES.get(code, {}).get("field")
-        if location.get("pilot") or location.get("simulation") or not field or not task or task["version"] != body.version:
+        if eligibility.blocked(location) or location.get("pilot") or location.get("simulation") or not field or not task or task["version"] != body.version:
             raise HTTPException(409, "This correction cannot be reassessed through this workflow")
         if task["state"] == "VERIFIED":
             return task
@@ -1095,6 +1119,223 @@ def report(location_id: str, actor=Depends(session)):
     document.save()
     return Response(buffer.getvalue(), media_type="application/pdf",
                     headers={"Content-Disposition": 'attachment; filename="profile-health.pdf"'})
+
+
+def usage_limit():
+    return int(os.getenv("ENGINE_PLACES_DAILY_LIMIT","100"))
+
+
+def track_usage(actor, operation, status, elapsed=0, location_id=None):
+    with database() as connection:
+        query(connection,"INSERT INTO place_usage VALUES (?,?,?,?,?,?,?)",secrets.token_hex(12),
+              actor[2],location_id,operation,status,stamp(),elapsed)
+
+
+def tracked_places(actor, operation, call, location_id=None):
+    start = time.monotonic()
+    with database() as connection:
+        if DATABASE_URL:
+            query(connection,"SELECT pg_advisory_xact_lock(240148)")
+        else:
+            connection.execute("BEGIN IMMEDIATE")
+        date = stamp()[:10]
+        count = query(connection,"SELECT COUNT(*) FROM place_usage WHERE at >= ? AND status <> 'avoided'",date).fetchone()[0]
+        if count >= usage_limit():
+            raise HTTPException(429,"Daily Google retrieval limit reached")
+        event = secrets.token_hex(12)
+        query(connection,"INSERT INTO place_usage VALUES (?,?,?,?,?,?,?)",event,actor[2],location_id,operation,"pending",stamp(),0)
+    status = "failed"
+    try:
+        result = call()
+        status = "success"
+        return result
+    finally:
+        with database() as connection:
+            query(connection,"UPDATE place_usage SET status = ?, elapsed_ms = ? WHERE id = ?",
+                  status,round((time.monotonic()-start)*1000),event)
+
+
+@app.post("/api/qualification/usage/avoided",status_code=204)
+def record_avoided(actor=Depends(session)):
+    if actor[0] != "staff" or actor[1]:
+        raise HTTPException(403,"Staff access required")
+    track_usage(actor,"reused selected result","avoided")
+
+
+@app.get("/api/qualification/usage")
+def usage_view(actor=Depends(session)):
+    if actor[0] != "staff" or actor[1]:
+        raise HTTPException(403,"Staff access required")
+    with database() as connection:
+        rows = list(query(connection,"SELECT location_id, operation, status, at FROM place_usage WHERE at >= ?",stamp()[:10]))
+    success = sum(row[2]=="success" for row in rows)
+    failed = sum(row[2]=="failed" for row in rows)
+    avoided = sum(row[2]=="avoided" for row in rows)
+    price = os.getenv("ENGINE_PLACES_ESTIMATE_USD")
+    counts = {}
+    for location_id,operation,status,_ in rows:
+        key = (location_id or "Unlinked discovery",operation)
+        counts[key] = counts.get(key,0)+1
+    return {"success":success,"failed":failed,"avoided":avoided,"requests":len(rows)-avoided,"limit":usage_limit(),
+            "estimate":(len(rows)-avoided)*float(price) if price else None,
+            "last":max((row[3] for row in rows if row[2]=="success"),default=None),
+            "breakdown":[{"location":k[0],"operation":k[1],"count":v} for k,v in counts.items()]}
+
+
+def client_view(location):
+    return {key: value for key, value in location.items() if key not in {"qualification", "qualificationHistory"}}
+
+
+def qualification_view(location, actor):
+    demo_facts = {
+        "demo-1":{"genuine":True,"leadOnly":False,"customersVisit":True,"visitsCustomers":False,"premises":"commercial","staffed":True,"signage":True},
+        "demo-2":{"genuine":True,"leadOnly":False,"customersVisit":False,"visitsCustomers":True,"premises":"home","publicAddress":True},
+        "demo-10":{"genuine":True,"leadOnly":False,"customersVisit":False,"visitsCustomers":False,"premises":"online","exception":False},
+    }
+    sample = eligibility.assess({k:{"value":v} for k,v in demo_facts.get(location["id"],{}).items()}) if location.get("demo") else None
+    q = location.get("qualification") or sample or {"category":3,"legacy":bool(location.get("audits")),
+                                         "reason":"Qualification pending"}
+    history = location.get("qualificationHistory", [])
+    if not actor[1]:
+        return {**q, "history":history, "policy":eligibility.POLICY}
+    labels = {1:"Your business qualifies",2:"Your business qualifies. We can help.",
+              3:"We need a little more information",4:"This service is not suitable at present"}
+    return {"title":labels[q["category"]], "reason":q.get("reason"),
+            "needed":q.get("needed") or [], "fix":q.get("fix"), "model":q.get("model"),
+            "requests":q.get("requests", []), "updatedAt":q.get("updatedAt"),
+            "clientEvidence":{key:item for key,item in q.get("evidence",{}).items()
+                              if item.get("source") == "client"},
+            "case": {key:value for key,value in q.get("case",{}).items()
+                     if key in {"state","proposal","verification","version"}},
+            "history":[{"at":item["at"],"title":labels[item["category"]]} for item in history]}
+
+
+class QualificationInput(BaseModel):
+    answers: dict[str, bool | str] = Field(default_factory=dict, max_length=12)
+    reference: str = Field(min_length=5,max_length=800)
+    confirmDecline: bool = False
+    risk: str = "Medium"
+
+
+@app.get("/api/locations/{location_id}/qualification")
+def get_qualification(location_id: str, actor=Depends(session)):
+    with database() as connection:
+        location = get(connection, location_id, actor[1])
+    enforce(actor, location)
+    return qualification_view(location, actor)
+
+
+@app.put("/api/locations/{location_id}/qualification")
+def assess_qualification(location_id: str, body: QualificationInput, actor=Depends(session)):
+    if actor[0] == "demo":
+        raise HTTPException(403,"Demo qualifications are read-only")
+    if body.risk not in {"Low","Medium","High","Critical"}:
+        raise HTTPException(422,"Choose a valid correction risk")
+    for key,value in body.answers.items():
+        if key == "premises":
+            if value not in eligibility.PREMISES:
+                raise HTTPException(422,"Choose a premises type")
+        elif key not in eligibility.QUESTIONS or type(value) is not bool:
+            raise HTTPException(422,"Answer questions with yes or no")
+    with database() as connection:
+        location = get(connection, location_id, actor[1], edit=True)
+        enforce(actor, location)
+        q = location.get("qualification", {})
+        evidence = dict(q.get("evidence", {}))
+        now = stamp()
+        for key,value in body.answers.items():
+            prior = evidence.get(key)
+            entry = {"value":value,"source":"client" if actor[1] else "staff",
+                     "reference":body.reference,"at":now,"actor":actor[2]}
+            if actor[1] and prior and prior["source"] == "staff":
+                q.setdefault("clientSubmissions",[]).append({"field":key,**entry})
+            else:
+                evidence[key] = entry
+        calculation = eligibility.assess(evidence)
+        if actor[1] and q.get("category") in (1,2,4):
+            calculation = {key:q.get(key) for key in ("category","reason","needed","model","fix")}
+        elif actor[1] and calculation["category"] != 3:
+            calculation = {**calculation,"category":3,"reason":"Your information is ready for staff review."}
+        elif calculation["category"] == 4 and not body.confirmDecline:
+            calculation = {**calculation,"category":3,"reason":"Staff confirmation is required before declining this service."}
+        case = q.get("case", {})
+        if calculation.get("category") == 2 and not actor[1] and (case.get("proposal") != calculation.get("fix") or case.get("risk") != body.risk or evidence != q.get("evidence")):
+            case = {"state":"AWAITING_APPROVAL","proposal":calculation["fix"],"risk":body.risk,
+                    "owner":actor[2],"history":[],"version":case.get("version",0)+1,
+                    "impact":"Keep the listing aligned with how customers are served."}
+        elif calculation.get("category") != 2:
+            case = {}
+        updated = {**q,**calculation,"case":case,"evidence":evidence,"updatedAt":now,"legacy":False}
+        if actor[1] and not body.answers:
+            updated.setdefault("requests",[]).append({"at":now,"state":"client_reassessment","message":body.reference})
+        if actor[1] and body.answers:
+            for request in updated.get("requests",[]):
+                if request["state"] == "open":
+                    request["state"] = "response_received"
+        if not actor[1] and updated.get("model") and updated["category"] in (1,2):
+            location["classification"] = updated["model"]
+            if updated["model"] == "SERVICE_AREA":
+                for key in ("address","coordinates","latitude","longitude"):
+                    location.get("confirmed",{}).pop(key,None)
+        location["qualification"] = updated
+        if not actor[1]:
+            location.setdefault("qualificationHistory",[]).append({**calculation,"at":now,"actor":actor[2],
+                    "evidence":dict(evidence)})
+        save(connection,location)
+    return qualification_view(location,actor)
+
+
+class QualificationRequest(BaseModel):
+    message: str = Field(min_length=5,max_length=800)
+
+
+@app.post("/api/locations/{location_id}/qualification/request")
+def qualification_request(location_id: str, body: QualificationRequest, actor=Depends(session)):
+    if actor[0] != "staff" or actor[1]:
+        raise HTTPException(403,"Staff access required")
+    with database() as connection:
+        location = get(connection,location_id,None,edit=True)
+        enforce(actor,location)
+        q = location.setdefault("qualification", {"category":3})
+        if q["category"] == 4:
+            raise HTTPException(409,"Reassess the prospect before requesting information")
+        q.setdefault("requests",[]).append({"at":stamp(),"state":"open","message":body.message})
+        save(connection,location)
+    return qualification_view(location,actor)
+
+
+class CaseAction(BaseModel):
+    action: str
+    version: int
+    evidence: str = Field(min_length=5,max_length=800)
+
+
+@app.post("/api/locations/{location_id}/qualification/case")
+def qualification_case(location_id: str, body: CaseAction, actor=Depends(session)):
+    if actor[0] == "demo":
+        raise HTTPException(403,"Demo qualifications are read-only")
+    with database() as connection:
+        location = get(connection,location_id,actor[1],edit=True)
+        enforce(actor,location)
+        q = location.get("qualification",{})
+        case = q.get("case",{})
+        expected = {"approve":("AWAITING_APPROVAL","APPROVED"),
+                    "decline":("AWAITING_APPROVAL","DECLINED"),
+                    "review":("APPROVED","REVIEWED"),
+                    "completed":("REVIEWED","AWAITING_VERIFICATION"),
+                    "verify":("AWAITING_VERIFICATION","VERIFIED")}
+        if (body.action in {"approve","decline"}) != bool(actor[1]):
+            raise HTTPException(403,"This action requires the designated client or staff role")
+        transition = expected.get(body.action)
+        if q.get("category") != 2 or not transition or case.get("version") != body.version or case.get("state") != transition[0]:
+            raise HTTPException(409,"This case has changed or is not ready for that action")
+        case["state"] = transition[1]
+        case.setdefault("history",[]).append({"at":stamp(),"state":case["state"],
+                                             "actor":actor[2],"evidence":body.evidence})
+        if body.action == "verify":
+            case["verification"] = body.evidence
+        save(connection,location)
+    return qualification_view(location,actor)
 
 
 @app.post("/api/pilot/google/start")

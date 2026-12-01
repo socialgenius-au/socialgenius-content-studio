@@ -72,7 +72,13 @@ class API(unittest.TestCase):
         self.staff = {"Authorization": "Bearer demo-staff"}
         self.owner = {"Authorization": "Bearer demo-client"}
 
-    def create_live_location(self):
+    def qualify_storefront(self, staff, path):
+        evidence = {"genuine":True,"leadOnly":False,"premises":"commercial","customersVisit":True,
+                    "visitsCustomers":False,"staffed":True,"signage":True}
+        result = self.client.put(path+"/qualification",headers=staff,json={"answers":evidence,"reference":"Staff storefront evidence"})
+        self.assertEqual(result.json()["category"],1)
+
+    def create_live_location(self, qualify=True):
         staff = {"Authorization": "Bearer test-staff"}
         created = self.client.post("/api/locations", headers=staff, json={
             "name": "Unit Test Company", "city": "Sydney", "country": "AU",
@@ -80,7 +86,10 @@ class API(unittest.TestCase):
             "classification": "STOREFRONT",
         })
         self.assertEqual(created.status_code, 201)
-        return staff, "/api/locations/" + created.json()["id"], created.json()
+        path = "/api/locations/" + created.json()["id"]
+        if qualify:
+            self.qualify_storefront(staff,path)
+        return staff, path, created.json()
 
     def test_places_link_retains_only_identifier_and_competitor_lookup_excludes_subject(self):
         staff, path, _ = self.create_live_location()
@@ -232,6 +241,7 @@ class API(unittest.TestCase):
             "classification": "STOREFRONT",
         })
         path = "/api/locations/" + created.json()["id"]
+        self.qualify_storefront(staff,path)
         self.assertEqual(self.client.post(path + "/audits", headers=staff, json={"kind": "onboarding"}).status_code, 200)
         with app.database() as db:
             location = app.get(db, created.json()["id"], None)
@@ -360,3 +370,65 @@ class API(unittest.TestCase):
             self.assertEqual(location["audits"],[])
             self.assertNotIn("observed",location)
             self.assertEqual(client.get("/api/locations/"+pilot.PILOT_ID,headers=self.staff).status_code,404)
+
+    def test_qualification_client_lifecycle_and_audit_gate(self):
+        staff,path,location = self.create_live_location(qualify=False)
+        audit = path+"/audits"
+        q = path+"/qualification"
+        self.assertEqual(self.client.post(audit,headers=staff,json={"kind":"onboarding"}).status_code,409)
+        identity = self.client.post("/api/identities",headers=staff,json={"role":"client","name":"Named client","tenant":location["client"]}).json()
+        client = {"Authorization":"Bearer "+identity["token"]}
+        self.assertEqual(self.client.get(q,headers=self.owner).status_code,404)
+        self.assertEqual(self.client.post(q+"/request",headers=staff,json={"message":"Confirm whether customers visit your premises."}).status_code,200)
+        facts = {"genuine":True,"leadOnly":False,"premises":"home","customersVisit":False,"visitsCustomers":True,"publicAddress":True}
+        reply = self.client.put(q,headers=client,json={"answers":facts,"reference":"The business delivers to customers."}).json()
+        self.assertEqual(reply["title"],"We need a little more information")
+        self.assertEqual(reply["requests"][0]["state"],"response_received")
+        case = self.client.put(q,headers=staff,json={"answers":facts,"reference":"Staff verified delivery service.","risk":"High"}).json()
+        self.assertEqual(case["category"],2)
+        version = case["case"]["version"]
+        def advance(action,actor,expected):
+            result = self.client.post(q+"/case",headers=actor,json={"action":action,"version":version,"evidence":"Documented confirmation"})
+            self.assertEqual(result.status_code,expected,result.text)
+            return result.json()
+        advance("completed",staff,409)
+        advance("approve",client,200)
+        advance("review",staff,200)
+        advance("completed",staff,200)
+        self.assertEqual(advance("verify",staff,200)["case"]["state"],"VERIFIED")
+        self.assertEqual(self.client.post(audit,headers=staff,json={"kind":"onboarding"}).status_code,200)
+        online = {"customersVisit":False,"visitsCustomers":False,"premises":"online","exception":False}
+        self.assertEqual(self.client.put(q,headers=staff,json={"answers":online,"reference":"Documented online-only operation"}).json()["category"],3)
+        self.assertEqual(self.client.put(q,headers=staff,json={"answers":online,"reference":"Documented online-only operation","confirmDecline":True}).json()["category"],4)
+        self.assertEqual(self.client.post(audit,headers=staff,json={"kind":"reassessment"}).status_code,409)
+        public = self.client.get(q,headers=client).json()
+        self.assertEqual(public["title"],"This service is not suitable at present")
+        self.assertNotIn("category", public)
+        self.assertNotIn("qualification",self.client.get(path,headers=client).json())
+        self.qualify_storefront(staff,path)
+
+    def test_qualification_scenarios(self):
+        from eligibility import assess
+        base = {"genuine":True,"leadOnly":False,"customersVisit":True,"visitsCustomers":False,
+                "premises":"commercial","staffed":True,"signage":True}
+        cases = [(base,1),({**base,"visitsCustomers":True},1),
+                 ({**base,"customersVisit":False,"visitsCustomers":True,"premises":"home","publicAddress":False},1),
+                 ({**base,"customersVisit":False,"visitsCustomers":True,"publicAddress":True},2),
+                 ({**base,"premises":"coworking","staffed":False},3),({**base,"premises":"online"},3),
+                 ({**base,"premises":"virtual"},4),({**base,"leadOnly":True},4),
+                 ({**base,"customersVisit":False,"premises":"online","exception":False},4),({},3)]
+        for values,wanted in cases:
+            self.assertEqual(assess({key:{"value":value} for key,value in values.items()})["category"],wanted)
+
+    def test_usage_counts_and_cap(self):
+        staff = {"Authorization":"Bearer test-staff"}
+        with patch.dict(os.environ, {"ENGINE_PLACES_DAILY_LIMIT":"2","ENGINE_PLACES_ESTIMATE_USD":"0.02"}), patch.object(app,"search_google_places",return_value=[] ) as retrieval:
+            for _ in range(2):
+                response = self.client.post("/api/discovery/search",headers=staff,json={"name":"Sample business"})
+                self.assertEqual(response.status_code,200)
+                self.assertEqual(response.headers["cache-control"],"no-store")
+            self.assertEqual(self.client.post("/api/discovery/search",headers=staff,json={"name":"Sample business"}).status_code,429)
+            self.assertEqual(retrieval.call_count,2)
+        self.assertEqual(self.client.post("/api/qualification/usage/avoided",headers=staff).status_code,204)
+        usage = self.client.get("/api/qualification/usage",headers=staff).json()
+        self.assertEqual((usage["requests"],usage["success"],usage["avoided"]),(2,2,1))

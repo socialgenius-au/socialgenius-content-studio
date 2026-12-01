@@ -20,3 +20,9 @@ section,.card{border:1px solid #3b3427;background:var(--card);border-radius:12px
 @media(max-width:760px){.location-panel{grid-template-columns:1fr}}
 .location-upload{margin-top:.75rem;font-size:.85rem}
 .location-upload input{width:100%}
+.qualification-counts{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:12px}
+.qualification-counts strong{display:block;font-size:1.8rem;color:var(--gold,#e9be77)}
+.qualification-hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);align-items:center;gap:24px}
+.qualification-hero figure{margin:0}.qualification-hero img{width:100%;height:215px;object-fit:cover;border-radius:12px}
+.qualification-hero figcaption{font-size:.8rem;opacity:.75}.actions [aria-pressed=true]{border-color:#e9be77}
+@media(max-width:650px){.qualification-hero{grid-template-columns:1fr}.qualification-hero img{height:170px}}
