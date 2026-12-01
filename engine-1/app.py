@@ -339,7 +339,10 @@ class PreviewInput(BaseModel):
 
 @app.post("/api/preview-audit")
 def preview_audit(body: PreviewInput):
-    search = PlaceSearch(name=body.name.strip(), address=body.address.strip(), postcode=body.postcode)
+    name, address = body.name.strip(), body.address.strip()
+    if len(discovery.normalized(name)) < 2 or len(discovery.normalized(address)) < 3:
+        raise HTTPException(422, "Enter a business name and street address.")
+    search = PlaceSearch(name=name, address=address, postcode=body.postcode)
     timestamp = stamp()
     if body.demo:
         if not DEMO:
@@ -350,8 +353,12 @@ def preview_audit(body: PreviewInput):
         source = "Fictional example"
     else:
         request = next(discovery.search_requests(search))
-        data = tracked_places(("preview", None, "public-preview"), "public preview search",
-            lambda: places_request("places:searchText", SEARCH_MASK + ",places.businessStatus,places.primaryTypeDisplayName", request))
+        try:
+            data = tracked_places(("preview", None, "public-preview"), "public preview search",
+                lambda: places_request("places:searchText", SEARCH_MASK + ",places.businessStatus,places.primaryTypeDisplayName", request))
+        except HTTPException as error:
+            LOGGER.warning("Public preview search unavailable (%d)",error.status_code)
+            raise HTTPException(503, "Live preview searches are currently unavailable.") from None
         matches = {row["id"]: row for row in data.get("places", [])
                    if row.get("id") and not row.get("pureServiceAreaBusiness") and discovery.assess(row, search) == "exact"}
         if len(matches) != 1:
