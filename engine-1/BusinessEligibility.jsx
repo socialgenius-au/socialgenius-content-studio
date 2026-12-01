@@ -66,8 +66,9 @@ export default function BusinessEligibility({staff,demo,rows,location,json,actio
     const hint=input.area.trim();
     const postal=hint.match(/\b\d{4}\b/)?.[0]||'';
     const address=/^\d+\s+/.test(hint)?hint:'';
-    const city=!address?hint.replace(/\b\d{4}\b/,'').trim():'';
-    const criteria={name:input.name,country:location.country,city,postcode:postal,address,locator:input.mapsUrl||input.placeId||''};
+    const state=location.country==='AU'?hint.match(/\b(NSW|VIC|QLD|WA|SA|TAS|NT|ACT)\b/i)?.[0]?.toUpperCase()||'':'';
+    const city=!address?hint.replace(/\b\d{4}\b/,'').replace(/\b(NSW|VIC|QLD|WA|SA|TAS|NT|ACT)\b(?=\s*(?:,|$))/i,'').replace(/[ ,]+$/,'').trim():'';
+    const criteria={name:input.name,country:location.country,city,state,postcode:postal,address,locator:input.mapsUrl||input.placeId||''};
     setSearch(criteria);setLive(null);setMatches(null);setFetching(true);setFetchError('');
     action(async()=>{
       try {
@@ -155,7 +156,7 @@ export default function BusinessEligibility({staff,demo,rows,location,json,actio
         <p>{Object.keys(draft).length} answers ready to save</p>
         {staff&&<details><summary>Staff decision</summary><label><input type="checkbox" checked={confirmDecline} onChange={event=>setConfirmDecline(event.target.checked)}/> Confirm the evidence supports declining GBP management</label></details>}
         <details><summary>Add supporting information</summary><label>Notes or evidence link<textarea value={note} onChange={event=>setNote(event.target.value)} maxLength={800}/></label></details>
-        <div className="actions"><button className="be-primary" disabled={busy||!Object.keys(draft).length} onClick={()=>saveAnswers()}>{next?'Save and continue later':'Save answers'}</button>
+        <div className="actions"><button className="be-primary" disabled={busy||demo||!Object.keys(draft).length} onClick={()=>saveAnswers()}>{next?'Save and continue later':'Save answers'}</button>
         <button onClick={()=>{setDraft({});setStep('result');}}>Back to result</button></div>
       </section>}
       {step==='result' && <section className="be-section">
