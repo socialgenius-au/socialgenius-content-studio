@@ -379,9 +379,23 @@ def preview_audit(body: PreviewInput):
     else:
         identity = preview_phone_key(body.phone)
         request = next(discovery.search_requests(search))
+        mask = SEARCH_MASK + ",places.businessStatus,places.primaryTypeDisplayName"
+        def lookup():
+            with database() as connection:
+                records = [json.loads(row[0]) for row in query(connection,"SELECT data FROM locations")]
+            linked_ids = {record["placeId"] for record in records
+                          if not record.get("demo") and not record.get("simulation")
+                          and record.get("country") == search.country
+                          and discovery.normalized(record.get("name","")) == discovery.normalized(search.name)
+                          and discovery.IDENTIFIER.fullmatch(record.get("placeId") or "")}
+            if len(linked_ids) == 1:
+                place_id = next(iter(linked_ids))
+                row = places_request("places/" + place_id, mask.replace("places.",""))
+                return {"places":[row] if row.get("id") == place_id else []}
+            return places_request("places:searchText", mask, request)
         try:
             data = tracked_places(("preview", None, identity), "public preview search",
-                lambda: places_request("places:searchText", SEARCH_MASK + ",places.businessStatus,places.primaryTypeDisplayName", request))
+                lookup)
         except HTTPException as error:
             if error.status_code == 429:
                 raise
