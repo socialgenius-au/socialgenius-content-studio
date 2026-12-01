@@ -94,6 +94,11 @@ def assess(place, search):
             if not match:
                 return "unrelated"
             checks.append(("matched",{"matched"}))
+        elif not submitted_line and street and not re.match(r"\s*\d",search.address):
+            submitted_route = address_words(search.address.split(",",1)[0])
+            if not any(submitted_route == address_words(route) for route in street):
+                return "unrelated"
+            checks.append(("matched",{"matched"}))
         elif street and number:
             match = any(wanted[:len(address_words(n+" "+s))]==address_words(n+" "+s) for n in number for s in street)
             if not match:
