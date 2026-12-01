@@ -69,7 +69,7 @@ function Discovery({json,action,busy,location,onLinked,onRegistrationListing}) {
           const data = await json('/discovery/places/'+encodeURIComponent(place.id));
           setResult({...data,totalMs:elapsed+performance.now()-start});
         });
-      }}>{place.displayName?.text} · {place.formattedAddress || 'Address unavailable'}</button><Attributions place={place}/></div>)}
+      }}>{place.displayName?.text} · {place.formattedAddress || 'Address unavailable'}</button>{place.googleMapsUri && <a href={place.googleMapsUri} target="_blank" rel="noreferrer">View listing on Maps</a>}<Attributions place={place}/></div>)}
     </div>}
     {result && <><LiveProfile result={result}/>
       {onRegistrationListing && <button disabled={busy} onClick={() => onRegistrationListing(result.profile.id)}>Use listing for new client</button>}
@@ -326,10 +326,17 @@ function App() {
         {kind === 'exception' && <select aria-label="Exception type" value={exception} onChange={event => setException(event.target.value)}>{['hours','address','holiday','website','access','verification','restriction','suggestion','customer'].map(value => <option key={value}>{value}</option>)}</select>}
         <button disabled={busy} onClick={() => action(async () => {setRun(await json(target+'/audits',{method:'POST',body:JSON.stringify({kind,exception:kind === 'exception' ? exception : null})}));if (!session.demo) {setLocation(await json(target));await refresh();}})}>Run audit</button></div></div></section>
         <Summary latest={latest}/>
+        <ProfileChecks audit={latest} onRule={code => {
+          setRun(null);setSearch(code);
+          requestAnimationFrame(() => {
+            const rule = document.getElementById('rule-'+code);
+            if (rule) {rule.open = true;rule.scrollIntoView({block:'start'});rule.querySelector('summary')?.focus();}
+          });
+        }}/>
         {shownAudit && <Recommendations audit={shownAudit}/>}
         {shownAudit && <section><h2>Rule results</h2><input placeholder="Search rules" aria-label="Search rules" value={search} onChange={event => setSearch(event.target.value)}/>
           {Array.from(new Set(shownAudit.results.map(rule => rule.category))).map(category => <details key={category} open><summary>{category}</summary>
-          {shownAudit.results.filter(rule => rule.category === category && (rule.id+' '+rule.name).toLowerCase().includes(search.toLowerCase())).map(rule => <details className="rule" key={rule.id}><summary>{rule.id} {rule.name}<span className={'badge '+rule.status}>{pretty(rule.status)}</span></summary><p>{rule.evidence || 'Evidence unavailable'}</p>
+          {shownAudit.results.filter(rule => rule.category === category && (rule.id+' '+rule.name).toLowerCase().includes(search.toLowerCase())).map(rule => <details className="rule" key={rule.id} id={'rule-'+rule.id}><summary>{rule.id} {rule.name}<span className={'badge '+rule.status}>{pretty(rule.status)}</span></summary><p>{rule.evidence || 'Evidence unavailable'}</p>
           {!!rule.missing?.length && <><p>Needed: {rule.missing.join(', ')}</p><button onClick={() => action(async () => {const draft = await json(target+'/requests/'+rule.id);setNotice(draft.message);})}>Prepare information request</button></>}
           {rule.sources?.map((entry,index) => <p key={index}>{entry.source}{entry.reference && ' · '+entry.reference}{entry.recordedAt && ' · '+entry.recordedAt.slice(0,10)}</p>)}{rule.field && <p>Recorded {label(rule.current)} · Confirmed {label(rule.proposed)}</p>}{rule.action && <p>{rule.action}</p>}<a href={rule.policy}>Google guidance</a>
           {!session.demo && rule.profileField && rule.status !== 'NOT_APPLICABLE' && <form className="actions" onSubmit={event => {
@@ -398,6 +405,43 @@ function App() {
     </main>
   </div>;
 }
+function ProfileChecks({audit,onRule}) {
+  const rules = audit?.results || [];
+  const full = rules.length === 50;
+  const checked = rules.filter(rule => rule.status === 'PASS' || rule.status === 'NOT_APPLICABLE');
+  const findings = rules.filter(rule => ['FAIL','REVIEW_REQUIRED'].includes(rule.status));
+  const missing = rules.filter(rule => rule.status === 'UNABLE_TO_VERIFY');
+  const duplicates = rules.find(rule => rule.id === 'A05');
+  const restriction = rules.find(rule => rule.id === 'I03');
+  return <section><h2>Business Profile checks</h2>
+    <details open><summary>Accuracy and Google guidelines</summary>
+      <p>{full && checked.length === rules.length ? 'All applicable Engine 1 checks passed on available evidence.' :
+        findings.length ? findings.length+' findings need attention.' : 'A full assessment with sufficient evidence is needed.'}
+        {' '}Google account standing is shown separately below.</p>
+      {findings.map(rule => <button key={rule.id} onClick={() => onRule(rule.id)}>{rule.id} {rule.name}</button>)}
+    </details>
+    <details><summary>Duplicate listings · {duplicates ? pretty(duplicates.status) : 'awaiting evidence'}</summary>
+      {duplicates && <p>{duplicates.evidence}</p>}
+      <p>Compare the Maps links and addresses. Confirm both profiles represent the same business before choosing the verified listing to keep. For two public listings, use Suggest an edit on the extra listing to request a merge.</p>
+      <div className="actions"><a href="#connection">Find and compare listings</a>
+        <a href="https://support.google.com/business/answer/12756178" target="_blank" rel="noreferrer">Google duplicate resolution</a>
+        {duplicates && <button onClick={() => onRule('A05')}>Record duplicate evidence</button>}</div>
+    </details>
+    <details><summary>Google restrictions and verification</summary>
+      <p>{restriction ? pretty(restriction.status)+' · '+restriction.evidence : 'Awaiting owner-account evidence.'}</p>
+      <p>Check the owner’s Google account for the stated reason and policy. Record the exact notice or appeal status under I03. Verification issues are recorded separately under A04.</p>
+      <div className="actions"><a href="https://support.google.com/business/answer/13597551" target="_blank" rel="noreferrer">Google restriction and appeal guidance</a>
+        {restriction && <button onClick={() => onRule('I03')}>Review restriction evidence</button>}
+        {rules.some(rule => rule.id === 'A04') && <button onClick={() => onRule('A04')}>Review verification evidence</button>}</div>
+    </details>
+    <details><summary>Missing information · {full ? missing.length+' checks need evidence' : 'full assessment pending'}</summary>
+      <p>Missing evidence leaves a check unverified. Confirm the information is absent from the listing before recording it as incomplete.</p>
+      <ul>{missing.map(rule => <li key={rule.id}><button onClick={() => onRule(rule.id)}>{rule.id} {rule.name}</button>
+        {' '}{rule.missing?.length ? rule.missing.join(', ') : rule.evidence}</li>)}</ul>
+    </details>
+  </section>;
+}
+
 function Recommendations({audit}) {
   const priorities = audit.results.filter(rule => rule.action && ['FAIL','REVIEW_REQUIRED','UNABLE_TO_VERIFY'].includes(rule.status))
     .sort((left,right) => Number(right.severity === 'Critical') - Number(left.severity === 'Critical')
