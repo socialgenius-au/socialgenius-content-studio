@@ -229,16 +229,25 @@ function App() {
       }).catch(() => {});
     return () => {active = false;if (url) URL.revokeObjectURL(url);};
   },[id,session,key,photoRevision]);
-  if (!session) return <main className="login"><p className="eyebrow">SOCIAL GENIUS / ENGINE 1</p><h1>Google Business Profile Health</h1>
-    <p>Review profile accuracy, audit coverage and corrections.</p>
+  const requestedRole = dashboardRoutes.has(route) ? route.split('-')[0] : null;
+  const requestedTitle = requestedRole === 'client' ? 'Client Dashboard' : 'Staff Command Centre';
+  const roleMismatch = session && requestedRole && session.role !== requestedRole;
+  if (!session || roleMismatch) return <main className="login"><p className="eyebrow">SOCIAL GENIUS / ENGINE 1</p>
+    <h1>{requestedRole ? requestedTitle : 'Google Business Profile Health'}</h1>
+    <p>{roleMismatch
+      ? `You’re signed in as ${session.role}. Use a ${requestedRole} access key to open the ${requestedTitle}.`
+      : requestedRole ? `Sign in with your ${requestedRole} access key.` : 'Review profile accuracy, audit coverage and corrections.'}</p>
     {error && <p role="alert">{error}</p>}
     <form onSubmit={event => {event.preventDefault();signIn(accessKey);}}>
       <label>Access key<input type="password" required value={accessKey} onChange={event => setAccessKey(event.target.value)} /></label>
       <button disabled={busy}>Sign in</button>
     </form>
-    {demo && <div className="actions"><button onClick={() => signIn('demo-staff')}>Explore staff demo</button>
-      <button onClick={() => signIn('demo-client')}>Explore client demo</button>
-      {[[2,'correctable'],[3,'awaiting'],[4,'unsuitable']].map(([number,kind])=><button key={kind} onClick={()=>{window.location.hash='business-eligibility';signIn('demo-eligibility-'+kind);}}>Client outcome {number}</button>)}</div>}</main>;
+    <div className="actions">
+      {roleMismatch && <a className="button" href={'#'+session.role+'-overview'}>Return to {session.role === 'staff' ? 'Staff Command Centre' : 'Client Dashboard'}</a>}
+      {demo && requestedRole !== 'client' && <button disabled={busy} onClick={() => signIn('demo-staff')}>Explore staff demo</button>}
+      {demo && requestedRole !== 'staff' && <button disabled={busy} onClick={() => signIn('demo-client')}>Explore client demo</button>}
+      {demo && !requestedRole && [[2,'correctable'],[3,'awaiting'],[4,'unsuitable']].map(([number,kind])=><button key={kind} disabled={busy} onClick={()=>{window.location.hash='business-eligibility';signIn('demo-eligibility-'+kind);}}>Client outcome {number}</button>)}
+    </div></main>;
   const isStaff = session.role === 'staff';
   const nav = isStaff ? staff : client;
   const [active,title] = isStaff && !session.demo && route === 'add-client' ? ['add-client','Add client'] : nav.find(([path]) => path === route) || nav[0];
