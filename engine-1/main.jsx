@@ -150,6 +150,66 @@ function LocalIntelligence({location,latest,busy,action,json,target,demo,reload}
   </>;
 }
 
+function AuditPreview({demo}) {
+  const [result,setResult] = useState(null);
+  const [error,setError] = useState('');
+  const [busy,setBusy] = useState(false);
+  async function check(data) {
+    setBusy(true); setError(''); setResult(null);
+    try {
+      const response = await fetch('/api/preview-audit', {
+        method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data),
+      });
+      const report = await response.json();
+      if (!response.ok) throw new Error(typeof report.detail === 'string' ? report.detail : 'Check the business details and try again.');
+      if (report.outcome !== 'complete') {
+        setError('No unique listing matched that business name and address. Check the spelling and postcode, then try again. This does not determine eligibility.');
+      } else {
+        setResult(report);
+      }
+    } catch (error) {
+      setError(error.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <main className="login">
+    <p className="eyebrow">SOCIAL GENIUS / ENGINE 1</p>
+    {!result ? <>
+      <h1>Check your Google Business Profile</h1>
+      <p>Enter your business details to find your Google Maps listing and see what we can verify from public information.</p>
+      <form onSubmit={event=>{event.preventDefault();check(Object.fromEntries(new FormData(event.currentTarget)));}}>
+        <label>Business name<input name="name" required minLength="2" maxLength="200" autoComplete="organization"/></label>
+        <label>Business address in Australia<input name="address" required minLength="3" maxLength="220" autoComplete="street-address" placeholder="Street address, suburb and state"/></label>
+        <label>Postcode<input name="postcode" required pattern="[0-9]{4}" inputMode="numeric" autoComplete="postal-code" placeholder="e.g. 2144"/></label>
+        <button disabled={busy}>{busy?'Searching and checking…':'Find my business and run check'}</button>
+      </form>
+      {error && <p role="alert">{error}</p>}
+      <div className="actions">
+        {demo && <button disabled={busy} onClick={()=>check({name:'Harbour Appliance Co.',address:'10 Example Street',postcode:'2000',demo:true})}>Try an example audit</button>}
+        <a href="#client-overview">Client sign-in</a><a href="#staff-overview">Staff sign-in</a>
+      </div>
+    </> : <>
+      <h1>Your profile check</h1>
+      <section className="card" aria-label="Audit result">
+        <h2>{result.profile.name}</h2><p>{result.profile.address}</p>
+        <p>Source: {result.source} · {new Date(result.at).toLocaleString()}</p>
+        {result.profile.mapsUrl && <a href={result.profile.mapsUrl} target="_blank" rel="noreferrer">View listing on Google Maps</a>}
+        {(result.profile.attributions || []).map((item,index)=><p key={index}>{item.provider}</p>)}
+        <h3>Audit coverage {metric(result.assessment.coverage)}</h3>
+        <p>A full assessment needs business confirmation and additional evidence. This preview cannot confirm account access, restrictions or eligibility.</p>
+        {result.findings.length ? <ul>{result.findings.map(rule=><li key={rule.id}><strong>{rule.name}</strong><p>{rule.evidence} {rule.action}</p></li>)}</ul>
+          : <p>The available evidence did not identify a correction. Checks with missing evidence remain open.</p>}
+      </section>
+      <div className="actions">
+        <a className="button" href="mailto:socialgenius.au@gmail.com?subject=Google%20Business%20Profile%20service">Ask about full access</a>
+        <a href="#client-overview">Client sign-in</a>
+        <button onClick={()=>setResult(null)}>Check another business</button>
+      </div>
+    </>}
+  </main>;
+}
+
 function App() {
   const [key,setKey] = useState(sessionStorage.getItem('engine-key') || '');
   const [session,setSession] = useState(null);
@@ -230,6 +290,7 @@ function App() {
     return () => {active = false;if (url) URL.revokeObjectURL(url);};
   },[id,session,key,photoRevision]);
   const requestedRole = dashboardRoutes.has(route) ? route.split('-')[0] : null;
+  if (!route || route === 'check-business') return <AuditPreview demo={demo}/>;
   const requestedTitle = requestedRole === 'client' ? 'Client Dashboard' : 'Staff Command Centre';
   const roleMismatch = session && requestedRole && session.role !== requestedRole;
   if (!session || roleMismatch) return <main className="login"><p className="eyebrow">SOCIAL GENIUS / ENGINE 1</p>
