@@ -11,6 +11,22 @@ import website
 from audit import RULES, evaluate, next_quarter, score
 
 class Rules(unittest.TestCase):
+    def test_discovery_accepts_arcade_unit_and_street_range(self):
+        search = app.PlaceSearch(name="Nayaab Restaurant",postcode="2144",
+            address="inside the auburn arcade, 15/75-77 Auburn Rd, Auburn NSW")
+        fields = {"country":"AU","postal_code":"2144","administrative_area_level_1":"NSW",
+                  "street_number":"75","route":"Auburn Road","subpremise":"15"}
+        def listing(**overrides):
+            return {"displayName":{"text":"Nayaab Restaurant"},"addressComponents":[
+                {"types":[key],"shortText":value} for key,value in (fields | overrides).items()]}
+        self.assertEqual(app.discovery.assess(listing(),search),"exact")
+        self.assertEqual(app.discovery.assess(listing(street_number="75-77"),search),"exact")
+        self.assertEqual(app.discovery.assess(listing(subpremise="16"),search),"unrelated")
+        self.assertEqual(app.discovery.assess(listing(street_number="79"),search),"unrelated")
+        query=next(app.discovery.search_requests(search))["textQuery"]
+        self.assertIn("75-77 Auburn Rd",query)
+        self.assertNotIn("inside",query)
+
     def test_catalogue_missing_evidence(self):
         rows = evaluate({"classification": "HYBRID"})
         self.assertEqual(len(rows), 50)
