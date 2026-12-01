@@ -334,7 +334,32 @@ class PreviewInput(BaseModel):
     name: str = Field(min_length=2, max_length=200)
     address: str = Field(min_length=3, max_length=220)
     postcode: str = Field(pattern=r"^[0-9]{4}$")
+    phone: str = Field(default="",max_length=32)
     demo: bool = False
+
+
+def preview_phone_key(value):
+    if not re.fullmatch(r"[+0-9() .-]+",value):
+        raise HTTPException(422,"Enter a valid Australian mobile or landline number.")
+    number = discovery.phone(value)
+    if not re.fullmatch(r"0[23478][0-9]{8}",number):
+        raise HTTPException(422,"Enter a valid Australian mobile or landline number.")
+    secret = os.getenv("ENGINE_PREVIEW_PHONE_SECRET")
+    if not secret:
+        raise HTTPException(503,"Live preview searches are currently unavailable.")
+    return hmac.new(secret.encode(),number.encode(),hashlib.sha256).hexdigest()
+
+
+class PreviewGrant(BaseModel):
+    phone: str = Field(max_length=32)
+
+
+@app.post("/api/preview-audit/grant",status_code=204)
+def grant_preview(body: PreviewGrant,actor=Depends(session)):
+    if actor[2] != "legacy-staff":
+        raise HTTPException(403,"Owner access required.")
+    identity = preview_phone_key(body.phone)
+    track_usage(("preview",None,identity),"public preview grant","avoided")
 
 
 @app.post("/api/preview-audit")
@@ -352,11 +377,14 @@ def preview_audit(body: PreviewInput):
         profile = {"name":location["name"],"address":"10 Example Street, Sydney NSW 2000"}
         source = "Fictional example"
     else:
+        identity = preview_phone_key(body.phone)
         request = next(discovery.search_requests(search))
         try:
-            data = tracked_places(("preview", None, "public-preview"), "public preview search",
+            data = tracked_places(("preview", None, identity), "public preview search",
                 lambda: places_request("places:searchText", SEARCH_MASK + ",places.businessStatus,places.primaryTypeDisplayName", request))
         except HTTPException as error:
+            if error.status_code == 429:
+                raise
             LOGGER.warning("Public preview search unavailable (%d)",error.status_code)
             raise HTTPException(503, "Live preview searches are currently unavailable.") from None
         matches = {row["id"]: row for row in data.get("places", [])
@@ -1466,6 +1494,10 @@ def tracked_places(actor, operation, call, location_id=None):
             used = query(connection,"SELECT COUNT(*) FROM place_usage WHERE operation = ?",operation).fetchone()[0]
             if used >= allowance:
                 raise HTTPException(503, "Live preview searches are currently unavailable.")
+            attempts = query(connection,"SELECT COUNT(*) FROM place_usage WHERE operation = ? AND actor = ?",operation,actor[2]).fetchone()[0]
+            grants = query(connection,"SELECT COUNT(*) FROM place_usage WHERE operation = ? AND actor = ?","public preview grant",actor[2]).fetchone()[0]
+            if attempts >= 2 + grants:
+                raise HTTPException(429,"This phone number has used its free attempts. Contact Social Genius for another attempt.")
         date = stamp()[:10]
         count = query(connection,"SELECT COUNT(*) FROM place_usage WHERE at >= ? AND status <> 'avoided'",date).fetchone()[0]
         if count >= usage_limit():
@@ -1495,7 +1527,7 @@ def usage_view(actor=Depends(session)):
     if actor[0] != "staff" or actor[1]:
         raise HTTPException(403,"Staff access required")
     with database() as connection:
-        rows = list(query(connection,"SELECT location_id, operation, status, at FROM place_usage WHERE at >= ?",stamp()[:10]))
+        rows = list(query(connection,"SELECT location_id, operation, status, at FROM place_usage WHERE at >= ? AND operation <> ?",stamp()[:10],"public preview grant"))
     success = sum(row[2]=="success" for row in rows)
     failed = sum(row[2]=="failed" for row in rows)
     avoided = sum(row[2]=="avoided" for row in rows)
