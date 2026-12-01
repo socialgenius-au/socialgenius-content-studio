@@ -68,6 +68,13 @@ def assess(place, search):
             if returned and returned[:len(first_segment)] != first_segment:
                 return "unrelated"
             checks.append(("matched",{"matched"} if returned else set()))
+    embedded = search.address.split(",",1)[1] if "," in search.address else ""
+    embedded_state = next((part for part in normalized(embedded).split() if part in STATES.values()), None)
+    embedded_postcode = next((part for part in normalized(embedded).split() if part.isdigit() and len(part)==4), None)
+    if embedded_state and not search.state:
+        checks.append((embedded_state,parts("administrative_area_level_1")))
+    if embedded_postcode and not search.postcode:
+        checks.append((embedded_postcode,parts("postal_code")))
     if search.phone:
         returned = place.get("nationalPhoneNumber") or place.get("internationalPhoneNumber")
         checks.append((phone(search.phone),{phone(returned)} if returned else set()))
@@ -90,6 +97,9 @@ def search_requests(search):
                 search.name.strip()]
     if not any((search.address,search.city,search.state,search.postcode)):
         variants = [search.name.strip(), f"{search.name.strip()} {country}".strip()]
+    if search.phone:
+        number = phone(search.phone)
+        variants = [variants[0], f"+61{number[1:]} {country}".strip() if region == "AU" and number.startswith("0") else f"{search.phone} {country}".strip(), variants[-1]]
     for query in dict.fromkeys(" ".join(v.split()) for v in variants):
         body = {"textQuery":query,"pageSize":12,"includePureServiceAreaBusinesses":True}
         if region:

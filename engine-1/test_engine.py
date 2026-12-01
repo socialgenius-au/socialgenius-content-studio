@@ -186,7 +186,7 @@ class API(unittest.TestCase):
         with patch.object(app,"places_request",return_value={"places":[smplee]}) as places:
             no_match=self.client.post("/api/discovery/search",headers=staff,json={**request,"address":"33 Verona Street"})
             self.assertEqual(no_match.json()["outcome"],"no_reliable_match")
-            self.assertEqual(places.call_count,3)
+            self.assertEqual(places.call_count,4)
         with patch.object(app,"places_request",return_value={"places":[self.place("Smplee Packagings","nearby")]}) as places:
             near=self.client.post("/api/discovery/search",headers=staff,json={"name":"Smplee Packaging"})
             self.assertEqual(near.json()["places"][0]["match"],"possible")

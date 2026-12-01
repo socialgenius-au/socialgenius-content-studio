@@ -375,6 +375,14 @@ def discover_places(body: PlaceSearch, actor=Depends(session)):
             results = search_google_places(body, actor)
     else:
         results = search_google_places(body, actor)
+    if not direct and not any(item["match"] == "exact" for item in results) and time.monotonic()-started < 16 and not body.locator.strip() and body.country:
+        try:
+            fallback = autocomplete_place(body, actor)
+        except HTTPException:
+            fallback = None
+        if fallback:
+            direct = fallback
+            results = [{**fallback["profile"],"match":fallback["match"]}]
     return {"places":results,"direct":direct,"source":"Google Maps",
             "elapsedMs":round((time.monotonic()-started)*1000),
             "outcome":"candidates" if results else "no_reliable_match"}
@@ -403,6 +411,27 @@ def search_google_places(search, actor):
         if any(row["match"] == "exact" for row in matches.values()):
             break
     return sorted(matches.values(),key=lambda row:row["match"] != "exact")
+
+
+def autocomplete_place(search, actor):
+    request = {"input":" ".join(part for part in (search.name,search.address,search.city,search.state,search.postcode) if part),
+               "includePureServiceAreaBusinesses":True}
+    if search.country:
+        request["includedRegionCodes"] = [search.country.lower()]
+    result = tracked_places(actor,"autocomplete fallback",lambda:places_request(
+        "places:autocomplete","suggestions.placePrediction.placeId,suggestions.placePrediction.structuredFormat.mainText",request))
+    matches = {row.get("placeId") for suggestion in result.get("suggestions",[])
+               if (row := suggestion.get("placePrediction")) and
+               discovery.normalized(row.get("structuredFormat",{}).get("mainText",{}).get("text","")) == discovery.normalized(search.name)}
+    matches = {item for item in matches if isinstance(item,str) and discovery.IDENTIFIER.fullmatch(item)}
+    if len(matches) != 1:
+        return None
+    place_id = next(iter(matches))
+    detail = tracked_places(actor,"place details",lambda:read_google_place(place_id))
+    rating = discovery.assess(detail["profile"],search)
+    if rating == "unrelated":
+        return None
+    return {**detail,"match":rating,"proof":prove_place(detail["profile"],actor) if rating=="exact" else None}
 
 
 def place_signature(actor, place_id, name, country, expires):
@@ -474,9 +503,22 @@ def places_smoke_check():
                 street = PlaceSearch(name=name,city="Auburn",state="NSW",postcode="2144",address=address)
                 selected = next((row for row in rows if discovery.assess(row,street)=="exact"),None)
                 if not selected:
-                    LOGGER.warning("Discovery pilot %s %s: no exact address match (%.2fs)",name,mode,time.monotonic()-started)
-                    continue
-                result = tracked_places(actor,"place details",lambda:read_google_place(selected["id"]))
+                    if mode == "name only":
+                        LOGGER.warning("Discovery pilot %s %s: no exact address match (%d eligible candidates, %.2fs)",name,mode,len(rows),time.monotonic()-started)
+                        continue
+                    assisted = PlaceSearch(**street.model_dump(exclude=set(hints)),**hints)
+                    assisted_rows = search_google_places(assisted,actor)
+                    selected = next((row for row in assisted_rows if row["match"]=="exact"),None)
+                    if not selected:
+                        result = autocomplete_place(street,actor)
+                        if not result:
+                            LOGGER.warning("Discovery pilot %s %s: no exact address match after identity and Autocomplete fallback (%d eligible candidates, %.2fs)",
+                                           name,mode,len(rows)+len(assisted_rows),time.monotonic()-started)
+                            continue
+                    else:
+                        result = tracked_places(actor,"place details",lambda:read_google_place(selected["id"]))
+                else:
+                    result = tracked_places(actor,"place details",lambda:read_google_place(selected["id"]))
                 valid = discovery.assess(result["profile"],PlaceSearch(**street.model_dump(exclude=set(hints)),**hints))=="exact"
                 elapsed = time.monotonic()-started
                 if valid and mode=="full address":
