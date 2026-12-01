@@ -72,6 +72,37 @@ class API(unittest.TestCase):
         self.staff = {"Authorization": "Bearer demo-staff"}
         self.owner = {"Authorization": "Bearer demo-client"}
 
+    def test_preview_is_read_only_and_uses_one_bounded_search(self):
+        payload = {"name":"Example Wholesale","address":"3 Verona Street, Auburn NSW","postcode":"2144"}
+        profile = {"id":"one","displayName":{"text":"Example Wholesale"},"formattedAddress":"3 Verona Street, Auburn NSW 2144",
+                   "addressComponents":[{"types":[key],"shortText":value} for key,value in
+                       (("country","AU"),("street_number","3"),("route","Verona Street"),
+                        ("postal_code","2144"),("administrative_area_level_1","NSW"))]}
+        unrelated = {**profile,"id":"different","displayName":{"text":"Different Wholesale"}}
+        with patch.object(app,"places_request",return_value={"places":[profile,unrelated]}) as places:
+            with patch.dict(os.environ,{"ENGINE_PUBLIC_PREVIEW_REQUESTS":"0"}):
+                self.assertEqual(self.client.post("/api/preview-audit",json=payload).status_code,503)
+                places.assert_not_called()
+            with patch.dict(os.environ,{"ENGINE_PUBLIC_PREVIEW_REQUESTS":"1"}):
+                response = self.client.post("/api/preview-audit",json=payload)
+                self.assertEqual(response.status_code,200)
+                self.assertEqual(response.headers["Cache-Control"],"no-store")
+                self.assertEqual(response.json()["profile"]["name"],"Example Wholesale")
+                self.assertLess(response.json()["assessment"]["coverage"],100)
+                self.assertEqual(self.client.post("/api/preview-audit",json=payload).status_code,503)
+                places.assert_called_once()
+        self.assertEqual(self.client.get("/api/locations").status_code,401)
+
+    def test_preview_rejects_wrong_postcode_and_labels_example(self):
+        payload = {"name":"Harbour Appliance Co.","address":"10 Example Street","postcode":"2000"}
+        example = self.client.post("/api/preview-audit",json={**payload,"demo":True})
+        self.assertEqual(example.json()["source"],"Fictional example")
+        self.assertTrue(example.json()["findings"])
+        wrong = {"id":"one","displayName":{"text":payload["name"]},"formattedAddress":"10 Example Street",
+                 "addressComponents":[{"types":["postal_code"],"shortText":"3000"}]}
+        with patch.dict(os.environ,{"ENGINE_PUBLIC_PREVIEW_REQUESTS":"1"}), patch.object(app,"places_request",return_value={"places":[wrong]}):
+            self.assertEqual(self.client.post("/api/preview-audit",json=payload).json(),{"outcome":"no_reliable_match"})
+
     def qualify_storefront(self, staff, path):
         evidence = {"genuine":True,"leadOnly":False,"premises":"commercial","customersVisit":True,
                     "visitsCustomers":False,"staffed":True,"signage":True}
