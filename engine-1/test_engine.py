@@ -40,6 +40,68 @@ class API(unittest.TestCase):
         self.staff = {"Authorization": "Bearer demo-staff"}
         self.owner = {"Authorization": "Bearer demo-client"}
 
+    def create_live_location(self):
+        staff = {"Authorization": "Bearer test-staff"}
+        created = self.client.post("/api/locations", headers=staff, json={
+            "name": "Unit Test Company", "city": "Sydney", "country": "AU",
+            "timezone": "Australia/Sydney", "industry": "Retail",
+            "classification": "STOREFRONT",
+        })
+        self.assertEqual(created.status_code, 201)
+        return staff, "/api/locations/" + created.json()["id"], created.json()
+
+    def test_places_link_retains_only_identifier_and_competitor_lookup_excludes_subject(self):
+        staff, path, _ = self.create_live_location()
+        remote = {"id": "company-1", "displayName": {"text": "Provider data"}, "rating": 4.8}
+        with patch.object(app, "places_request", return_value=remote) as places:
+            link = self.client.put(path+"/place", headers=staff, json={"placeId": "company-1"})
+            self.assertEqual(link.json(), {"placeId": "company-1"})
+            self.assertEqual(self.client.get(path+"/place", headers=staff).json()["profile"], remote)
+            places.assert_called_with("places/company-1", unittest.mock.ANY)
+        location = self.client.get(path, headers=staff).json()
+        self.assertNotIn("Provider data", str(location))
+        self.assertNotIn("rating", location)
+        with patch.object(app, "places_request", return_value={"places": [remote, {"id":"rival-1"}]}) as places:
+            result = self.client.post(path+"/competitors", headers=staff,
+                                      json={"category":"Retail","area":"Sydney"})
+            self.assertEqual(result.json()["places"], [{"id":"rival-1"}])
+            self.assertEqual(places.call_args.args[2]["regionCode"], "AU")
+        self.assertEqual(self.client.get(path+"/place", headers=self.owner).status_code, 404)
+
+    def test_profile_evidence_correction_recheck_and_intelligence(self):
+        staff, path, location = self.create_live_location()
+        with app.database() as db:
+            app.query(db, "INSERT INTO identities VALUES (?,?,?,?,?,?)",
+                      "test-client", "Test client", "client", location["client"],
+                      app.hashlib.sha256(b"test-client-token").hexdigest(), "2099-01-01")
+        owner = {"Authorization": "Bearer test-client-token"}
+        confirmed = {"field":"phone","value":"+61 2 5550 9001","side":"confirmed","reference":"Owner records"}
+        observed = {**confirmed,"value":"+61 2 5550 9002","side":"observed","reference":"Listing screenshot"}
+        for item in (confirmed, observed):
+            outcome = self.client.put(path+"/profile-evidence", headers=staff, json=item)
+            self.assertEqual(outcome.status_code, 200, outcome.text)
+        invalid = self.client.put(path+"/profile-evidence", headers=staff, json={**observed, "value": True})
+        self.assertEqual(invalid.status_code, 422)
+        audit = self.client.post(path+"/audits", headers=staff, json={"kind":"onboarding"}).json()
+        rule = next(row for row in audit["results"] if row["id"] == "D01")
+        self.assertEqual(rule["status"], "REVIEW_REQUIRED")
+        self.assertEqual([item["reference"] for item in rule["sources"]], ["Listing screenshot","Owner records"])
+        correction = path+"/corrections/D01"
+        payload = {"version":1,"value":confirmed["value"],"reference":"Fresh listing screenshot"}
+        self.assertEqual(self.client.post(correction+"/reassess", headers=staff, json=payload).status_code,409)
+        self.assertEqual(self.client.post(correction,headers=owner,json={"version":1,"decision":"approve"}).status_code,200)
+        self.assertEqual(self.client.post(correction+"/reassess",headers=owner,json=payload).status_code,403)
+        failed = self.client.post(correction+"/reassess",headers=staff,json={**payload,"value":observed["value"]})
+        self.assertEqual(failed.json()["state"],"VERIFICATION_FAILED")
+        approved = self.client.post(correction+"/reassess", headers=staff, json=payload)
+        self.assertEqual(approved.json()["state"], "VERIFIED", approved.text)
+        self.assertEqual(self.client.post(correction+"/reassess", headers=staff, json=payload).json(), approved.json())
+        snapshot = self.client.get(path+"/intelligence", headers=owner).json()
+        assessment = snapshot["assessment"]
+        self.assertEqual(len(assessment["results"]), 50)
+        self.assertEqual(next(row for row in assessment["results"] if row["id"]=="D01")["status"], "PASS")
+        self.assertEqual(self.client.get(path+"/intelligence",headers=self.owner).status_code,404)
+
     def test_no_session(self):
         self.assertEqual(self.client.get("/api/locations").status_code, 401)
 
@@ -144,7 +206,8 @@ class API(unittest.TestCase):
             self.assertEqual(repeat.json()["history"],result.json()["history"])
         after = self.client.get(prefix,headers=owner).json()
         self.assertEqual(after["fullAssessment"]["counts"],{"PASS":49,"NOT_APPLICABLE":1})
-        self.assertEqual(after["next"],before["next"])
+        self.assertIsNone(before.get("next"))
+        self.assertTrue(after["next"])
 
     def test_each_rule_has_evidence_or_a_documented_exclusion(self):
         from fixtures import fixture

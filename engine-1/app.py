@@ -1,6 +1,9 @@
 import asyncio
 import datetime as dt
 import logging
+import re
+import time
+import textwrap
 import io
 import hashlib
 import json
@@ -18,8 +21,8 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import BaseModel, Field, model_validator
 from reportlab.pdfgen import canvas
 
-from audit import EXCEPTIONS, RULES, confirmed_fields, evaluate, next_quarter, score
-from checks import CHECKS
+from audit import EXCEPTIONS, RULES, confirmed_fields, evaluate, next_quarter, normalize, result_priority, score
+from checks import CHECKS, schedule_valid
 from fixtures import fixture
 import pilot
 
@@ -69,19 +72,32 @@ def save(connection, location):
     query(connection, "UPDATE locations SET data = ? WHERE id = ?", json.dumps(location), location["id"])
 
 
-def run(location, kind, exception=None, codes=None):
+def run(location, kind, exception=None, codes=None, preserve_correction=None):
     now = stamp()
     audit_id = secrets.token_hex(8)
     results = evaluate(location, EXCEPTIONS[exception] if exception else codes)
     for result in results:
         result.update(auditId=audit_id, locationId=location["id"], evaluatedAt=now)
         code = result["id"]
+        previous = location["corrections"].get(code)
+        if code == preserve_correction:
+            continue
+        if result["status"] == "PASS" and previous and previous["state"] not in {
+            "VERIFIED", "RESOLVED_BY_RECHECK", "APPROVED", "VERIFICATION_FAILED",
+        }:
+            previous["state"] = "RESOLVED_BY_RECHECK"
+            previous["history"].append({"state": previous["state"], "at": now,
+                                        "version": previous["version"], "auditId": audit_id})
         if result["status"] not in {"FAIL", "REVIEW_REQUIRED"}:
             continue
-        previous = location["corrections"].get(code)
         values = {key: result[key] for key in ("current", "proposed", "evidence")}
-        values.update(action=result["action"], sources=result["sources"])
-        if previous and all(previous.get(key) == value for key, value in values.items()):
+        values.update(action=result["action"], sources=result["sources"],
+                      severity=result["severity"], name=result["name"])
+        if previous and all(previous.get(key) == value for key, value in values.items()
+                            if key not in {"name", "severity"}) and previous["state"] not in {
+            "VERIFIED", "RESOLVED_BY_RECHECK",
+        }:
+            previous.update(name=result["name"], severity=result["severity"])
             continue
         location["corrections"][code] = {
             **values, "id": code, "state": "AWAITING_APPROVAL",
@@ -98,12 +114,12 @@ def run(location, kind, exception=None, codes=None):
         updated = {row["id"]: row for row in results}
         merged = [updated.get(row["id"], row) for row in prior["results"]]
         location["fullAssessment"] = {**prior, **score(merged), "results":merged, "at":now}
-    if kind in {"onboarding", "quarterly"} and record["coverage"] == 100 and not record["critical"]:
+    assessment = location.get("fullAssessment", record)
+    ready = assessment["coverage"] == 100 and not assessment["critical"]
+    if kind == "quarterly" or (ready and not location.get("next")):
         today = dt.datetime.now(ZoneInfo(location["timezone"])).date()
         location["next"] = next_quarter(today).isoformat()
         location.pop("confirmationDue", None)
-    elif kind == "onboarding":
-        location.pop("next", None)
     return record
 
 
@@ -139,7 +155,7 @@ def seed(connection):
             previous = json.loads(existing[0])
             if previous.get("demo") and previous.get("fixtureVersion") != location["fixtureVersion"]:
                 location["audits"].extend(previous.get("audits", []))
-                location["next"] = previous.get("next", location["next"])
+                location["next"] = previous.get("next", location.get("next"))
                 save(connection, location)
         query(connection, "INSERT INTO locations VALUES (?, ?, ?) ON CONFLICT(id) DO NOTHING",
               location["id"], tenant, json.dumps(location))
@@ -260,24 +276,77 @@ def places_request(path, mask, body=None):
 def discover_places(body: PlaceSearch, actor=Depends(session)):
     if actor[0] != "staff" or actor[1]:
         raise HTTPException(403, "Staff access required")
+    if len(body.name.strip()) < 2:
+        raise HTTPException(422, "Enter a business name")
     data = places_request("places:searchText",
-        "places.id,places.displayName,places.formattedAddress,places.googleMapsUri",
-        {"textQuery": (body.name.strip() + " " + body.city.strip()).strip(), "pageSize": 5})
+        "places.id,places.displayName,places.formattedAddress,places.googleMapsUri,places.attributions",
+        {"textQuery": (body.name.strip() + " " + body.city.strip()).strip(), "pageSize": 5, "includePureServiceAreaBusinesses": True})
     return {"places": data.get("places", []), "source": "Google Maps"}
 
 @app.get("/api/discovery/places/{place_id}")
 def discover_details(place_id: str, actor=Depends(session)):
-    import re
-    import time
     if actor[0] != "staff" or actor[1]:
         raise HTTPException(403, "Staff access required")
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,300}", place_id):
         raise HTTPException(422, "Invalid place identifier")
     start = time.monotonic()
     data = places_request("places/" + place_id,
-        "id,displayName,formattedAddress,location,nationalPhoneNumber,websiteUri,regularOpeningHours,businessStatus,primaryTypeDisplayName,types,rating,userRatingCount,googleMapsUri")
+        "id,displayName,formattedAddress,location,nationalPhoneNumber,websiteUri,regularOpeningHours,businessStatus,primaryTypeDisplayName,types,rating,userRatingCount,googleMapsUri,attributions,pureServiceAreaBusiness")
     return {"profile": data, "source": "Google Maps", "retrievedAt": stamp(),
             "elapsedMs": round((time.monotonic()-start)*1000)}
+
+class PlaceLink(BaseModel):
+    placeId: str = Field(pattern=r"^[A-Za-z0-9_-]{1,300}$")
+
+
+@app.put("/api/locations/{location_id}/place")
+def link_place(location_id: str, body: PlaceLink, actor=Depends(session)):
+    if actor[0] != "staff" or actor[1]:
+        raise HTTPException(403, "Staff access required")
+    # Check the selected identifier with Google and persist only the identifier.
+    location_detail(location_id, actor)
+    discover_details(body.placeId, actor)
+    with database() as connection:
+        location = get(connection, location_id, None, edit=True)
+        enforce(actor, location)
+        location["placeId"] = body.placeId
+        save(connection, location)
+    return {"placeId": body.placeId}
+
+
+@app.get("/api/locations/{location_id}/place")
+def linked_place(location_id: str, actor=Depends(session)):
+    location = location_detail(location_id, actor)
+    if not location.get("placeId"):
+        raise HTTPException(404, "Link the business listing from Client connection first")
+    return discover_details(location["placeId"], actor)
+
+
+class CompetitorQuery(BaseModel):
+    category: str = Field(min_length=2, max_length=120)
+    area: str = Field(min_length=2, max_length=120)
+
+
+@app.post("/api/locations/{location_id}/competitors")
+def competitors(location_id: str, body: CompetitorQuery, actor=Depends(session)):
+    if actor[0] != "staff" or actor[1]:
+        raise HTTPException(403, "Staff access required")
+    location = location_detail(location_id, actor)
+    # Adapted from the original D1 local competitor lookup. Use the requested
+    # market and Places Text Search instead of defaulting all clients to Sydney.
+    if min(len(body.category.strip()), len(body.area.strip())) < 2:
+        raise HTTPException(422, "Enter a category and search area")
+    phrase = f"{body.category.strip()} in {body.area.strip()}, {location['country']}"
+    data = places_request("places:searchText",
+        "places.id,places.displayName,places.formattedAddress,places.googleMapsUri,"
+        "places.rating,places.userRatingCount,places.websiteUri,places.attributions",
+        {"textQuery": phrase, "regionCode": location["country"], "pageSize": 10,
+         "includePureServiceAreaBusinesses": True})
+    rows = [place for place in data.get("places", []) if place["id"] != location.get("placeId")
+            and (location.get("placeId") or normalize("name", place.get("displayName", {}).get("text"))
+                 != normalize("name", location["name"]))]
+    return {"query": phrase, "places": rows, "retrievedAt": stamp()}
+
 
 @app.get("/api/health")
 def health():
@@ -308,6 +377,7 @@ class LocationInput(BaseModel):
     industry: str = Field(min_length=1, max_length=100)
     classification: str
     client: str | None = None
+    placeId: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,300}$")
 
 
 @app.post("/api/locations", status_code=201)
@@ -320,8 +390,10 @@ def create_location(body: LocationInput, actor=Depends(session)):
         ZoneInfo(body.timezone)
     except (ZoneInfoNotFoundError, ValueError):
         raise HTTPException(422, "Use an IANA time zone")
+    if body.placeId:
+        discover_details(body.placeId, actor)
     tenant = body.client or secrets.token_hex(10)
-    location = {**body.model_dump(), "client": tenant, "id": secrets.token_hex(10),
+    location = {**body.model_dump(exclude_none=True), "client": tenant, "id": secrets.token_hex(10),
                 "audits": [], "corrections": {}, "confirmed": {"name": body.name}}
     with database() as connection:
         if body.client and not query(connection, "SELECT id FROM locations WHERE tenant = ?", tenant).fetchone():
@@ -397,13 +469,22 @@ class ProfileInput(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     phone: str = Field(default="", max_length=100)
     website: str = Field(default="", max_length=500)
-    hours: str = Field(default="", max_length=500)
+    hours: str | dict = ""
     address: str = Field(default="", max_length=500)
     latitude: float | None = Field(default=None, ge=-85, le=85)
     longitude: float | None = Field(default=None, ge=-180, le=180)
 
     @model_validator(mode="after")
     def coordinate_pair(self):
+        if isinstance(self.hours, str) and len(self.hours) > 500:
+            raise ValueError("Opening hours must be 500 characters or fewer")
+        if isinstance(self.hours, dict):
+            try:
+                valid = schedule_valid(self.hours)
+            except (TypeError, ValueError):
+                valid = False
+            if not valid:
+                raise ValueError("Invalid weekly opening intervals")
         if (self.latitude is None) != (self.longitude is None):
             raise ValueError("Supply both latitude and longitude")
         return self
@@ -435,6 +516,10 @@ def confirmation(location_id: str, body: ProfileInput, actor=Depends(session)):
             if field and task.get("proposed") != candidate and (field in new or field in {"phone","website","hours","address","coordinates"}):
                 task.update(proposed=candidate, version=task["version"] + 1, state="AWAITING_APPROVAL")
         location["confirmed"] = {**previous, **new}
+        registered = location.get("profileEvidence", {}).get("confirmed", {})
+        for field in ("name", "phone", "website", "hours", "address", "coordinates"):
+            registered.pop(field, None)
+        location["confirmed"].pop("coordinates", None)
         for key in ("phone","website","hours","address","latitude","longitude"):
             if key not in new:
                 location["confirmed"].pop(key, None)
@@ -631,10 +716,7 @@ def simulate(location_id: str, code: str, body: Decision, actor=Depends(session)
         if mirrored:
             item = location["evidence"]["profile"][mirrored]
             item.update(value=task["proposed"], recordedAt=location["observedAt"])
-        related = {"name":["A03","H01"],"phone":["H03"],"address":["D06","H02"],
-                   "category":["E03","E04"],"hours":["C02"],"description":["F01","F02","F03"],
-                   "services":["F07"]}.get(field, [])
-        record = run(location, "verification", codes=[code, *related])
+        record = run(location, "verification", codes=dependent_rules(code, field), preserve_correction=code)
         state = "VERIFIED" if record["results"][0]["status"] == "PASS" else "VERIFICATION_FAILED"
         task["state"] = state
         task["history"].append({"state":state,"at":stamp(),"version":body.version,"auditId":record["id"]})
@@ -645,6 +727,138 @@ def simulate(location_id: str, code: str, body: Decision, actor=Depends(session)
                 check["state"] = "RESOLVED_BY_RECHECK"
         save(connection, location)
         return task
+
+
+def dependent_rules(code, field):
+    related = {
+        "name": ["A03", "H01"], "phone": ["H03"], "address": ["D06", "H02"],
+        "category": ["E03", "E04"], "secondaryCategories": ["E03", "E04"],
+        "hours": ["C02"], "description": ["F01", "F02", "F03"],
+        "services": ["F07"], "products": ["F07"], "website": ["D04", "D05", "D06"],
+    }
+    return [code, *(rule for rule in related.get(field, []) if rule != code)]
+
+
+class ProfileEvidence(BaseModel):
+    field: str
+    value: object
+    reference: str = Field(min_length=5, max_length=1000)
+    side: str
+
+
+def validate_profile_value(field, value):
+    if field in {"eligibility", "addressPublic"}:
+        return type(value) is bool
+    if field == "coordinates":
+        return (isinstance(value, list) and len(value) == 2
+                and all(type(part) in {int, float} and -limit <= part <= limit
+                        for part, limit in zip(value, (85, 180))))
+    if field == "hours":
+        try:
+            return schedule_valid(value)
+        except (TypeError, ValueError):
+            return False
+    if field in {"specialHours", "seasonalHours", "moreHours"}:
+        return isinstance(value, dict)
+    if field in {"name", "phone", "website", "address", "operatingStatus", "category", "description"}:
+        return isinstance(value, str) and (bool(value.strip()) or field == "description")
+    return isinstance(value, list) and all(isinstance(item, str) and item.strip() for item in value)
+
+
+@app.put("/api/locations/{location_id}/profile-evidence")
+def save_profile_evidence(location_id: str, body: ProfileEvidence, actor=Depends(session)):
+    if actor[0] != "staff" or actor[1]:
+        raise HTTPException(403, "Staff access required")
+    fields = {rule["field"] for rule in RULES.values()} - {None} | {"eligibility"}
+    if (body.field not in fields or body.side not in {"confirmed", "observed"}
+            or len(json.dumps(body.value)) > 10000 or len(body.reference.strip()) < 5
+            or not validate_profile_value(body.field, body.value)):
+        raise HTTPException(422, "Supply a supported field, correctly formatted value and evidence reference")
+    if body.field in {"eligibility", "addressPublic"} and body.side != "observed":
+        raise HTTPException(422, "Record this field as an observation")
+    with database() as connection:
+        location = get(connection, location_id, None, edit=True)
+        enforce(actor, location)
+        if body.field in {"address", "coordinates"} and location["classification"] == "SERVICE_AREA":
+            raise HTTPException(422, "Service-area locations cannot save a public address or pin")
+        store_profile_value(location, body.side, body.field, body.value, body.reference)
+        save(connection, location)
+    return {"status": "saved"}
+
+
+def store_profile_value(location, side, field, value, reference):
+    source = "staff observation" if side == "observed" else "business-supplied evidence"
+    entry = {"source": source, "reference": reference.strip(), "recordedAt": stamp()}
+    location.setdefault("profileEvidence", {}).setdefault(side, {})[field] = entry
+    if field == "eligibility":
+        location[field] = value
+        return
+    profile = location.setdefault(side, {})
+    if side == "observed" and field == "website" and profile.get(field) != value:
+        location.get("evidence", {}).pop("website", None)
+        for dependent in ("D04", "D06", "H01", "H02", "H03"):
+            location.get("reviews", {}).pop(dependent, None)
+    profile[field] = value
+    if field == "coordinates" and side == "confirmed":
+        location["confirmed"].update(latitude=value[0], longitude=value[1])
+    if side == "observed" and field in {"hours", "description"}:
+        key = "weeklyIntervals" if field == "hours" else "description"
+        location.setdefault("evidence", {}).setdefault("profile", {})[key] = {**entry, "value": value}
+
+
+class CorrectionObservation(BaseModel):
+    version: int
+    value: object
+    reference: str = Field(min_length=5, max_length=1000)
+
+
+@app.post("/api/locations/{location_id}/corrections/{code}/reassess")
+def reassess_correction(location_id: str, code: str, body: CorrectionObservation, actor=Depends(session)):
+    if actor[0] != "staff" or actor[1]:
+        raise HTTPException(403, "Staff access required")
+    if len(json.dumps(body.value)) > 10000 or len(body.reference.strip()) < 5:
+        raise HTTPException(422, "Supply a valid observation and evidence reference")
+    with database() as connection:
+        location = get(connection, location_id, None, edit=True)
+        enforce(actor, location)
+        task = location["corrections"].get(code)
+        field = RULES.get(code, {}).get("field")
+        if location.get("pilot") or location.get("simulation") or not field or not task or task["version"] != body.version:
+            raise HTTPException(409, "This correction cannot be reassessed through this workflow")
+        if task["state"] == "VERIFIED":
+            return task
+        if task["state"] not in {"APPROVED", "VERIFICATION_FAILED"}:
+            raise HTTPException(409, "A current approved correction is required")
+        if type(body.value) is not type(task["proposed"]):
+            raise HTTPException(422, "Use the same value format as the approved correction")
+        captured = stamp()
+        if not validate_profile_value(field, body.value) and not (
+                field == "hours" and isinstance(body.value, str) and body.value.strip()):
+            raise HTTPException(422, "Invalid observed value")
+        store_profile_value(location, "observed", field, body.value, body.reference)
+        location.get("reviews", {}).pop(code, None)
+        record = run(location, "verification", codes=dependent_rules(code, field), preserve_correction=code)
+        result = record["results"][0]
+        verified = result["status"] == "PASS" and normalize(field, body.value) == normalize(field, task["proposed"])
+        task["state"] = "VERIFIED" if verified else "VERIFICATION_FAILED"
+        task["history"].append({"state": task["state"], "at": captured, "version": body.version,
+                                "actor": actor[2], "auditId": record["id"], "reference": body.reference})
+        location["corrections"][code] = task
+        save(connection, location)
+    return task
+
+
+@app.get("/api/locations/{location_id}/intelligence")
+def business_intelligence(location_id: str, actor=Depends(session)):
+    location = location_detail(location_id, actor)
+    assessment = location.get("fullAssessment")
+    return {
+        "schemaVersion": 1,
+        "locationId": location_id,
+        "business": {key: location[key] for key in ("name", "city", "country", "industry", "classification")},
+        "assessment": assessment,
+        "nextAudit": location.get("next"),
+    }
 
 
 @app.get("/api/locations/{location_id}/requests/{code}")
@@ -665,13 +879,30 @@ def report(location_id: str, actor=Depends(session)):
     document = canvas.Canvas(buffer)
     title = "Demonstration report" if location.get("demo") else "Profile Health Report"
     document.setTitle(title)
+    assessment = location.get("fullAssessment") or {}
+    lines = [title, "Social Genius | Engine 1", location["name"], location["city"],
+             f"Next audit: {location.get('next', 'Unscheduled')}", "",
+             f"Readiness: {assessment.get('readiness', 'Awaiting assessment')}",
+             f"Coverage: {assessment.get('coverage', 'Unavailable')}", ""]
+    for result in sorted(assessment.get("results", []), key=result_priority):
+        lines.extend([f"{result['id']} {result['name']} — {result['status']}", result["evidence"]])
+        if result.get("action"):
+            lines.append(result["action"])
+        for source in result.get("sources", []):
+            lines.append(" | ".join(str(source[key]) for key in ("source", "reference", "recordedAt") if source.get(key)))
+        lines.append("")
+    lines.extend(["Audit history", *(
+        f"{audit['at'][:10]}  {audit['kind']}  |  Health {audit['health']}  |  Coverage {audit['coverage']}"
+        for audit in location["audits"][:25]
+    )])
     text = document.beginText(48, 780)
-    for line in [title, "Social Genius | Engine 1", location["name"], location["city"],
-                 f"Next audit: {location.get('next', 'Unscheduled')}", "",
-                 "Internal Social Genius audit metrics", ""]:
-        text.textLine(line)
-    for audit in location["audits"][:25]:
-        text.textLine(f"{audit['at'][:10]}  {audit['kind']}  |  Health {audit['health']}  |  Coverage {audit['coverage']}")
+    for line in lines:
+        for part in textwrap.wrap(line, 85) or [""]:
+            if text.getY() < 52:
+                document.drawText(text)
+                document.showPage()
+                text = document.beginText(48, 780)
+            text.textLine(part)
     document.drawText(text)
     document.save()
     return Response(buffer.getvalue(), media_type="application/pdf",

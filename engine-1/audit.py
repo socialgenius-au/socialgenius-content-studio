@@ -178,16 +178,26 @@ def evaluate(location, codes=None):
                           "REVIEW_REQUIRED":"The observed and client-confirmed values differ."}[status]
                 sources = [{"source": "synthetic fixture" if location.get("demo") else location.get("observedSource", "recorded profile data"),
                             "recordedAt": location.get("observedAt")}]
+                provenance = location.get("profileEvidence", {})
+                observation = provenance.get("observed", {}).get(field or ("eligibility" if code == "A01" else None))
+                if observation:
+                    sources = [observation]
                 if field in confirmed:
-                    sources.append({"source":"client-confirmed information","recordedAt":location.get("confirmedAt")})
+                    sources.append(provenance.get("confirmed", {}).get(field) or {"source":"client-confirmed information","recordedAt":location.get("confirmedAt")})
             if field and status in {"FAIL","REVIEW_REQUIRED"} and proposed is not None:
                 action = f"Confirm the proposed {field} before applying it. Recheck the listing after the change."
         results.append({
-            **rule, "version":"2", "evidenceField":".".join(CHECKS[code][:2]) if code in CHECKS else None, "status":status, "evidence":reason, "sources":sources,
+            **rule, "version":"2", "profileField":field or ("eligibility" if code == "A01" else "website" if code == "D05" else "description" if code == "F02" else None), "evidenceField":".".join(CHECKS[code][:2]) if code in CHECKS else None, "status":status, "evidence":reason, "sources":sources,
             "missing":missing, "current":current, "proposed":proposed,
             "action":action if status not in {"PASS","NOT_APPLICABLE"} else None,
         })
     return results
+
+
+def result_priority(row):
+    unresolved = row["status"] not in {"PASS", "NOT_APPLICABLE"}
+    return (not unresolved, row["severity"] != "Critical",
+            row["status"] not in {"FAIL", "REVIEW_REQUIRED"}, row["id"])
 
 
 def score(results):
