@@ -15,6 +15,30 @@ function Photo({row, className}) {
     src={'/demo-assets/' + row.photo + '.webp'} />;
 }
 
+function Discovery({json,action,busy}) {
+  const [name,setName]=useState('');
+  const [city,setCity]=useState('');
+  const [matches,setMatches]=useState(null);
+  const [result,setResult]=useState(null);
+  const [elapsed,setElapsed]=useState(null);
+  const p=result?.profile;
+  return <section><h2>Discover business on Google Maps</h2>
+    <p>Search by business name. Confirm the correct listing before reviewing live information.</p>
+    <form className="form-grid" onSubmit={e=>{e.preventDefault();setMatches(null);setResult(null);action(async()=>{const start=performance.now();const data=await json('/discovery/search',{method:'POST',body:JSON.stringify({name,city})});setMatches(data.places);setElapsed(performance.now()-start);});}}>
+      <label>Business name<input required minLength={2} value={name} onChange={e=>setName(e.target.value)}/></label>
+      <label>City or suburb (optional)<input value={city} onChange={e=>setCity(e.target.value)}/></label>
+      <button disabled={busy}>Find business</button>
+    </form>
+    {matches && <div><p>Source: Google Maps · {matches.length} matches</p>{matches.length===0 && <p>No matching listing found. Try adding the suburb.</p>}
+      {matches.map(m=><p key={m.id}><button disabled={busy} onClick={()=>{setResult(null);action(async()=>{const start=performance.now();const data=await json('/discovery/places/'+encodeURIComponent(m.id));setResult({...data,totalMs:Math.round((elapsed||0)+performance.now()-start)});});}}>{m.displayName?.text} — {m.formattedAddress||'Address unavailable'}</button></p>)}</div>}
+    {p && <div><h3>{p.displayName?.text}</h3><p>Source: Google Maps · {result.retrievedAt} · Retrieval {(result.totalMs/1000).toFixed(1)} seconds (excluding selection time)</p>
+      <p>Live public listing information, not owner-confirmed or a compliance finding.</p>
+      <dl>{[['Address',p.formattedAddress],['Telephone',p.nationalPhoneNumber],['Website',p.websiteUri],['Business type',p.primaryTypeDisplayName?.text],['Operating status',p.businessStatus],['Rating',p.rating],['Review count',p.userRatingCount],['Coordinates',p.location&&[p.location.latitude,p.location.longitude].join(', ')],['Opening hours',p.regularOpeningHours?.weekdayDescriptions?.join(' · ')]].map(([k,v])=><React.Fragment key={k}><dt>{k}</dt><dd>{v??'Not returned by Google'}</dd></React.Fragment>)}</dl>
+      {p.googleMapsUri && <a href={p.googleMapsUri} target="_blank" rel="noreferrer">View on Google Maps</a>}
+      <p>Confirm business information separately before saving an owner-supplied record. Google management access is required for private profile details.</p></div>}
+  </section>;
+}
+
 function App() {
   const [key,setKey] = useState(sessionStorage.getItem('engine-key') || '');
   const [session,setSession] = useState(null);
@@ -151,6 +175,7 @@ function App() {
       {location && ['connection','audit','dashboard','information'].includes(active) && <LocationPanel location={location} mapsKey={mapsKey} uploadedPhoto={uploadedPhoto?.id === id ? uploadedPhoto.url : null} busy={busy} uploadPhoto={file => action(async () => {
         await api(target+'/front-photo',{method:'PUT',body:file});setPhotoRevision(previous => previous+1);setNotice('Business photo saved.');
       })}/>}
+      {isStaff && !session.demo && ['add-client','connection'].includes(active) && <Discovery json={json} action={action} busy={busy}/>}
       {active === 'add-client' && <section><h2>Register a new client</h2><p>Create a separate business account. Existing client information is not changed.</p>        {
           <form className="form-grid" onSubmit={event => {event.preventDefault();const data = Object.fromEntries(new FormData(event.currentTarget)); if (!data.client) delete data.client;
           action(async () => {const row = await json('/locations',{method:'POST',body:JSON.stringify(data)});await refresh();setId(row.id);window.location.hash="connection";});}}>
