@@ -231,6 +231,54 @@ def enforce(actor, location):
         raise HTTPException(404, "Location unavailable")
 
 
+
+# Adapted from the original Social Genius D1 Places search/detail routines.
+# Live display only: do not persist restricted Places response content.
+class PlaceSearch(BaseModel):
+    name: str = Field(min_length=2, max_length=200)
+    city: str = Field(default="", max_length=120)
+
+def places_request(path, mask, body=None):
+    from urllib.request import Request as URLRequest, urlopen
+    from urllib.error import HTTPError, URLError
+    key = os.getenv("GOOGLE_PLACES_API_KEY")
+    if not key:
+        raise HTTPException(503, "Google Places API key is not configured")
+    req = URLRequest("https://places.googleapis.com/v1/" + path,
+        data=json.dumps(body).encode() if body is not None else None,
+        headers={"X-Goog-Api-Key": key, "X-Goog-FieldMask": mask,
+                 "Content-Type": "application/json"})
+    try:
+        with urlopen(req, timeout=12) as response:
+            return json.loads(response.read(2000000))
+    except HTTPError as exc:
+        raise HTTPException(502, f"Google Places request failed (HTTP {exc.code}). Check API access, billing and key restrictions.")
+    except (URLError, TimeoutError, ValueError):
+        raise HTTPException(502, "Google Places retrieval unavailable; retry later")
+
+@app.post("/api/discovery/search")
+def discover_places(body: PlaceSearch, actor=Depends(session)):
+    if actor[0] != "staff" or actor[1]:
+        raise HTTPException(403, "Staff access required")
+    data = places_request("places:searchText",
+        "places.id,places.displayName,places.formattedAddress,places.googleMapsUri",
+        {"textQuery": (body.name.strip() + " " + body.city.strip()).strip(), "pageSize": 5})
+    return {"places": data.get("places", []), "source": "Google Maps"}
+
+@app.get("/api/discovery/places/{place_id}")
+def discover_details(place_id: str, actor=Depends(session)):
+    import re
+    import time
+    if actor[0] != "staff" or actor[1]:
+        raise HTTPException(403, "Staff access required")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,300}", place_id):
+        raise HTTPException(422, "Invalid place identifier")
+    start = time.monotonic()
+    data = places_request("places/" + place_id,
+        "id,displayName,formattedAddress,location,nationalPhoneNumber,websiteUri,regularOpeningHours,businessStatus,primaryTypeDisplayName,types,rating,userRatingCount,googleMapsUri")
+    return {"profile": data, "source": "Google Maps", "retrievedAt": stamp(),
+            "elapsedMs": round((time.monotonic()-start)*1000)}
+
 @app.get("/api/health")
 def health():
     with database() as connection:
