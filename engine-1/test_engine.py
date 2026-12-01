@@ -7,6 +7,7 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 import app
+import website
 from audit import RULES, evaluate, next_quarter, score
 
 class Rules(unittest.TestCase):
@@ -30,6 +31,27 @@ class Rules(unittest.TestCase):
     def test_calendar_quarter(self):
         self.assertEqual(next_quarter(dt.date(2023, 11, 30)), dt.date(2024, 2, 29))
         self.assertEqual(next_quarter(dt.date(2024, 11, 30)), dt.date(2025, 2, 28))
+
+class WebsiteTests(unittest.TestCase):
+    def test_landing_page_signals_and_redirect(self):
+        html = b'<title> Example &amp; Co </title><meta name="description" content="Sydney retail"><link rel="canonical" href="/"><script type="application/ld+json">{}</script>'
+        responses = [(301, [("Location", "https://store.example.com/")], b""),
+                     (200, [("X-Robots-Tag","bingbot: noindex")], html)]
+        with patch.object(website, "fetch", side_effect=responses) as fetch:
+            result = website.inspect_website("http://store.example.com")
+        self.assertEqual(fetch.call_args.args[0], "https://store.example.com/")
+        self.assertTrue(result["tlsVerified"])
+        self.assertFalse(result["signals"]["noindex"])
+        self.assertEqual(result["signals"]["title"], "Example & Co")
+        self.assertTrue(result["signals"]["jsonLdPresent"])
+
+    def test_nonpublic_addresses_are_rejected_before_connect(self):
+        with patch.object(website.socket,"getaddrinfo",return_value=[(None,None,None,None,("127.0.0.1",80))]), \
+             patch.object(website.socket,"create_connection") as connect:
+            result = website.inspect_website("http://public.example.com/")
+        connect.assert_not_called()
+        self.assertEqual(result["state"], "unavailable")
+
 
 class API(unittest.TestCase):
     def setUp(self):
@@ -127,6 +149,28 @@ class API(unittest.TestCase):
                 app.places_smoke_check()
         self.assertIn("acceptance check: PASS", logs.output[0])
         self.assertEqual(places.call_args_list[1].args[0], "places/demo-google-id")
+
+    def test_website_monitoring_updates_audit_once_and_preserves_website_evidence(self):
+        staff, path, _ = self.create_live_location()
+        site = "https://business.example.com/"
+        for side in ("confirmed", "observed"):
+            body = {"field":"website","value":site,"side":side,"reference":"Business website record"}
+            self.assertEqual(self.client.put(path+"/profile-evidence",headers=staff,json=body).status_code,200)
+        self.assertEqual(self.client.post(path+"/audits",headers=staff,json={"kind":"onboarding"}).status_code,200)
+        self.assertEqual(self.client.put(path+"/website-monitoring",headers=self.owner,json={"enabled":True}).status_code,403)
+        settings = self.client.put(path+"/website-monitoring",headers=staff,json={"enabled":True})
+        self.assertTrue(settings.json()["enabled"])
+        check = {"state":"observed","source":site,"finalUrl":site,"status":200,"tlsVerified":True}
+        with patch.object(app,"inspect_website",return_value=check) as inspector:
+            app.process_website_schedule()
+            app.process_website_schedule()
+        inspector.assert_called_once_with(site)
+        snapshot = self.client.get(path+"/intelligence",headers=staff).json()
+        rows = {row["id"]:row for row in snapshot["assessment"]["results"]}
+        for code in ("D04","D05"):
+            self.assertEqual(rows[code]["status"],"PASS")
+            self.assertEqual(rows[code]["sources"][0]["source"],"first-party website check")
+        self.assertGreater(self.client.get(path,headers=staff).json()["websiteMonitoring"]["nextAt"], app.stamp())
 
     def test_no_session(self):
         self.assertEqual(self.client.get("/api/locations").status_code, 401)

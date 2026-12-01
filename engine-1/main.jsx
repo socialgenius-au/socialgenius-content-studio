@@ -81,10 +81,32 @@ function Discovery({json,action,busy,location,onLinked,onRegistrationListing}) {
   </section>;
 }
 
-function LocalIntelligence({location,latest,busy,action,json,target,demo}) {
+function LocalIntelligence({location,latest,busy,action,json,target,demo,reload}) {
   const [report,setReport] = useState(null);
   const checks = (latest?.results || []).filter(rule => /^[BDEH]/.test(rule.id));
+  const website = location.websiteCheck?.requestedWebsite === location.confirmed?.website ? location.websiteCheck : null;
   return <>
+    {!demo && <section><h2>Business website check</h2>
+      {location.confirmed?.website ? <><p>{location.confirmed.website}</p><div className="actions">
+        <button disabled={busy} onClick={() => action(async () => {
+          await json(target+'/website-check',{method:'POST'});await reload();
+        })}>Check website now</button>
+        <button disabled={busy} onClick={() => action(async () => {
+          await json(target+'/website-monitoring',{method:'PUT',body:JSON.stringify({enabled:!location.websiteMonitoring?.enabled})});await reload();
+        })}>{location.websiteMonitoring?.enabled ? 'Pause weekly checks' : 'Enable weekly checks'}</button></div>
+        {location.websiteMonitoring?.enabled && <p>Next website check {location.websiteMonitoring.nextAt.slice(0,10)} UTC</p>}
+        {website && <div><p>{website.checkedAt} · {website.status ? 'HTTP '+website.status : website.reason}</p>
+          {website.finalUrl && <p>Final destination {website.finalUrl} · {website.tlsVerified ? 'Verified HTTPS' : 'HTTP'}</p>}
+          {website.signals && <dl>
+            <dt>Page title</dt><dd>{website.signals.title || 'Missing'}</dd>
+            <dt>Meta description</dt><dd>{website.signals.description || 'Missing'}</dd>
+            <dt>Canonical tag</dt><dd>{website.signals.canonicalPresent ? 'Present' : 'Missing'}</dd>
+            <dt>Indexing directive</dt><dd>{website.signals.noindex ? 'Noindex observed' : 'No noindex directive detected'}</dd>
+            <dt>Structured data</dt><dd>{website.signals.jsonLdPresent ? 'JSON-LD present' : 'JSON-LD unavailable'}</dd>
+          </dl>}
+        </div>}
+      </> : <p>Save the confirmed business website in Client connection to run this check.</p>}
+    </section>}
     <section><h2>Local SEO findings</h2>
       {!checks.length && <p>Run a profile audit to see your local SEO findings.</p>}
       {checks.map(rule => <details key={rule.id}><summary>{rule.name} · {pretty(rule.status)}</summary>
@@ -297,7 +319,7 @@ function App() {
         {[['latitude','Map latitude',85],['longitude','Map longitude',180]].map(([key,title,limit]) => <label key={key}>{title}<input type="number" step="any" min={-limit} max={limit} value={information[key] ?? ''} onChange={event => setInformation({...information,[key]:event.target.value})}/></label>)}
       </>}
       {!session.demo && <button disabled={busy}>Save business information</button>}</form>{session.demo && <figure><img loading="lazy" src="/demo-assets/opening-hours.webp" alt="Synthetic opening-hours sign"/><figcaption>Sample evidence photograph</figcaption></figure>}</section>}
-      {active === 'local' && location && <LocalIntelligence key={id} location={location} latest={latest} busy={busy} action={action} json={json} target={target} demo={session.demo}/>}
+      {active === 'local' && location && <LocalIntelligence key={id} location={location} latest={latest} busy={busy} action={action} json={json} target={target} demo={session.demo} reload={async () => {setLocation(await json(target));await refresh();}}/>}
       {active === 'audit' && location && <>
         <section><div className="section-head"><div><h2>{location.name}</h2><p>Next audit {location.next || 'Unscheduled'}</p></div>
         <div className="actions"><select aria-label="Audit trigger" value={kind} onChange={event => setKind(event.target.value)}>{['onboarding','reassessment','quarterly','exception'].map(value => <option key={value}>{value}</option>)}</select>

@@ -140,9 +140,29 @@ def confirmed_fields(location):
     return confirmed
 
 
+def website_observation(code, check):
+    if code == "D04":
+        action = "Open the listed website, fix the destination or update the listing URL, then run the check again."
+        status_code = check.get("status")
+        if status_code in {401, 403, 429} or status_code is None:
+            return "UNABLE_TO_VERIFY", action, check.get("reason") or f"The audit request received HTTP {status_code}."
+        if 200 <= status_code < 300:
+            return "PASS", action, f"The final website destination returned HTTP {status_code}."
+        return "FAIL", action, f"The final website destination returned HTTP {status_code}."
+    action = "Use a working HTTPS destination with a valid certificate and update the website link in the listing."
+    if check["state"] == "certificate_error":
+        return "FAIL", action, check["reason"]
+    if check["state"] != "observed":
+        return "UNABLE_TO_VERIFY", action, check.get("reason", "The destination could not be reached.")
+    if check.get("tlsVerified"):
+        return "PASS", action, "The final HTTPS connection passed certificate verification."
+    return "FAIL", action, "The final website destination used an unencrypted HTTP connection."
+
+
 def evaluate(location, codes=None):
     results = []
     observed = location.get("observed", {})
+    website_check = location.get("websiteCheck", {})
     confirmed = confirmed_fields(location)
     safe = {key: value for key, value in observed.items() if key not in {"address", "coordinates"}} if location["classification"] == "SERVICE_AREA" else observed
     for code in RULES if codes is None else codes:
@@ -162,6 +182,12 @@ def evaluate(location, codes=None):
             status = "REVIEW_REQUIRED" if review.get("conflict") else review["status"]
             reason = note
             sources = [{"source": "staff review", "recordedAt": review.get("at")}]
+        elif code in {"D04", "D05"} and website_check and website_check.get("requestedWebsite") == safe.get("website"):
+            status, action, reason = website_observation(code, website_check)
+            if status == "UNABLE_TO_VERIFY":
+                missing = ["a reachable public website response"]
+            sources = [{"source": "first-party website check", "reference": website_check.get("finalUrl", website_check["source"]),
+                        "recordedAt": website_check["checkedAt"]}]
         elif code in CHECKS:
             status, missing, sources, action, reason = structured(code, location, safe)
         else:
@@ -182,6 +208,12 @@ def evaluate(location, codes=None):
                 observation = provenance.get("observed", {}).get(field or ("eligibility" if code == "A01" else None))
                 if observation:
                     sources = [observation]
+                if code == "D05" and status == "PASS":
+                    status, reason = "UNABLE_TO_VERIFY", "The listed URL uses HTTPS. Certificate verification requires a website check."
+                    if location.get("demo") or location.get("simulation") or location.get("fixtureVersion"):
+                        status, reason = "PASS", "The synthetic fixture uses a valid HTTPS URL."
+                    else:
+                        missing = ["first-party website check"]
                 if field in confirmed:
                     sources.append(provenance.get("confirmed", {}).get(field) or {"source":"client-confirmed information","recordedAt":location.get("confirmedAt")})
             if field and status in {"FAIL","REVIEW_REQUIRED"} and proposed is not None:

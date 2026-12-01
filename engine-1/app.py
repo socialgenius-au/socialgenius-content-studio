@@ -25,6 +25,7 @@ from audit import EXCEPTIONS, RULES, confirmed_fields, evaluate, next_quarter, n
 from checks import CHECKS, schedule_valid
 from fixtures import fixture
 import pilot
+from website import endpoint, inspect_website
 
 ROOT = Path(__file__).parent
 DATABASE_URL = os.getenv("DATABASE_URL")
@@ -183,6 +184,22 @@ def seed(connection):
               location["id"], tenant, json.dumps(location))
 
 
+def process_website_schedule():
+    now = stamp()
+    with database() as connection:
+        ids = [row[0] for row in query(connection, "SELECT id FROM locations")]
+    for location_id in ids:
+        try:
+            with database() as connection:
+                location = get(connection, location_id, None)
+            schedule = location.get("websiteMonitoring", {})
+            if schedule.get("enabled") and schedule.get("nextAt", "") <= now:
+                update_website_check(location_id, location, automatic=True)
+        except HTTPException as exc:
+            if exc.status_code not in {404, 409, 422}:
+                LOGGER.exception("Website monitoring failed for %s", location_id)
+
+
 def process_schedule():
     with database() as connection:
         query(connection, "DELETE FROM identities WHERE expires_at <= ?", stamp())
@@ -218,6 +235,7 @@ async def scheduler():
     while True:
         try:
             await asyncio.to_thread(process_schedule)
+            await asyncio.to_thread(process_website_schedule)
             LAST_SCHEDULE_TICK = stamp()
         except Exception:
             LOGGER.exception("Engine 1 quarterly scheduler run failed")
@@ -299,7 +317,15 @@ def places_request(path, mask, body=None):
         with urlopen(req, timeout=12) as response:
             return json.loads(response.read(2000000))
     except HTTPError as exc:
-        raise HTTPException(502, f"Google Places request failed (HTTP {exc.code}). Check API access, billing and key restrictions.")
+        reason = None
+        with suppress(ValueError, TypeError, KeyError, AttributeError):
+            payload = json.loads(exc.read(8192))
+            allowed = {"API_KEY_SERVICE_BLOCKED", "API_KEY_HTTP_REFERRER_BLOCKED", "API_KEY_IP_ADDRESS_BLOCKED",
+                       "SERVICE_DISABLED", "BILLING_DISABLED", "API_KEY_INVALID", "CONSUMER_INVALID"}
+            reason = next((item.get("reason") for item in payload["error"].get("details", [])
+                           if item.get("reason") in allowed), None)
+        detail = f"HTTP {exc.code}" + (f", {reason}" if reason else "")
+        raise HTTPException(502, f"Google Places request failed ({detail}). Check API access, billing and key restrictions.")
     except (URLError, TimeoutError, ValueError):
         raise HTTPException(502, "Google Places retrieval unavailable; retry later")
 
@@ -362,6 +388,66 @@ def places_smoke_check():
         LOGGER.warning("Google Places acceptance check: %s (%.2fs)", exc.detail, time.monotonic() - started)
     except (KeyError, TypeError, ValueError):
         LOGGER.warning("Google Places acceptance check: malformed provider response")
+
+
+class WebsiteMonitoringInput(BaseModel):
+    enabled: bool
+
+
+def eligible_website(location):
+    url = location.get("confirmed", {}).get("website")
+    if location.get("demo") or location.get("simulation") or not url:
+        raise HTTPException(422, "Save a confirmed public business website first")
+    try:
+        endpoint(url)
+    except (ValueError, TypeError, AttributeError):
+        raise HTTPException(422, "Save a valid public HTTP or HTTPS website on its standard port")
+    return url
+
+
+def update_website_check(location_id, snapshot, automatic=False):
+    url = eligible_website(snapshot)
+    state = inspect_website(url)
+    state.update(checkedAt=stamp(), requestedWebsite=url)
+    with database() as connection:
+        location = get(connection, location_id, None, edit=True)
+        if eligible_website(location) != url:
+            raise HTTPException(409, "The business website changed during the check")
+        schedule = location.get("websiteMonitoring", {})
+        if automatic and (not schedule.get("enabled")
+                          or schedule.get("nextAt") != snapshot["websiteMonitoring"].get("nextAt")):
+            raise HTTPException(409, "The website monitoring schedule changed")
+        location["websiteCheck"] = state
+        if schedule.get("enabled"):
+            schedule["nextAt"] = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=7)).isoformat()
+        if location.get("fullAssessment") and not location.get("pilot"):
+            run(location, "verification", codes=["D04", "D05"])
+        save(connection, location)
+    return state
+
+
+@app.post("/api/locations/{location_id}/website-check")
+def check_website(location_id: str, actor=Depends(session)):
+    if actor[0] != "staff" or actor[1]:
+        raise HTTPException(403, "Staff access required")
+    return update_website_check(location_id, location_detail(location_id, actor))
+
+
+@app.put("/api/locations/{location_id}/website-monitoring")
+def configure_website_monitoring(location_id: str, body: WebsiteMonitoringInput, actor=Depends(session)):
+    if actor[0] != "staff" or actor[1]:
+        raise HTTPException(403, "Staff access required")
+    with database() as connection:
+        location = get(connection, location_id, None, edit=True)
+        enforce(actor, location)
+        if body.enabled:
+            eligible_website(location)
+        schedule = location.get("websiteMonitoring", {})
+        if schedule.get("enabled") != body.enabled:
+            schedule = {"enabled": body.enabled, "nextAt": stamp() if body.enabled else None}
+            location["websiteMonitoring"] = schedule
+            save(connection, location)
+    return schedule
 
 
 class PlaceLink(BaseModel):
@@ -929,6 +1015,7 @@ def business_intelligence(location_id: str, actor=Depends(session)):
         "business": {key: location[key] for key in ("name", "city", "country", "industry", "classification")},
         "assessment": assessment,
         "nextAudit": location.get("next"),
+        "websiteCheck": location.get("websiteCheck"),
         "openMonitoringEvents": [event for event in location.get("monitoringEvents", []) if not event.get("resolvedAt")],
     }
 
