@@ -108,7 +108,9 @@ def run(location, kind, exception=None, codes=None, preserve_correction=None):
     location["audits"].insert(0, record)
     del location["audits"][100:]
     prior = location.get("fullAssessment")
-    if kind in {"onboarding", "quarterly"}:
+    if prior:
+        record_regressions(location, prior["results"], results, audit_id, now)
+    if kind in {"onboarding", "quarterly", "reassessment"}:
         location["fullAssessment"] = record
     elif prior:
         updated = {row["id"]: row for row in results}
@@ -121,6 +123,26 @@ def run(location, kind, exception=None, codes=None, preserve_correction=None):
         location["next"] = next_quarter(today).isoformat()
         location.pop("confirmationDue", None)
     return record
+
+
+def record_regressions(location, previous, results, audit_id, now):
+    prior = {result["id"]: result["status"] for result in previous}
+    events = location.setdefault("monitoringEvents", [])
+    for result in results:
+        code = result["id"]
+        status = result["status"]
+        before = prior.get(code)
+        if before == "PASS" and status not in {"PASS", "NOT_APPLICABLE"}:
+            events.insert(0, {
+                "id": f"{audit_id}:{code}", "auditId": audit_id, "ruleId": code,
+                "name": result["name"], "at": now, "status": status,
+                "priority": result["severity"], "action": result["action"],
+            })
+        elif status in {"PASS", "NOT_APPLICABLE"}:
+            for event in events:
+                if event["ruleId"] == code and not event.get("resolvedAt"):
+                    event["resolvedAt"] = now
+    del events[100:]
 
 
 def seed(connection):
@@ -167,7 +189,12 @@ def process_schedule():
         ids = [row[0] for row in query(connection, "SELECT id FROM locations")]
     for location_id in ids:
         with database() as connection:
-            location = get(connection, location_id, None, edit=True)
+            try:
+                location = get(connection, location_id, None, edit=True)
+            except HTTPException as exc:
+                if exc.status_code == 404:
+                    continue
+                raise
             if location.get("simulation") and location["deleteAfter"] <= stamp():
                 query(connection, "DELETE FROM location_photos WHERE location_id = ?", location_id)
                 query(connection, "DELETE FROM identities WHERE tenant = ?", location["client"])
@@ -213,11 +240,15 @@ async def lifespan(app):
                             pilotStreet="3 Verona Street",audits=[],corrections={})
             query(connection,"INSERT INTO locations VALUES (?,?,?) ON CONFLICT(id) DO NOTHING",
                   pilot.PILOT_ID,pilot.PILOT_ID,json.dumps(location))
-    task = asyncio.create_task(scheduler()) if os.getenv("ENGINE_SCHEDULER") == "1" else None
+    tasks = []
+    if os.getenv("ENGINE_SCHEDULER") == "1":
+        tasks.append(asyncio.create_task(scheduler()))
+    if os.getenv("ENGINE_PLACES_SMOKE_QUERY"):
+        tasks.append(asyncio.create_task(asyncio.to_thread(places_smoke_check)))
     try:
         yield
     finally:
-        if task:
+        for task in tasks:
             task.cancel()
             with suppress(asyncio.CancelledError):
                 await task
@@ -278,10 +309,16 @@ def discover_places(body: PlaceSearch, actor=Depends(session)):
         raise HTTPException(403, "Staff access required")
     if len(body.name.strip()) < 2:
         raise HTTPException(422, "Enter a business name")
+    return {"places": search_google_places(body.name, body.city), "source": "Google Maps"}
+
+
+def search_google_places(name, city):
     data = places_request("places:searchText",
         "places.id,places.displayName,places.formattedAddress,places.googleMapsUri,places.attributions",
-        {"textQuery": (body.name.strip() + " " + body.city.strip()).strip(), "pageSize": 5, "includePureServiceAreaBusinesses": True})
-    return {"places": data.get("places", []), "source": "Google Maps"}
+        {"textQuery": f"{name.strip()} {city.strip()}".strip(), "pageSize": 5,
+         "includePureServiceAreaBusinesses": True})
+    return data.get("places", [])
+
 
 @app.get("/api/discovery/places/{place_id}")
 def discover_details(place_id: str, actor=Depends(session)):
@@ -289,11 +326,43 @@ def discover_details(place_id: str, actor=Depends(session)):
         raise HTTPException(403, "Staff access required")
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,300}", place_id):
         raise HTTPException(422, "Invalid place identifier")
+    return read_google_place(place_id)
+
+
+def read_google_place(place_id):
     start = time.monotonic()
     data = places_request("places/" + place_id,
         "id,displayName,formattedAddress,location,nationalPhoneNumber,websiteUri,regularOpeningHours,businessStatus,primaryTypeDisplayName,types,rating,userRatingCount,googleMapsUri,attributions,pureServiceAreaBusiness")
     return {"profile": data, "source": "Google Maps", "retrievedAt": stamp(),
             "elapsedMs": round((time.monotonic()-start)*1000)}
+
+def places_smoke_check():
+    """Exercise the live provider from Railway without accessing client records."""
+    name = os.environ["ENGINE_PLACES_SMOKE_QUERY"]
+    city = os.getenv("ENGINE_PLACES_SMOKE_CITY", "")
+    started = time.monotonic()
+    try:
+        matches = search_google_places(name, city)
+        selected = next((row for row in matches if normalize("name", row.get("displayName", {}).get("text")) ==
+                         normalize("name", name)), None)
+        if selected is None:
+            LOGGER.warning("Google Places acceptance check: no exact name match among %d candidates (%.2fs)",
+                           len(matches), time.monotonic() - started)
+            return
+        result = read_google_place(selected["id"])
+        elapsed = time.monotonic() - started
+        profile = result["profile"]
+        if profile.get("id") != selected["id"] or not profile.get("displayName"):
+            LOGGER.warning("Google Places acceptance check: selected listing details incomplete (%.2fs)", elapsed)
+            return
+        LOGGER.warning("Google Places acceptance check: %s in %.2fs (details %.2fs, %d public fields)",
+                       "PASS" if elapsed <= 30 else "TIME LIMIT EXCEEDED",
+                       elapsed, result["elapsedMs"] / 1000, len(profile))
+    except HTTPException as exc:
+        LOGGER.warning("Google Places acceptance check: %s (%.2fs)", exc.detail, time.monotonic() - started)
+    except (KeyError, TypeError, ValueError):
+        LOGGER.warning("Google Places acceptance check: malformed provider response")
+
 
 class PlaceLink(BaseModel):
     placeId: str = Field(pattern=r"^[A-Za-z0-9_-]{1,300}$")
@@ -559,7 +628,7 @@ class AuditInput(BaseModel):
 def audit_location(location_id: str, body: AuditInput, actor=Depends(session)):
     if actor[1]:
         raise HTTPException(403, "Staff access required")
-    if body.kind not in {"onboarding", "quarterly", "exception"} or (
+    if body.kind not in {"onboarding", "quarterly", "exception", "reassessment"} or (
         (body.kind == "exception") != bool(body.exception) or body.exception and body.exception not in EXCEPTIONS
     ):
         raise HTTPException(422, "Invalid audit trigger")
@@ -573,6 +642,8 @@ def audit_location(location_id: str, body: AuditInput, actor=Depends(session)):
             return run(copy, body.kind, body.exception)
         if body.kind == "onboarding" and location.get("next") and location.get("fullAssessment", {}).get("coverage") == 100 and not location.get("fullAssessment", {}).get("critical"):
             raise HTTPException(409, "Onboarding audit already completed")
+        if body.kind == "reassessment" and not location.get("fullAssessment"):
+            raise HTTPException(409, "Run the onboarding assessment first")
         if body.kind == "quarterly":
             today = dt.datetime.now(ZoneInfo(location["timezone"])).date().isoformat()
             if not location.get("next") or today < location["next"]:
@@ -858,6 +929,7 @@ def business_intelligence(location_id: str, actor=Depends(session)):
         "business": {key: location[key] for key in ("name", "city", "country", "industry", "classification")},
         "assessment": assessment,
         "nextAudit": location.get("next"),
+        "openMonitoringEvents": [event for event in location.get("monitoringEvents", []) if not event.get("resolvedAt")],
     }
 
 
@@ -891,6 +963,11 @@ def report(location_id: str, actor=Depends(session)):
         for source in result.get("sources", []):
             lines.append(" | ".join(str(source[key]) for key in ("source", "reference", "recordedAt") if source.get(key)))
         lines.append("")
+    events = [event for event in location.get("monitoringEvents", []) if not event.get("resolvedAt")]
+    if events:
+        lines.extend(["Open monitoring alerts", *(
+            f"{event['at'][:10]}  {event['ruleId']}  {event['name']}  |  {event['status']}" for event in events
+        ), ""])
     lines.extend(["Audit history", *(
         f"{audit['at'][:10]}  {audit['kind']}  |  Health {audit['health']}  |  Coverage {audit['coverage']}"
         for audit in location["audits"][:25]

@@ -102,6 +102,32 @@ class API(unittest.TestCase):
         self.assertEqual(next(row for row in assessment["results"] if row["id"]=="D01")["status"], "PASS")
         self.assertEqual(self.client.get(path+"/intelligence",headers=self.owner).status_code,404)
 
+    def test_reassessment_records_and_resolves_one_monitoring_event(self):
+        staff, path, _ = self.create_live_location()
+        phone = {"field":"phone","value":"02 5550 9001","side":"confirmed","reference":"Business records"}
+        observed = {**phone, "side":"observed", "reference":"Listing screenshot"}
+        for body in (phone, observed):
+            self.assertEqual(self.client.put(path+"/profile-evidence",headers=staff,json=body).status_code,200)
+        self.assertEqual(self.client.post(path+"/audits",headers=staff,json={"kind":"onboarding"}).status_code,200)
+        self.client.put(path+"/profile-evidence",headers=staff,json={**observed,"value":"02 5550 9002"})
+        for _ in range(2):
+            self.assertEqual(self.client.post(path+"/audits",headers=staff,json={"kind":"reassessment"}).status_code,200)
+        events = self.client.get(path+"/intelligence",headers=staff).json()["openMonitoringEvents"]
+        self.assertEqual([event["ruleId"] for event in events], ["D01"])
+        self.client.put(path+"/profile-evidence",headers=staff,json=observed)
+        self.client.post(path+"/audits",headers=staff,json={"kind":"reassessment"})
+        self.assertEqual(self.client.get(path+"/intelligence",headers=staff).json()["openMonitoringEvents"], [])
+        self.assertIn("resolvedAt", self.client.get(path,headers=staff).json()["monitoringEvents"][0])
+
+    def test_provider_smoke_calls_search_and_details_without_writing_location(self):
+        data = {"id":"demo-google-id","displayName":{"text":"Smplee Packaging"}}
+        settings = {"ENGINE_PLACES_SMOKE_QUERY":"Smplee Packaging","ENGINE_PLACES_SMOKE_CITY":"Sydney"}
+        with patch.dict(os.environ, settings), patch.object(app,"places_request",side_effect=[{"places":[data]}, data]) as places:
+            with self.assertLogs(app.LOGGER, level="WARNING") as logs:
+                app.places_smoke_check()
+        self.assertIn("acceptance check: PASS", logs.output[0])
+        self.assertEqual(places.call_args_list[1].args[0], "places/demo-google-id")
+
     def test_no_session(self):
         self.assertEqual(self.client.get("/api/locations").status_code, 401)
 

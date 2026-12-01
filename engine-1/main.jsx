@@ -219,11 +219,11 @@ function App() {
     ['Critical reviews', rows.filter(row => (row.fullAssessment || row.audits[0])?.critical.length).length],
   ];
   const demoLabel = session.demo && <p className="banner">Demonstration workspace · fictional businesses and synthetic photos</p>;
-  async function pdf() {
+  async function download(path, filename) {
     await action(async () => {
-      const blob = await (await api(target+'/report.pdf')).blob();
+      const blob = await (await api(target+path)).blob();
       const url = URL.createObjectURL(blob);
-      const link = document.createElement('a'); link.href=url; link.download='profile-health.pdf'; link.click();
+      const link = document.createElement('a'); link.href=url; link.download=filename; link.click();
       setTimeout(() => URL.revokeObjectURL(url),1000);
     });
   }
@@ -300,7 +300,7 @@ function App() {
       {active === 'local' && location && <LocalIntelligence key={id} location={location} latest={latest} busy={busy} action={action} json={json} target={target} demo={session.demo}/>}
       {active === 'audit' && location && <>
         <section><div className="section-head"><div><h2>{location.name}</h2><p>Next audit {location.next || 'Unscheduled'}</p></div>
-        <div className="actions"><select aria-label="Audit trigger" value={kind} onChange={event => setKind(event.target.value)}>{['onboarding','quarterly','exception'].map(value => <option key={value}>{value}</option>)}</select>
+        <div className="actions"><select aria-label="Audit trigger" value={kind} onChange={event => setKind(event.target.value)}>{['onboarding','reassessment','quarterly','exception'].map(value => <option key={value}>{value}</option>)}</select>
         {kind === 'exception' && <select aria-label="Exception type" value={exception} onChange={event => setException(event.target.value)}>{['hours','address','holiday','website','access','verification','restriction','suggestion','customer'].map(value => <option key={value}>{value}</option>)}</select>}
         <button disabled={busy} onClick={() => action(async () => {setRun(await json(target+'/audits',{method:'POST',body:JSON.stringify({kind,exception:kind === 'exception' ? exception : null})}));if (!session.demo) {setLocation(await json(target));await refresh();}})}>Run audit</button></div></div></section>
         <Summary latest={latest}/>
@@ -355,11 +355,25 @@ function App() {
             <label>Verification evidence<input name="reference" required minLength={5} maxLength={1000}/></label>
             <button disabled={busy}>Reassess correction</button>
           </form>}{task.history.map(entry => <p key={entry.at}>{entry.at.slice(0,10)} · {pretty(entry.state)} · v{entry.version}</p>)}</article>;})}</section>}
-      {active === 'reports' && location && <><Summary latest={latest}/><section><div className="section-head"><h2>Audit history</h2><button disabled={busy} onClick={pdf}>Download PDF</button></div>
+      {active === 'reports' && location && <><Summary latest={latest}/><section><div className="section-head"><h2>Audit history</h2><button disabled={busy} onClick={() => download('/report.pdf','profile-health.pdf')}>Download PDF</button>
+        {isStaff && <button disabled={busy} onClick={() => download('/intelligence','business-intelligence.json')}>Download intelligence JSON</button>}</div>
         <p>Next audit {location.next || 'Unscheduled'}</p>{!location.audits.length && <p>No completed audits yet.</p>}
         <div className="scroll"><table><thead><tr><th>Date</th><th>Trigger</th><th>Health</th><th>Coverage</th><th>Readiness</th></tr></thead><tbody>{location.audits.map(audit => <tr key={audit.id}><td>{audit.at.slice(0,10)}</td><td>{audit.kind}</td><td>{metric(audit.health)}</td><td>{metric(audit.coverage)}</td><td>{audit.readiness}</td></tr>)}</tbody></table></div></section></>}
+      {location && ['reports','dashboard','audit'].includes(active) && <Monitoring location={location}/>}
     </main>
   </div>;
+}
+function Monitoring({location}) {
+  const events = location.monitoringEvents || [];
+  return <section><h2>Monitoring alerts</h2>
+    {location.confirmationDue && <p>Business information confirmation due {location.confirmationDue}.</p>}
+    {!events.length && <p>No regressions recorded in completed audits.</p>}
+    {events.map(event => <article key={event.id}>
+      <h3>{event.ruleId} {event.name}</h3>
+      <p>{event.at.slice(0,10)} · {event.priority} · {event.resolvedAt ? 'Resolved' : pretty(event.status)}</p>
+      {!event.resolvedAt && event.action && <p>{event.action}</p>}
+    </article>)}
+  </section>;
 }
 function Summary({latest}) {
   if (!latest) return <section>No audit results yet.</section>;
