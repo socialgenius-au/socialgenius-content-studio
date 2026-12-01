@@ -267,7 +267,8 @@ async def lifespan(app):
     if os.getenv("ENGINE_DISCOVERY_PILOT_TEST") == "1":
         tasks.append(asyncio.create_task(asyncio.to_thread(places_smoke_check)))
     if resolution_url := os.getenv("ENGINE_MAPS_RESOLUTION_SMOKE_URL"):
-        tasks.append(asyncio.create_task(asyncio.to_thread(maps_resolution_smoke,resolution_url)))
+        tasks.append(asyncio.create_task(asyncio.to_thread(maps_resolution_smoke,resolution_url,
+                     os.getenv("ENGINE_MAPS_RESOLUTION_SMOKE_SHORT_URL"))))
     try:
         yield
     finally:
@@ -283,7 +284,7 @@ app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
 async def prevent_places_storage(request: Request, call_next):
     response = await call_next(request)
     path = request.url.path
-    if path.startswith("/api/discovery/") or path.endswith(("/place","/competitors")):
+    if path.startswith("/api/discovery/") or "/guided-discovery" in path or path.endswith(("/place","/competitors")):
         response.headers["Cache-Control"] = "no-store"
     return response
 
@@ -364,6 +365,10 @@ def google_json(url, service, key, body, mask=None):
 def discover_places(body: PlaceSearch, actor=Depends(session)):
     if actor[0] != "staff" or actor[1]:
         raise HTTPException(403, "Staff access required")
+    return perform_discovery(body,actor)
+
+
+def perform_discovery(body, actor):
     if len(discovery.normalized(body.name)) < 2:
         raise HTTPException(422, "Enter a business name")
     started = time.monotonic()
@@ -414,7 +419,7 @@ def resolve_maps_url(url, actor):
     return tracked_places(actor,"resolve Maps URL",resolve)
 
 
-def maps_resolution_smoke(url):
+def maps_resolution_smoke(url, short_url=None):
     actor = ("staff",None,"acceptance-maps-resolution")
     base = {"city":"Auburn","state":"NSW","postcode":"2144","address":"3 Verona Street","country":"AU"}
     started = time.monotonic()
@@ -425,8 +430,14 @@ def maps_resolution_smoke(url):
             LOGGER.warning("Maps resolution pilot Smplee Packaging: resolved details did not establish exact identity (%.2fs)",time.monotonic()-started)
             return
         smplee_id = detail["profile"]["id"]
+        smplee_proof = detail["proof"]
         LOGGER.warning("Maps resolution pilot Smplee Packaging: PASS place ID %s; %dms total; %dms details",
                        smplee_id,result["elapsedMs"],detail["elapsedMs"])
+        if short_url:
+            short = discover_places(PlaceSearch(name="Smplee Packaging",phone="0469 311 789",locator=short_url,**base),actor)
+            short_detail = short["direct"]
+            LOGGER.warning("Maps resolution pilot Smplee Packaging short URL: same verified ID %s; %dms total",
+                           bool(short_detail and short_detail["match"]=="exact" and short_detail["profile"]["id"]==smplee_id),short["elapsedMs"])
         other = PlaceSearch(name="Social Genius",website="socialgenius.com.au",**base)
         lookup_started = time.monotonic()
         matches = search_google_places(other,actor)
@@ -440,6 +451,21 @@ def maps_resolution_smoke(url):
             social_id = detail["profile"]["id"]
             LOGGER.warning("Maps resolution pilot Social Genius: PASS place ID %s; %.2fs total; distinct IDs %s",
                            social_id,time.monotonic()-lookup_started,social_id!=smplee_id)
+            if social_id!=smplee_id:
+                for name,place_id,proof in (("Smplee Packaging",smplee_id,smplee_proof),
+                                            ("Social Genius",social_id,detail["proof"])):
+                    with database() as connection:
+                        matches = [json.loads(row[0]) for row in query(connection,"SELECT data FROM locations")]
+                    candidates = [row for row in matches if not row.get("demo") and not row.get("simulation")
+                                  and discovery.normalized(row["name"])==discovery.normalized(name)
+                                  and row["country"]=="AU"]
+                    if len(candidates)!=1 or candidates[0].get("placeId") not in {None,"",place_id}:
+                        LOGGER.warning("Maps resolution pilot %s: existing record link requires review",name)
+                        continue
+                    save_listing_link(candidates[0]["id"],PlaceLink(placeId=place_id,proof=proof),actor)
+                    with database() as connection:
+                        saved = get(connection,candidates[0]["id"],None)
+                    LOGGER.warning("Maps resolution pilot %s: stored link verified %s",name,saved.get("placeId")==place_id)
         else:
             LOGGER.warning("Maps resolution pilot Social Genius: details identity mismatch")
     except HTTPException as exc:
@@ -521,6 +547,10 @@ def validate_place_proof(actor, place_id, name, country, proof):
 @app.post("/api/discovery/verify/{place_id}")
 def verify_discovery(place_id: str, body: PlaceSearch, actor=Depends(session)):
     result = discover_details(place_id,actor)
+    return assess_discovery_detail(result,body)
+
+
+def assess_discovery_detail(result, body):
     result["match"] = discovery.assess(result["profile"],body)
     if result["match"] != "exact":
         result["proof"] = None
@@ -531,6 +561,10 @@ def verify_discovery(place_id: str, body: PlaceSearch, actor=Depends(session)):
 def discover_details(place_id: str, actor=Depends(session)):
     if actor[0] != "staff" or actor[1]:
         raise HTTPException(403, "Staff access required")
+    return discovery_details_for_actor(place_id,actor)
+
+
+def discovery_details_for_actor(place_id,actor):
     if not discovery.IDENTIFIER.fullmatch(place_id):
         raise HTTPException(422, "Invalid place identifier")
     result = tracked_places(actor,"place details",lambda:read_google_place(place_id))
@@ -662,9 +696,12 @@ def link_place(location_id: str, body: PlaceLink, actor=Depends(session)):
     if actor[0] != "staff" or actor[1]:
         raise HTTPException(403, "Staff access required")
     # Check the selected identifier with Google and persist only the identifier.
-    location_detail(location_id, actor)
+    return save_listing_link(location_id,body,actor)
+
+
+def save_listing_link(location_id,body,actor):
     with database() as connection:
-        location = get(connection, location_id, None, edit=True)
+        location = get(connection, location_id, actor[1], edit=True)
         enforce(actor, location)
         if location.get("qualification",{}).get("category") == 4:
             raise HTTPException(409,"Reassess the prospect before changing its listing link")
@@ -672,6 +709,42 @@ def link_place(location_id: str, body: PlaceLink, actor=Depends(session)):
         location["placeId"] = body.placeId
         save(connection, location)
     return {"placeId": body.placeId}
+
+
+def guided_location(location_id,actor):
+    if actor[0] == "demo":
+        raise HTTPException(403,"Live discovery is available with a genuine business account")
+    with database() as connection:
+        location=get(connection,location_id,actor[1])
+    enforce(actor,location)
+    if location.get("qualification",{}).get("category")==4:
+        raise HTTPException(409,"Request reassessment before searching Google")
+    return location
+
+
+def guided_criteria(location, body):
+    if discovery.normalized(body.name)!=discovery.normalized(location["name"]):
+        raise HTTPException(422,"Search using the name on the selected business record")
+    return body.model_copy(update={"country":location["country"]})
+
+
+@app.post("/api/locations/{location_id}/guided-discovery")
+def guided_discovery(location_id: str, body: PlaceSearch, actor=Depends(session)):
+    location=guided_location(location_id,actor)
+    return perform_discovery(guided_criteria(location,body),actor)
+
+
+@app.post("/api/locations/{location_id}/guided-discovery/{place_id}")
+def guided_verify(location_id: str, place_id: str, body: PlaceSearch, actor=Depends(session)):
+    location=guided_location(location_id,actor)
+    criteria=guided_criteria(location,body)
+    return assess_discovery_detail(discovery_details_for_actor(place_id,actor),criteria)
+
+
+@app.put("/api/locations/{location_id}/guided-discovery")
+def guided_link(location_id: str, body: PlaceLink, actor=Depends(session)):
+    guided_location(location_id,actor)
+    return save_listing_link(location_id,body,actor)
 
 
 @app.get("/api/locations/{location_id}/place")
@@ -1396,8 +1469,10 @@ def qualification_view(location, actor):
         "demo-10":{"genuine":True,"leadOnly":False,"customersVisit":False,"visitsCustomers":False,"premises":"online","exception":False},
     }
     sample = eligibility.assess({k:{"value":v} for k,v in demo_facts.get(location["id"],{}).items()}) if location.get("demo") else None
-    q = location.get("qualification") or sample or {"category":3,"legacy":bool(location.get("audits")),
-                                         "reason":"Qualification pending"}
+    q = location.get("qualification") or sample or {"legacy":bool(location.get("audits")), **eligibility.assess({})}
+    q = {**q}
+    if q["category"]==3 and "needed" not in q:
+        q["needed"] = eligibility.assess(q.get("evidence",{}))["needed"]
     history = location.get("qualificationHistory", [])
     if not actor[1]:
         return {**q, "history":history, "policy":eligibility.POLICY}

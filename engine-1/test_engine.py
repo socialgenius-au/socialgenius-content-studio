@@ -508,3 +508,22 @@ class API(unittest.TestCase):
                     "name":"Smplee Packaging","locator":"https://maps.app.goo.gl/AbC123"})
                 self.assertEqual(response.status_code,wanted,response.text)
                 self.assertEqual(sent.call_count,1)
+
+    def test_guided_routes_are_tenant_scoped_and_keep_identity_proof(self):
+        staff,path,location = self.create_live_location(qualify=False)
+        token = self.client.post("/api/identities",headers=staff,json={"role":"client","name":"Pilot client","tenant":location["client"]}).json()["token"]
+        client = {"Authorization":"Bearer "+token}
+        criteria={"name":"Unit Test Company","country":"US"}
+        place=self.place("Unit Test Company","ChIJ-unit")
+        with patch.dict(os.environ,{"GOOGLE_PLACES_API_KEY":"test"}), patch.object(app,"places_request",side_effect=[{"places":[place]},place]) as provider:
+            self.assertEqual(self.client.post(path+"/guided-discovery",headers=self.owner,json=criteria).status_code,403)
+            self.assertEqual(self.client.post(path+"/guided-discovery",headers=client,json={"name":"Other business"}).status_code,422)
+            response=self.client.post(path+"/guided-discovery",headers=client,json=criteria)
+            self.assertEqual(response.json()["places"][0]["match"],"exact")
+            self.assertEqual(provider.call_args.args[2]["regionCode"],"AU")
+            proof=self.client.post(path+"/guided-discovery/ChIJ-unit",headers=client,json=criteria).json()["proof"]
+            link=self.client.put(path+"/guided-discovery",headers=client,json={"proof":proof,"placeId":"ChIJ-unit"})
+            self.assertEqual(link.json(),{"placeId":"ChIJ-unit"})
+            self.assertEqual(provider.call_count,2)
+        self.assertEqual(self.client.get(path,headers=client).json()["placeId"],"ChIJ-unit")
+        self.assertEqual(self.client.get(path,headers=self.owner).status_code,404)

@@ -1,11 +1,12 @@
+import BusinessEligibility from './BusinessEligibility.jsx';
 import Qualification from './Qualification.jsx';
 import React, {useEffect, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import './app.css';
 import LocationPanel from './LocationPanel.jsx';
 
-const staff = [['qualification','Client Qualification'],['portfolio','Command centre'],['connection','Client connection'],['audit','Audit workspace'],['corrections','Corrections & approvals'],['local','Local SEO & competitors'],['reports','Reports & history']];
-const client = [['qualification','Business eligibility'],['dashboard','My business'],['information','Business information'],['approvals','My approvals'],['reports','My reports']];
+const staff = [['business-eligibility','Business Eligibility'],['qualification','Client Qualification'],['portfolio','Command centre'],['connection','Client connection'],['audit','Audit workspace'],['corrections','Corrections & approvals'],['local','Local SEO & competitors'],['reports','Reports & history']];
+const client = [['business-eligibility','Business Eligibility'],['qualification','Qualification Centre'],['dashboard','My business'],['information','Business information'],['approvals','My approvals'],['reports','My reports']];
 const modes = ['STOREFRONT','SERVICE_AREA','HYBRID','INELIGIBLE_OR_REVIEW'];
 const pretty = value => value?.toLowerCase().replaceAll('_',' ') || '—';
 const metric = value => value == null ? '—' : value + '%';
@@ -236,7 +237,7 @@ function App() {
     </form>
     {demo && <div className="actions"><button onClick={() => signIn('demo-staff')}>Explore staff demo</button>
       <button onClick={() => signIn('demo-client')}>Explore client demo</button>
-      {[[2,'correctable'],[3,'awaiting'],[4,'unsuitable']].map(([number,kind])=><button key={kind} onClick={()=>{window.location.hash='qualification';signIn('demo-eligibility-'+kind);}}>Client outcome {number}</button>)}</div>}</main>;
+      {[[2,'correctable'],[3,'awaiting'],[4,'unsuitable']].map(([number,kind])=><button key={kind} onClick={()=>{window.location.hash='business-eligibility';signIn('demo-eligibility-'+kind);}}>Client outcome {number}</button>)}</div>}</main>;
   const isStaff = session.role === 'staff';
   const nav = isStaff ? staff : client;
   const [active,title] = isStaff && !session.demo && route === 'add-client' ? ['add-client','Add client'] : nav.find(([path]) => path === route) || nav[0];
@@ -275,6 +276,9 @@ function App() {
       {rows.length > 0 && !['portfolio','add-client'].includes(active) && <label>Location<select value={id} onChange={event => setId(event.target.value)}>
       {rows.map(row => <option key={row.id} value={row.id}>{row.name} · {row.city}</option>)}</select></label>}</header>
       {demoLabel}{error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
+      {active === 'business-eligibility' && <BusinessEligibility staff={isStaff} demo={session.demo} rows={rows} location={location}
+        json={json} action={action} busy={busy} select={setId} LiveProfile={LiveProfile} Attributions={Attributions} mapsKey={mapsKey}
+        photo={uploadedPhoto?.id===id?uploadedPhoto.url:null} refresh={async()=>{await refresh();if(id)setLocation(await json(target));}}/>}
       {active === 'qualification' && <Qualification staff={isStaff} canIssueAccess={session.canIssueAccess} demo={session.demo} rows={rows} location={location} json={json} action={action} busy={busy} select={setId} refresh={async()=>{await refresh();if(id)setLocation(await json(target));}}/>}
       {active === 'portfolio' && <>
         <div className="metrics">{statistics.map(([name,count]) => <div className="card" key={name}><span>{name}</span><strong>{count}</strong></div>)}</div>
@@ -300,7 +304,7 @@ function App() {
         {
           <form className="form-grid" onSubmit={event => {event.preventDefault();const data = Object.fromEntries(new FormData(event.currentTarget)); if (!data.client) delete data.client;
           if (registrationPlace) {data.placeId=registrationPlace.id;data.placeProof=registrationPlace.proof;}
-          action(async () => {const row = await json('/locations',{method:'POST',body:JSON.stringify(data)});setRegistrationPlace(null);await refresh();setId(row.id);window.location.hash="qualification";});}}>
+          action(async () => {const row = await json('/locations',{method:'POST',body:JSON.stringify(data)});setRegistrationPlace(null);await refresh();setId(row.id);window.location.hash="business-eligibility";});}}>
           {[['name','Business name'],['city','City'],['country','Country code'],['timezone','Time zone'],['industry','Industry']].map(([name,text]) => <label key={name}>{text}<input name={name} required/></label>)}
           <label>Classification<select name="classification">{modes.map(mode => <option value={mode} key={mode}>{pretty(mode)}</option>)}</select></label>
           <label>Client<select name="client"><option value="">New client</option></select></label>

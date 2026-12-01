@@ -2,7 +2,7 @@ FROM node:24-slim AS frontend
 WORKDIR /build
 COPY package*.json ./
 RUN npm ci
-COPY index.html main.jsx LocationPanel.jsx Qualification.jsx app.css ./
+COPY index.html main.jsx LocationPanel.jsx Qualification.jsx BusinessEligibility.jsx app.css ./
 COPY public ./public
 RUN npm exec vite build
 
