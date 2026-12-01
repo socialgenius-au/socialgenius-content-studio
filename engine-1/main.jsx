@@ -150,7 +150,7 @@ function LocalIntelligence({location,latest,busy,action,json,target,demo,reload}
   </>;
 }
 
-function AuditPreview({demo}) {
+function AuditPreview({demo,grant}) {
   const [result,setResult] = useState(null);
   const [error,setError] = useState('');
   const [busy,setBusy] = useState(false);
@@ -177,11 +177,13 @@ function AuditPreview({demo}) {
     <p className="eyebrow">SOCIAL GENIUS / ENGINE 1</p>
     {!result ? <>
       <h1>Check your Google Business Profile</h1>
-      <p>Enter your business details to find your Google Maps listing and see what we can verify from public information.</p>
+      <p>Find your Google Maps listing and see what we can verify. Each Australian phone number gets two free attempts.</p>
       <form onSubmit={event=>{event.preventDefault();check(Object.fromEntries(new FormData(event.currentTarget)));}}>
         <label>Business name<input name="name" required minLength="2" maxLength="200" autoComplete="organization"/></label>
         <label>Business address in Australia<input name="address" required minLength="3" maxLength="220" autoComplete="street-address" placeholder="Street address, suburb and state"/></label>
         <label>Postcode<input name="postcode" required pattern="[0-9]{4}" inputMode="numeric" autoComplete="postal-code" placeholder="e.g. 2144"/></label>
+        <label>Phone number<input name="phone" type="tel" required maxLength="32" autoComplete="tel" placeholder="e.g. 04xx xxx xxx"/></label>
+        <small>Your number is used to enforce the free attempt limit.</small>
         <button disabled={busy}>{busy?'Searching and checking…':'Find my business and run check'}</button>
       </form>
       {error && <p role="alert">{error}</p>}
@@ -207,6 +209,24 @@ function AuditPreview({demo}) {
         <button onClick={()=>setResult(null)}>Check another business</button>
       </div>
     </>}
+    {grant && <section className="card">
+      <h2>Authorise another free attempt</h2>
+      <form onSubmit={async event=>{
+        event.preventDefault();
+        const form=event.currentTarget;
+        setBusy(true);setError('');
+        try {
+          await grant(new FormData(form).get('phone'));
+          form.reset();
+          window.alert('One additional attempt authorised.');
+        } catch (error) {setError(error.message);}
+        finally {setBusy(false);}
+      }}>
+        <label>Phone number to authorise<input name="phone" type="tel" required maxLength="32"/></label>
+        <button disabled={busy}>Grant one attempt</button>
+      </form>
+      {result && error && <p role="alert">{error}</p>}
+    </section>}
   </main>;
 }
 
@@ -290,7 +310,8 @@ function App() {
     return () => {active = false;if (url) URL.revokeObjectURL(url);};
   },[id,session,key,photoRevision]);
   const requestedRole = dashboardRoutes.has(route) ? route.split('-')[0] : null;
-  if (!route || route === 'check-business') return <AuditPreview demo={demo}/>;
+  if (!route || route === 'check-business') return <AuditPreview demo={demo}
+    grant={session?.canIssueAccess ? phone=>api('/preview-audit/grant',{method:'POST',body:JSON.stringify({phone})}) : null}/>;
   const requestedTitle = requestedRole === 'client' ? 'Client Dashboard' : 'Staff Command Centre';
   const roleMismatch = session && requestedRole && session.role !== requestedRole;
   if (!session || roleMismatch) return <main className="login"><p className="eyebrow">SOCIAL GENIUS / ENGINE 1</p>
