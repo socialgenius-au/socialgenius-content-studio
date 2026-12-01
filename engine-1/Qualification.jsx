@@ -60,13 +60,16 @@ export default function Qualification({staff,canIssueAccess,demo,rows,location,j
       <section className="qualification-hero">
         <figure><img src={'/demo-assets/'+picture[imageCategory]} alt="Illustrative business scene"/><figcaption>Illustrative photograph</figcaption></figure>
         <div><p className="eyebrow">{location.name}</p><h2>{staff ? labels[category-1] : record.title}</h2>
-          <p>{record.reason}</p>{record.model && <p>Business model: {record.model.replaceAll('_',' ').toLowerCase()}</p>}
+          <p>{record.reason}</p>{staff && record.legacy && <p>Existing client. Previous audit history is available while you complete qualification.</p>}{record.model && <p>Business model: {record.model.replaceAll('_',' ').toLowerCase()}</p>}
           {record.updatedAt && <p>Last assessed {new Date(record.updatedAt).toLocaleString()}</p>}
           {record.needed?.length>0 && <p>Still needed: {record.needed.map(key=>questions[key]||'What kind of premises do you operate from?').join(' ')}</p>}
           {record.fix && <p>{record.fix}</p>}
           {!staff && imageCategory===4 && <p>We want to avoid charging you for a Google Business Profile service that cannot meaningfully benefit your business.</p>}
         </div>
       </section>
+      {staff && record.clientSubmissions?.length>0 && <section><h2>Client submissions requiring staff review</h2><ul>
+        {record.clientSubmissions.map((item,index)=><li key={index}>{questions[item.field]||'Premises'} · {String(item.value)} · {item.reference}</li>)}
+      </ul></section>}
       {previous && Object.keys(previous).length>0 && <section><h2>{staff?'Recorded evidence':'Information you confirmed'}</h2><ul>
         {Object.entries(previous).map(([key,item])=><li key={key}>{questions[key]||'Premises'} · {item.value===true?'Yes':item.value===false?'No':item.value} · {item.source} · {item.at?.slice(0,10)} · {item.reference}</li>)}
       </ul></section>}

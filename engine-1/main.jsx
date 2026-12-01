@@ -47,7 +47,7 @@ function Discovery({json,action,busy,location,onLinked,onRegistrationListing}) {
   const [result,setResult] = useState(null);
   const [elapsed,setElapsed] = useState(0);
   return <section><h2>Discover business on Google Maps</h2>
-    {location?.placeId && <button disabled={busy} onClick={() => action(async () => {
+    {location?.placeId && location.qualification?.category!==4 && <button disabled={busy} onClick={() => action(async () => {
       setResult(await json('/locations/'+location.id+'/place'));
     })}>Refresh linked listing</button>}
     <form className="form-grid" onSubmit={event => {
@@ -262,7 +262,7 @@ function App() {
       {rows.length > 0 && !['portfolio','add-client'].includes(active) && <label>Location<select value={id} onChange={event => setId(event.target.value)}>
       {rows.map(row => <option key={row.id} value={row.id}>{row.name} · {row.city}</option>)}</select></label>}</header>
       {demoLabel}{error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
-      {active === 'qualification' && <Qualification staff={isStaff} canIssueAccess={session.canIssueAccess} demo={session.demo} rows={rows} location={location} json={json} action={action} busy={busy} select={setId} refresh={refresh}/>}
+      {active === 'qualification' && <Qualification staff={isStaff} canIssueAccess={session.canIssueAccess} demo={session.demo} rows={rows} location={location} json={json} action={action} busy={busy} select={setId} refresh={async()=>{await refresh();if(id)setLocation(await json(target));}}/>}
       {active === 'portfolio' && <>
         <div className="metrics">{statistics.map(([name,count]) => <div className="card" key={name}><span>{name}</span><strong>{count}</strong></div>)}</div>
         <section><div className="section-head"><h2>Client portfolio</h2>{!session.demo && <a className="button" href="#add-client">Add client</a>}</div>
@@ -278,7 +278,7 @@ function App() {
       {location && ['qualification','connection','audit','dashboard','information'].includes(active) && <LocationPanel location={location} mapsKey={mapsKey} uploadedPhoto={uploadedPhoto?.id === id ? uploadedPhoto.url : null} busy={busy} uploadPhoto={file => action(async () => {
         await api(target+'/front-photo',{method:'PUT',body:file});setPhotoRevision(previous => previous+1);setNotice('Business photo saved.');
       })}/>}
-      {isStaff && !session.demo && ['add-client','connection'].includes(active) && <Discovery key={active+':'+(location?.id || '')} json={json} action={action} busy={busy}
+      {isStaff && !session.demo && location?.qualification?.category!==4 && ['add-client','connection'].includes(active) && <Discovery key={active+':'+(location?.id || '')} json={json} action={action} busy={busy}
         location={active === 'connection' ? location : null}
         onLinked={placeId => {setLocation(current => ({...current,placeId}));setNotice('Google Maps listing linked.');}}
         onRegistrationListing={active === 'add-client' ? setRegistrationPlace : null}/>}

@@ -542,7 +542,7 @@ def locations(actor=Depends(session)):
     with database() as connection:
         rows = query(connection, "SELECT data FROM locations WHERE tenant = ?", actor[1]) if actor[1] else query(connection, "SELECT data FROM locations")
         data = [json.loads(row[0]) for row in rows]
-    return [{**(client_view(row) if actor[1] else {**row, "qualificationHistory":None, "qualification": {"category":row.get("qualification",{}).get("category",3)}}), "fullAssessment": (None if not row.get("fullAssessment") else {k:v for k,v in row["fullAssessment"].items() if k != "results"}), "audits": [{key: value for key, value in audit.items() if key != "results"} for audit in row["audits"][:1]]}
+    return [{**(client_view(row) if actor[1] else {**row, "qualificationHistory":None, "qualification": {"category":qualification_view(row,actor)["category"], "legacy":not bool(row.get("qualification") or row.get("demo"))}}), "fullAssessment": (None if not row.get("fullAssessment") else {k:v for k,v in row["fullAssessment"].items() if k != "results"}), "audits": [{key: value for key, value in audit.items() if key != "results"} for audit in row["audits"][:1]]}
             for row in data if row.get("demo", False) == (actor[0] == "demo")]
 
 
@@ -1091,6 +1091,12 @@ def report(location_id: str, actor=Depends(session)):
              f"Next audit: {location.get('next', 'Unscheduled')}", "",
              f"Readiness: {assessment.get('readiness', 'Awaiting assessment')}",
              f"Coverage: {assessment.get('coverage', 'Unavailable')}", ""]
+    if not location.get("demo"):
+        with database() as connection:
+            source = get(connection, location_id, actor[1])
+        decision = qualification_view(source, actor)
+        heading = decision.get("title") if actor[1] else f"Qualification category {decision['category']}"
+        lines.extend([heading, decision.get("reason") or "Awaiting review", ""])
     for result in sorted(assessment.get("results", []), key=result_priority):
         lines.extend([f"{result['id']} {result['name']} — {result['status']}", result["evidence"]])
         if result.get("action"):
@@ -1183,7 +1189,14 @@ def usage_view(actor=Depends(session)):
 
 
 def client_view(location):
-    return {key: value for key, value in location.items() if key not in {"qualification", "qualificationHistory"}}
+    public = {key:value for key,value in location.items() if key not in {"qualification","qualificationHistory"}}
+    def clean(assessment):
+        return {**assessment, "results":[({**row,"sources":[]} if row["id"]=="A01" else row)
+                                        for row in assessment.get("results", [])]}
+    if public.get("fullAssessment"):
+        public["fullAssessment"] = clean(public["fullAssessment"])
+    public["audits"] = [clean(audit) for audit in public.get("audits",[])]
+    return public
 
 
 def qualification_view(location, actor):
