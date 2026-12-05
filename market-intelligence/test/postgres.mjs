@@ -1,0 +1,115 @@
+import EmbeddedPostgres from 'embedded-postgres';
+import { spawn } from 'node:child_process';
+import { mkdtemp, appendFile, rm } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
+import { setTimeout as wait } from 'node:timers/promises';
+import assert from 'node:assert/strict';
+
+const temp = await mkdtemp('/tmp/sgmi-postgres-');
+const password = randomBytes(20).toString('hex');
+const setupToken = randomBytes(32).toString('hex');
+const pg = new EmbeddedPostgres({databaseDir:temp,user:'postgres',password,port:54902,persistent:true,onLog:()=>{},onError:console.error});
+const origin='http://127.0.0.1:54903';
+async function request(path,body,cookie,requestOrigin=origin) {
+  const response=await fetch(origin+path,{method:body===undefined?'GET':'POST',
+    headers:{...(body===undefined?{}:{Origin:requestOrigin,'Content-Type':'application/json'}),...(cookie?{Cookie:cookie}:{})},
+    body:body===undefined?undefined:JSON.stringify(body)});
+  return {status:response.status,data:await response.json(),cookie:response.headers.get('set-cookie')?.split(';')[0]};
+}
+const api=(path,body,cookie)=>request('/api/'+path,body,cookie);
+let app;
+async function start(database) {
+  app=spawn('node',['server.mjs'],{cwd:new URL('../',import.meta.url),stdio:['ignore','inherit','inherit'],
+    env:{...process.env,DATABASE_URL:'postgres://postgres:'+password+'@127.0.0.1:54902/'+database,SETUP_TOKEN:setupToken,LOCAL_HTTP:'1',PORT:'54903'}});
+  for (let i=0;i<150;i++) {
+    if (app.exitCode !== null) throw Error('Application startup failed');
+    if (await request('/health').then(result=>result.status===200).catch(()=>false)) return;
+    await wait(100);
+  }
+  throw Error('Application did not become ready');
+}
+async function stop() {
+  if (app && app.exitCode===null) {
+    const done=new Promise(resolve=>app.once('exit',resolve));
+    app.kill('SIGTERM');
+    await done;
+  }
+}
+const owner={email:'owner@example.test',password:'Temporary secure owner password 8911'};
+const staff={email:'staff@example.test',password:'Temporary secure staff password 8911'};
+async function setup() {
+  assert.equal((await api('setup')).data.available,true);
+  assert.equal((await api('setup',{...owner,token:setupToken})).status,201);
+  const result=await api('login',owner);
+  assert.equal(result.status,200);
+  assert.ok(result.cookie);
+  return result.cookie;
+}
+
+try {
+  await pg.initialise();
+  await appendFile(temp+'/postgresql.conf', "\nunix_socket_directories = ''\n");
+  await pg.start();
+  const client=pg.getPgClient();
+  await client.connect();
+  console.log((await client.query('SHOW server_version')).rows[0]);
+  await client.end();
+  await pg.createDatabase('source');
+  await pg.createDatabase('recovery');
+  await start('source');
+  assert.equal((await api('library')).status,401);
+  assert.equal((await request('/api/setup',{},null,'https://example.test')).status,403);
+  const admin=await setup();
+  assert.equal((await api('setup')).data.available,false);
+  assert.equal((await api('admin/staff',{action:'invite',...staff},admin)).status,200);
+  const second=(await api('login',staff)).cookie;
+  assert.ok(second);
+  assert.notEqual(second,admin);
+  assert.equal((await api('admin/staff',undefined,second)).status,403);
+  const seeded=(await api('library',undefined,second)).data;
+  assert.equal(seeded.observations.filter(row=>row.kind==='prototype').length,25);
+  assert.equal(seeded.observations.filter(row=>row.kind==='forecast').length,8);
+  assert.equal(seeded.observations.filter(row=>row.kind==='historical').length,0);
+  assert.ok(seeded.keywords.length>500);
+  console.log('PASS private shared library, admin setup, staff permissions, source migration');
+  const scope=['Hospitality test','Rice dishes','Biryani','Chicken biryani'];
+  assert.equal((await api('scope',{labels:scope,keywords:['Chicken biryani',' chicken   biryani ']},admin)).status,200);
+  const context={industry:scope[0],category:scope[1],product:scope[2],variety:scope[3],
+    geo:'Sydney',period:seeded.month,source:'Acceptance verification'};
+  const parsed=await api('preview',{context,text:'Keyword,Avg. monthly searches,Competition\nchicken biryani,120,Low'},admin);
+  assert.equal(parsed.status,200);
+  const row=parsed.data[0];
+  const duplicates=await Promise.all([api('import',{rows:[row]},admin),
+    api('import',{rows:[{...row,geo:'sydney',keyword:'CHICKEN  BIRYANI'}]},second)]);
+  assert.deepEqual(duplicates.map(item=>item.data.inserted).sort(),[0,1]);
+  assert.deepEqual(duplicates.map(item=>item.data.duplicates).sort(),[0,1]);
+  const bad=await api('import',{rows:[{...row,volume:'130'},{...row,volume:'bad'}]},admin);
+  assert.equal(bad.status,400);
+  assert.equal((await api('import',{rows:[{...row,volume:'125'},{...row,period:'2027-01',volume:'140'}]},admin)).data.inserted,2);
+  const shared=(await api('library',undefined,second)).data;
+  assert.equal(shared.observations.filter(item=>item.kind==='historical').length,3);
+  assert.equal(shared.observations.find(item=>item.kind==='historical'&&item.period===seeded.month).volume,'125');
+  assert.ok(!shared.observations.some(item=>item.volume==='130'));
+  console.log('PASS independent sessions share research, concurrent deduplication, atomic validation, revisions and monthly retention');
+  const backup=(await api('backup',undefined,admin)).data;
+  await stop();
+  await pg.stop();
+  await pg.start();
+  await start('source');
+  assert.deepEqual((await api('backup',undefined,admin)).data,backup);
+  console.log('PASS application and database restart persistence');
+  assert.equal((await api('admin/staff',{action:'disable',email:staff.email},admin)).status,200);
+  assert.equal((await api('library',undefined,second)).status,401);
+  await stop();
+  await start('recovery');
+  const recoverAdmin=await setup();
+  const restored=await api('restore',backup,recoverAdmin);
+  assert.deepEqual(restored.data,{inserted:3,duplicates:33});
+  assert.deepEqual((await api('backup',undefined,recoverAdmin)).data,backup);
+  assert.deepEqual((await api('restore',backup,recoverAdmin)).data,{inserted:0,duplicates:36});
+  console.log('PASS isolated database recovery, restored taxonomy, exact backup round-trip, repeat restore deduplication');
+} finally {
+  await stop();
+  await pg.stop().catch(()=>{});
+  await rm(temp,{recursive:true,force:true});
+}

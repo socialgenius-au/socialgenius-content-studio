@@ -1,0 +1,19 @@
+{
+  "name": "market-intelligence",
+  "version": "1.0.0",
+  "description": "Shared Social Genius market research workspace",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "csv-parse": "7.0.3",
+    "express": "5.3.0",
+    "express-rate-limit": "8.7.5",
+    "pg": "8.23.1"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

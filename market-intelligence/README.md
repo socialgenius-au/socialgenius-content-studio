@@ -1,0 +1,21 @@
+# Social Genius Market Intelligence Research Centre
+
+The Railway acceptance service runs this directory and uses its existing DATABASE_URL. The app starts only after it can initialise the dedicated market_intelligence PostgreSQL schema and import the versioned historical seed. GET /health checks database connectivity. Node 22+ and PostgreSQL 18 are supported.
+
+## Staff access
+
+1. Open the service's HTTPS domain. A Railway administrator can retrieve SETUP_TOKEN in the acceptance service variables, then select **Set up administrator** and enter their email and a strong password of at least 14 characters.
+2. Sign in and open **Account settings → Staff access**. Create a separate email and temporary password for each staff member and share credentials privately. Staff can change the password under Account settings.
+3. Use **Disable** or **Reset and re-enable** to revoke existing sessions. The bootstrap token is rejected after the first administrator is created. Remove it from Railway Variables when convenient.
+
+## Import and refresh
+
+Use **Review current month**, select the geography and taxonomy, copy the missing keywords, and run the search in Keyword Planner. Upload a historical metrics export or paste the historical readings and preview the results. Use a consistent origin and source label for a recurring series. Importing a new period retains the previous snapshots. Repeating an identical observation for the same origin, source, and period skips it. Changed metrics append a revision. The demand view uses the latest imported historical reading for each keyword in the selected geography and month.
+
+The initial import includes the restaurant keyword CSV, the V2 taxonomy and batch terms, 25 previously transcribed prototype observations, and eight rows from the January 2027 forecast export. The prototype's blanket competition and change defaults are omitted. The original forecast fields and segments are retained in the archive. Prototype and forecast rows are visible in the library and excluded from historical demand calculations. Staff can restore JSON exports from the earlier browser-based tools via **Restore backup**. Browser-local data needs to be exported from the browser that originally stored it.
+
+**Backup JSON** includes taxonomy, keyword links, and observations. Restore merges a research backup into an initialized database. Staff credentials and sessions are outside this portable research backup. **Export CSV** includes all research types and escapes text that spreadsheet software might execute. Use the JSON backup for full-fidelity restoration.
+
+## PostgreSQL acceptance smoke test
+
+From this directory, install dependencies with `npm ci`. Install the temporary PostgreSQL test dependency using `npm install --no-save --no-package-lock embedded-postgres@18.3.0-beta.17` and allow its native package post-install if prompted. Run `node test/postgres.mjs`. The test starts a disposable PostgreSQL cluster and an application on loopback ports 54902 and 54903. It validates access, migration, concurrent imports, revision history, persistence across restarts, and restoration into a separate database.
