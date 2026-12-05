@@ -66,7 +66,15 @@ try {
   assert.ok(second);
   assert.notEqual(second,admin);
   assert.equal((await api('admin/staff',undefined,second)).status,403);
-  const seeded=(await api('library',undefined,second)).data;
+  assert.deepEqual((await api('library',undefined,second)).data.taxonomy,[]);
+  const assign=(path,email=staff.email,action='assign')=>api('admin/research-assignments',{path,email,action},admin);
+  assert.equal((await assign(['Indian Non-Veg Restaurants'])).status,200);
+  assert.equal((await api('admin/research-assignments',undefined,second)).status,403);
+  const seeded=(await api('library',undefined,admin)).data;
+  const limited=(await api('library',undefined,second)).data;
+  assert.ok(limited.taxonomy.every(node=>node.path[0]==='indian non-veg restaurants'));
+  assert.ok(limited.observations.every(item=>item.kind==='prototype'));
+  assert.equal((await api('scope',{labels:['Nepalese Takeaways']},second)).status,403);
   assert.equal(seeded.observations.filter(row=>row.kind==='prototype').length,25);
   assert.equal(seeded.observations.filter(row=>row.kind==='forecast').length,8);
   assert.equal(seeded.observations.filter(row=>row.kind==='historical').length,0);
@@ -74,11 +82,27 @@ try {
   console.log('PASS private shared library, admin setup, staff permissions, source migration');
   const scope=['Hospitality test','Rice dishes','Biryani','Chicken biryani'];
   assert.equal((await api('scope',{labels:scope,keywords:['Chicken biryani',' chicken   biryani ']},admin)).status,200);
+  assert.equal((await assign([scope[0]])).status,200);
   const context={industry:scope[0],category:scope[1],product:scope[2],variety:scope[3],
     geo:'Sydney',period:seeded.month,source:'Acceptance verification'};
   const parsed=await api('preview',{context,text:'Keyword,Avg. monthly searches,Competition\nchicken biryani,120,Low'},admin);
   assert.equal(parsed.status,200);
   const row=parsed.data[0];
+  assert.equal((await api('import',{rows:[{...row,industry:'Nepalese Takeaways'}]},second)).status,403);
+  assert.equal((await api('preview',{context:{...context,industry:'Nepalese Takeaways'},text:'Keyword,Avg. monthly searches\nchicken momo,120'},second)).status,403);
+  const other={email:'other@example.test',password:'Temporary secure other password 8911'};
+  assert.equal((await api('admin/staff',{action:'invite',...other},admin)).status,200);
+  assert.equal((await assign([scope[0]],other.email)).status,409);
+  assert.equal((await assign(['Indian Non-Veg Restaurants','Rice dishes'],other.email)).status,200);
+  const excluded=(await api('library',undefined,second)).data;
+  assert.equal(excluded.observations.length,0);
+  const otherCookie=(await api('login',other)).cookie;
+  const nested=(await api('library',undefined,otherCookie)).data;
+  assert.ok(nested.taxonomy.some(node=>node.path.length===1&&!node.editable));
+  assert.equal(nested.observations.length,25);
+  assert.equal((await api('backup',undefined,second)).data.rows.length,0);
+  assert.equal((await api('restore',{version:1,scopes:[],rows:[{...row,industry:'Nepalese Takeaways'}]},second)).status,403);
+  console.log('PASS administrator-wide access, assignment collisions, nested reservations and scoped reads, imports and exports');
   const duplicates=await Promise.all([api('import',{rows:[row]},admin),
     api('import',{rows:[{...row,geo:'sydney',keyword:'CHICKEN  BIRYANI'}]},second)]);
   assert.deepEqual(duplicates.map(item=>item.data.inserted).sort(),[0,1]);

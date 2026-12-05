@@ -2,6 +2,7 @@ import express from 'express';
 import { rateLimit } from 'express-rate-limit';
 import pg from 'pg';
 import { addProspectingRoutes } from './prospecting.mjs';
+import { accessFor, recordPath, scopePath } from './assignments.mjs';
 import { promisify } from 'node:util';
 import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -196,43 +197,77 @@ app.post('/api/admin/staff', async (req,res) => {
   res.json({updated:true});
 });
 
+app.get('/api/admin/research-assignments', async (req,res) => {
+  res.json((await pool.query('SELECT path,email FROM research_assignments ORDER BY email,path')).rows);
+});
+app.post('/api/admin/research-assignments', async (req,res) => {
+  const path=scopePath(req.body.path);
+  if (!path.length) fail('Select a research topic.');
+  const {action}=req.body;
+  if (!['assign','remove'].includes(action)) fail('Select an assignment action.');
+  const email=emailOf(req.body.email);
+  await write(async db=>{
+    if(action==='remove') {
+      await db.query('DELETE FROM research_assignments WHERE path=$1 AND email=$2',[path,email]);
+      return;
+    }
+    if (!(await db.query('SELECT 1 FROM staff WHERE email=$1 AND active AND NOT admin',[email])).rowCount) fail('Choose an active staff account.');
+    if (!(await db.query('SELECT 1 FROM taxonomy WHERE path=$1',[path])).rowCount) fail('Choose an existing research topic.');
+    const result=await db.query(`INSERT INTO research_assignments(path,email) VALUES($1,$2)
+      ON CONFLICT(path) DO UPDATE SET email=excluded.email WHERE research_assignments.email=excluded.email`,[path,email]);
+    if (!result.rowCount) throw Object.assign(new Error('This exact topic is already assigned. Remove its current assignment before reassigning it.'),{status:409});
+  });
+  res.json({updated:true});
+});
+
 app.get('/api/library', async (req,res) => {
   res.json(await transaction(async db => {
-    const taxonomy = (await db.query('SELECT path,label FROM taxonomy ORDER BY path')).rows;
-    const keywords = (await db.query('SELECT path, keyword AS key, label FROM keyword_scopes JOIN keywords ON key=keyword ORDER BY path,key')).rows;
+    const access=await accessFor(db,req.staff);
+    const taxonomy = (await db.query('SELECT path,label FROM taxonomy ORDER BY path')).rows
+      .filter(row=>access.visible(row.path)).map(row=>({...row,editable:access.allowed(row.path)}));
+    const keywords = (await db.query('SELECT path, keyword AS key, label FROM keyword_scopes JOIN keywords ON key=keyword ORDER BY path,key')).rows
+      .filter(row=>access.allowed(row.path));
     const observations = (await db.query(`SELECT payload || jsonb_build_object('recordedAt',recorded_at,'id',id) AS record
-      FROM observations ORDER BY id DESC LIMIT 10000`)).rows.map(row => row.record);
-    return {taxonomy,keywords,observations,month:month(),
-      count: Number((await db.query('SELECT count(*) FROM observations')).rows[0].count)};
+      FROM observations ORDER BY id DESC`)).rows.map(row => row.record)
+      .filter(row=>req.staff.admin || access.allowed(recordPath(row)));
+    return {taxonomy,keywords,observations:observations.slice(0,10000),month:month(),count:observations.length};
   }, 'ISOLATION LEVEL REPEATABLE READ READ ONLY'));
 });
 app.post('/api/scope', async (req,res) => {
   const path = await write(async db => {
+    (await accessFor(db,req.staff)).require(scopePath(req.body.labels));
     const path = await addScope(db, req.body.labels);
     await linkKeywords(db, path, req.body.keywords ?? []);
     return path;
   });
   res.json({path});
 });
-app.post('/api/preview', (req,res) => {
+app.post('/api/preview', async (req,res) => {
   const scope = req.body.context || {};
   const context = Object.fromEntries(['industry','category','product','variety','geo','period','source'].map(key => [key,scope[key]]));
+  (await accessFor(pool,req.staff)).require(recordPath(context));
   res.json(readResearch(req.body.text,context));
 });
 app.post('/api/import', async (req,res) => {
-  res.json(await write(db => importRecords(db,req.body.rows,req.staff.email)));
+  res.json(await write(async db=>{
+    (await accessFor(db,req.staff)).requireRows(req.body.rows);
+    return importRecords(db,req.body.rows,req.staff.email);
+  }));
 });
 app.get('/api/backup', async (req,res) => {
   const backup = await transaction(async db => {
+    const access=await accessFor(db,req.staff);
     const paths = (await db.query('SELECT path,label FROM taxonomy ORDER BY cardinality(path),path')).rows;
     const labelByPath = new Map(paths.map(row => [JSON.stringify(row.path),row.label]));
     const labels = path => path.map((_,i) => labelByPath.get(JSON.stringify(path.slice(0,i+1))));
-    const scopes = paths.map(row => ({labels:labels(row.path),keywords:[]}));
-    const scopeMap = new Map(paths.map((row,i) => [JSON.stringify(row.path),scopes[i]]));
+    const allowed=paths.filter(row=>access.allowed(row.path));
+    const scopes = allowed.map(row => ({labels:labels(row.path),keywords:[]}));
+    const scopeMap = new Map(allowed.map((row,i) => [JSON.stringify(row.path),scopes[i]]));
     for (const row of (await db.query('SELECT path,label FROM keyword_scopes JOIN keywords ON key=keyword ORDER BY key')).rows) {
-      scopeMap.get(JSON.stringify(row.path)).keywords.push(row.label);
+      scopeMap.get(JSON.stringify(row.path))?.keywords.push(row.label);
     }
-    const rows = (await db.query('SELECT payload FROM observations ORDER BY id')).rows.map(row => row.payload);
+    const rows = (await db.query('SELECT payload FROM observations ORDER BY id')).rows.map(row => row.payload)
+      .filter(row=>req.staff.admin || access.allowed(recordPath(row)));
     return {version:1,scopes,rows};
   }, 'ISOLATION LEVEL REPEATABLE READ READ ONLY');
   res.attachment('social-genius-research-backup.json').json(backup);
@@ -241,7 +276,12 @@ app.post('/api/restore', async (req,res) => {
   const backup = req.body;
   if (backup.version !== 1 || !Array.isArray(backup.scopes) || backup.scopes.length > 10000 || !Array.isArray(backup.rows)) fail('Choose a valid research backup.');
   res.json(await write(async db => {
-    for (const scope of backup.scopes) await linkKeywords(db,await addScope(db,scope.labels),scope.keywords);
+    const access=await accessFor(db,req.staff);
+    access.requireRows(backup.rows,true);
+    for (const scope of backup.scopes) {
+      access.require(scopePath(scope.labels));
+      await linkKeywords(db,await addScope(db,scope.labels),scope.keywords);
+    }
     return importRecords(db,backup.rows,req.staff.email,true);
   }));
 });

@@ -71,6 +71,7 @@ function words() { return [...new Set($('words').value.split(/\r?\n/).map(clean)
 function show() {
   $('words').value = keywords().join('\n');
   say('scope',labels().join(' → '));
+  updateScopeControls();
   progress();
 }
 function progress() {
@@ -150,9 +151,34 @@ function render() {
   say('count',Math.min(rows.length,250)+' shown · '+rows.length+' matching · '+library.count+' archived observations');
   table('records',rows.slice(0,250),fields,true);
 }
+function updateScopeControls() {
+  const path=activePath();
+  const editable=Boolean(session?.admin || (path.length && library.taxonomy.some(node=>
+    node.editable && node.path.length===path.length && matchingPath(node.path,path))));
+  for (const button of ['saveTerms','ingestButton','saveButton','saveEvidenceButton']) $(button).disabled=!editable;
+  const message=$('researchAccess');
+  message.hidden=Boolean(session?.admin);
+  if (session?.admin) return;
+  message.textContent=!library.taxonomy.length
+    ? 'Your account has no research assignments yet. Ask your administrator to assign a topic.'
+    : editable ? 'You are working in an assigned research topic.'
+      : 'Choose an assigned category, product or variety to add research.';
+}
+function topicLabel(path) {
+  return path.map((part,i)=>library.taxonomy.find(node=>
+    node.path.length===i+1 && matchingPath(path,node.path))?.label || part).join(' → ');
+}
+function assignmentOptions() {
+  const topic=$('assignmentTopic'), previous=topic.value;
+  topic.replaceChildren(new Option('Select a topic',''),...library.taxonomy.map(node=>
+    new Option(topicLabel(node.path),JSON.stringify(node.path))));
+  if ([...topic.options].some(option=>option.value===previous)) topic.value=previous;
+}
 async function reload() {
   library=await api('library');
   selectTree();
+  if (session?.admin) assignmentOptions();
+  updateScopeControls();
   $('period').value ||= library.month;
   render();
   progress();
@@ -161,6 +187,27 @@ async function staffList() {
   if (!session?.admin) return;
   const accounts=await api('admin/staff');
   say('staffList',accounts.map(account=>account.email+' ('+(account.admin?'administrator':account.active?'active':'disabled')+')').join(' · '));
+  const accountSelect=$('assignmentEmail'), previous=accountSelect.value;
+  accountSelect.replaceChildren(new Option('Select staff',''),...accounts.filter(account=>!account.admin && account.active)
+    .map(account=>new Option(account.email,account.email)));
+  if ([...accountSelect.options].some(option=>option.value===previous)) accountSelect.value=previous;
+  const assignments=await api('admin/research-assignments');
+  $('assignmentList').replaceChildren(...assignments.map(({path,email})=>{
+    const item=document.createElement('li');
+    item.textContent=email+' · '+topicLabel(path)+' ';
+    const remove=document.createElement('button');
+    remove.type='button';
+    remove.textContent='Remove assignment';
+    remove.addEventListener('click',async()=>{
+      try {
+        await api('admin/research-assignments',{path,email,action:'remove'});
+        await staffList();
+        say('accountStatus','Research assignment removed.');
+      } catch(error) { say('accountStatus',error.message); }
+    });
+    item.append(remove);
+    return item;
+  }));
 }
 async function enter() {
   await reload();
@@ -171,7 +218,7 @@ async function enter() {
   show();
   $('login').hidden=true;
   $('workspace').hidden=false;
-  $('staffAdmin').hidden=!session.admin;
+  $('staffAdmin').hidden=$('assignmentShortcut').hidden=!session.admin;
   say('signedIn',session.email);
   await staffList();
 }
@@ -220,6 +267,14 @@ action('staffForm','accountStatus',async()=>{
   $('staffPassword').value='';
   say('accountStatus','Staff access updated.');
   await staffList();
+},'submit');
+$('assignmentShortcut').addEventListener('click',()=>{$('accountDetails').open=true;});
+action('assignmentForm','accountStatus',async()=>{
+  await api('admin/research-assignments',{
+    path:JSON.parse($('assignmentTopic').value),email:$('assignmentEmail').value,action:'assign',
+  });
+  await staffList();
+  say('accountStatus','Research topic assigned.');
 },'submit');
 action('saveTerms','queueStatus',async()=>{
   await api('scope',{labels:labels(),keywords:words()});

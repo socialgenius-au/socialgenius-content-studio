@@ -25,3 +25,9 @@ From this directory, install dependencies with `npm ci`. Install the temporary P
 Open **Business prospecting** from the signed-in Research Centre. Choose the existing staff workspace and assignment to find businesses, capture listings, track follow-ups, or export the daily Excel workbook. Signed-in staff can open the named workspaces, with each register filtered by staff selection. Prospect records and search progress are stored in PostgreSQL. If another staff member saves while you are editing, the workspace rejects stale saves and asks you to refresh.
 
 To migrate existing browser-local records, export **Backup JSON** from the original V4 tool and choose **Restore backup** in the new **Prospects** tab. Restore merges by record ID and keeps the shared version when a record or search task is already saved. Research observations and prospecting backups have separate import controls.
+
+## Research assignments
+
+Administrators can open **Manage research assignments**, select an active staff account and assign an industry, category, product or variety. Staff research access starts when a topic is assigned. The assignment applies to its descendants. A more specific assignment takes priority independently of its parent assignment. An exact topic can belong to one staff account at a time. Remove an existing assignment before giving the same topic to someone else.
+
+Assign multiple industries to the same person when they cover a wider sector. Administrator research access covers the full taxonomy and archive. Prospecting continues to use its existing staff and zone workflow.

@@ -47,3 +47,9 @@ CREATE TABLE IF NOT EXISTS prospect_workspace (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 INSERT INTO prospect_workspace(singleton) VALUES (true) ON CONFLICT DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS research_assignments (
+  path text[] PRIMARY KEY REFERENCES taxonomy(path),
+  email text NOT NULL REFERENCES staff(email)
+);
+CREATE INDEX IF NOT EXISTS research_assignments_email ON research_assignments(email);
