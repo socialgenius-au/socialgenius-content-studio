@@ -1,6 +1,7 @@
 import express from 'express';
 import { rateLimit } from 'express-rate-limit';
 import pg from 'pg';
+import { addProspectingRoutes } from './prospecting.mjs';
 import { promisify } from 'node:util';
 import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -156,6 +157,7 @@ app.use('/api', async (req,res,next) => {
   next();
 });
 app.get('/api/session',(req,res) => res.json(req.staff));
+addProspectingRoutes(app,pool);
 app.post('/api/logout', async (req,res) => {
   await pool.query('DELETE FROM sessions WHERE token_hash=$1',[req.session]);
   res.clearCookie(cookie,cookieOptions).json({});

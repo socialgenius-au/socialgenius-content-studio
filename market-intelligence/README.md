@@ -19,3 +19,9 @@ The initial import includes the restaurant keyword CSV, the V2 taxonomy and batc
 ## PostgreSQL acceptance smoke test
 
 From this directory, install dependencies with `npm ci`. Install the temporary PostgreSQL test dependency using `npm install --no-save --no-package-lock embedded-postgres@18.3.0-beta.17` and allow its native package post-install if prompted. Run `node test/postgres.mjs`. The test starts a disposable PostgreSQL cluster and an application on loopback ports 54902 and 54903. It validates access, migration, concurrent imports, revision history, persistence across restarts, and restoration into a separate database.
+
+## Business prospecting
+
+Open **Business prospecting** from the signed-in Research Centre. Choose the existing staff workspace and assignment to find businesses, capture listings, track follow-ups, or export the daily Excel workbook. Signed-in staff can open the named workspaces, with each register filtered by staff selection. Prospect records and search progress are stored in PostgreSQL. If another staff member saves while you are editing, the workspace rejects stale saves and asks you to refresh.
+
+To migrate existing browser-local records, export **Backup JSON** from the original V4 tool and choose **Restore backup** in the new **Prospects** tab. Restore merges by record ID and keeps the shared version when a record or search task is already saved. Research observations and prospecting backups have separate import controls.

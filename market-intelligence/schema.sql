@@ -37,3 +37,13 @@ CREATE TABLE IF NOT EXISTS observations (
   staff_email text REFERENCES staff(email)
 );
 CREATE INDEX IF NOT EXISTS observations_lookup ON observations (kind, geography, period, keyword, id DESC);
+
+CREATE TABLE IF NOT EXISTS prospect_workspace (
+  singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+  revision integer NOT NULL DEFAULT 0,
+  records jsonb NOT NULL DEFAULT '[]',
+  tasks jsonb NOT NULL DEFAULT '{}',
+  updated_by text REFERENCES staff(email),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+INSERT INTO prospect_workspace(singleton) VALUES (true) ON CONFLICT DO NOTHING;
