@@ -5,7 +5,7 @@ const fields = ['kind','keyword','geo','period','volume','change','yoy','competi
 const stages = ['Industry discovery','Category discovery','Product demand','Variety demand','Purchase intent','Price & occasions','Destination demand','Regional styles','Shared library'];
 const places = ['auburn','lakemba','wentworthville','parramatta','toongabbie','sydney'];
 const regional = ['hyderabadi','pakistani','sindhi','karachi','bombay','lucknowi','dum','kacchi','kolkata','thalassery'].map(style => style+' biryani');
-let library, session, pending = [], setup = false;
+let library, session, pending = [], setup = false, previewVersion = 0;
 const say = (id,text) => { $(id).textContent = text; };
 async function api(path, body) {
   const response = await fetch('/api/'+path, body === undefined ? {} : {
@@ -42,13 +42,15 @@ function selectTree() {
     const parent = dimensions.slice(0,i).map(dimension => $(dimension).value).filter(Boolean);
     const previous = $(id).value;
     const nodes = parent.length === i ? library.taxonomy.filter(node => node.path.length === i+1 && matchingPath(node.path,parent)) : [];
-    $(id).replaceChildren(...(i ? [new Option('All '+['','categories','products','varieties'][i],'')] : []),
+    $(id).replaceChildren(new Option(i ? 'All '+['','categories','products','varieties'][i] : 'Select an industry',''),
       ...nodes.map(node => new Option(node.label,node.path.at(-1))));
     if ([...$(id).options].some(option => option.value === previous)) $(id).value = previous;
   }
 }
 function keywords() {
-  const path = activePath(), names = labels(), root = clean(names.at(-1) || '');
+  const path = activePath(), names = labels();
+  if (!path.length) return [];
+  const root = clean(names.at(-1));
   const nodes = depth => library.taxonomy.filter(node => node.path.length === depth && matchingPath(node.path,path.slice(0,depth-1))).map(node=>node.label);
   const terms = [
     [root,root+' near me','best '+root,root+' takeaway',root+' delivery',root+' menu'],
@@ -162,6 +164,10 @@ async function staffList() {
 }
 async function enter() {
   await reload();
+  if (!$('industry').value && $('industry').options.length > 1) {
+    $('industry').selectedIndex = 1;
+    selectTree();
+  }
   show();
   $('login').hidden=true;
   $('workspace').hidden=false;
@@ -230,6 +236,20 @@ action('scopeForm','queueStatus',async()=>{
   $('scopeForm').reset();
   say('queueStatus','Taxonomy updated.');
 },'submit');
+action('clearResearch','queueStatus',()=>{
+  previewVersion++;
+  pending=[];
+  for (const field of [...dimensions,'geo','period','words','source','raw','csv','vendors','units','revenue','evidence']) {
+    $(field).value='';
+  }
+  selectTree();
+  $('batch').value='0';
+  $('preview').replaceChildren();
+  say('status','');
+  show();
+  say('queueStatus','Research form cleared. Select an industry to begin.');
+  $('industry').focus();
+});
 action('refreshMonth','queueStatus',async()=>{
   await reload();
   $('period').value=library.month;
@@ -254,10 +274,13 @@ async function decoded(file) {
 action('ingestButton','status',async()=>{
   pending=[];
   $('preview').replaceChildren();
+  const version=++previewVersion;
   const file=$('csv').files[0];
   const input=context();
   if (!input.geo || !input.period || !input.source) throw Error('Enter the search origin, month, and source.');
-  pending=await api('preview',{context:input,text:file?await decoded(file):$('raw').value});
+  const rows=await api('preview',{context:input,text:file?await decoded(file):$('raw').value});
+  if (version!==previewVersion) return;
+  pending=rows;
   table('preview',pending.slice(0,250),fields);
   say('status',pending.length+' records ready to save for '+input.geo+' · '+input.period+'.');
 });
