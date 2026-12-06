@@ -1,3 +1,4 @@
+import ExcelJS from 'exceljs';
 import EmbeddedPostgres from 'embedded-postgres';
 import { spawn } from 'node:child_process';
 import { mkdtemp, appendFile, rm } from 'node:fs/promises';
@@ -103,6 +104,36 @@ try {
   assert.equal((await api('backup',undefined,second)).data.rows.length,0);
   assert.equal((await api('restore',{version:1,scopes:[],rows:[{...row,industry:'Nepalese Takeaways'}]},second)).status,403);
   console.log('PASS administrator-wide access, assignment collisions, nested reservations and scoped reads, imports and exports');
+  const workbook=new ExcelJS.Workbook();
+  const main=workbook.addWorksheet('All Prospects');
+  main.addRows([['Staff','Business name','Suburb','Business phone'],
+    ['Sameena','Example Kitchen','Parramatta','02 5550 1234']]);
+  workbook.addWorksheet('Qualified Prospects').addRows([['Business name'],['Example Kitchen']]);
+  workbook.addWorksheet('Work Progress').addRows([
+    ['Zone','Suburb','Industry','Keywords','Status','Notes'],
+    ['Zone 2','Parramatta','Restaurants','restaurant','Completed','Previously researched'],
+  ]);
+  const original=Buffer.from(await workbook.xlsx.writeBuffer());
+  const file=original.toString('base64');
+  const upload={staff:'Sameena',name:'Sameena_Prospects.xlsx',file};
+  assert.equal((await api('prospecting/workbooks')).status,401);
+  assert.equal((await api('prospecting/workbooks',{...upload,staff:'Iqra'},second)).status,400);
+  const uploaded=await api('prospecting/workbooks',upload,second);
+  assert.deepEqual(uploaded.data,{alreadySaved:false,imported:1,duplicates:0,progress:1});
+  assert.equal((await api('prospecting/workbooks',upload,admin)).data.alreadySaved,true);
+  main.getCell('D2').value='+61 2 5550 1234';
+  const different=Buffer.from(await workbook.xlsx.writeBuffer()).toString('base64');
+  assert.deepEqual((await api('prospecting/workbooks',{...upload,file:different},second)).data,
+    {alreadySaved:false,imported:0,duplicates:1,progress:0});
+  const saved=(await api('prospecting/workbooks',undefined,admin)).data;
+  const originalId=saved.find(item=>item.imported_records===1).id;
+  const downloaded=await fetch(origin+'/api/prospecting/workbooks/'+originalId,{headers:{Cookie:admin}});
+  assert.equal(downloaded.status,200);
+  assert.deepEqual(Buffer.from(await downloaded.arrayBuffer()),original);
+  const sharedProspect=(await api('prospecting',undefined,admin)).data;
+  assert.equal(sharedProspect.records[0].name,'Example Kitchen');
+  assert.equal(Object.values(sharedProspect.tasks)[0].status,'Completed');
+  console.log('PASS Excel archival, cross-account retrieval, staff attribution, progress and deduplication');
   const duplicates=await Promise.all([api('import',{rows:[row]},admin),
     api('import',{rows:[{...row,geo:'sydney',keyword:'CHICKEN  BIRYANI'}]},second)]);
   assert.deepEqual(duplicates.map(item=>item.data.inserted).sort(),[0,1]);
@@ -121,6 +152,7 @@ try {
   await pg.start();
   await start('source');
   assert.deepEqual((await api('backup',undefined,admin)).data,backup);
+  assert.equal((await api('prospecting/workbooks',undefined,admin)).data.length,2);
   console.log('PASS application and database restart persistence');
   assert.equal((await api('admin/staff',{action:'disable',email:staff.email},admin)).status,200);
   assert.equal((await api('library',undefined,second)).status,401);

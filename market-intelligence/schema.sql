@@ -53,3 +53,16 @@ CREATE TABLE IF NOT EXISTS research_assignments (
   email text NOT NULL REFERENCES staff(email)
 );
 CREATE INDEX IF NOT EXISTS research_assignments_email ON research_assignments(email);
+
+CREATE TABLE IF NOT EXISTS prospect_workbooks (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  staff_name text NOT NULL,
+  file_name text NOT NULL,
+  fingerprint text NOT NULL,
+  workbook bytea NOT NULL,
+  imported_records integer NOT NULL DEFAULT 0,
+  imported_tasks integer NOT NULL DEFAULT 0,
+  uploaded_by text NOT NULL REFERENCES staff(email),
+  uploaded_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (staff_name,fingerprint)
+);

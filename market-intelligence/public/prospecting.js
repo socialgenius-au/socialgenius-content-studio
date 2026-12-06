@@ -3,8 +3,8 @@ let DATA;
 let editing=null;
 let saving=false;
 const stages=['New','Researching','Qualified','Awaiting consent','Ready to contact','Contacted','Replied','Follow-up','Appointment booked','Won','Lost','Do not contact'];const defs=[['name','Business name','text'],['zone','Zone','text'],['suburb','Suburb','text'],['industry','Industry','text'],['sourceUrl','Source page URL','url'],['source','Discovery source',['Google Maps','Google Search','Yellow Pages','Facebook','Instagram','LinkedIn','True Local','Other']],['type','Premises',['Unknown','Storefront','Office / clinic','Service area','Hybrid','Online only']],['address','Business address','text'],['category','Listed category','text'],['state','State','text'],['postcode','Postcode','text'],['rating','Google rating','text'],['reviews','Review count','text'],['hours','Visible opening status','text'],['plusCode','Plus code','text'],['gbpUrl','GBP link','url'],['gbp','GBP status',['Not checked','Found – appears complete','Found – issues observed','Not found','Unable to verify','Not applicable']],['gbpNotes','GBP findings / evidence','textarea'],['website','Website URL','url'],['webStatus','Website status',['Not checked','Working','Issues observed','Not found','Unable to verify']],['webNotes','Website findings / evidence','textarea'],['facebook','Facebook URL','url'],['instagram','Instagram URL','url'],['owner','Decision-maker / role','text'],['phone','Business phone','tel'],['email','Business email','email'],['contactSource','Contact source / evidence','text'],['priority','Priority',['Unassessed','A+','A','B','C']],['service','Recommended service','text'],['consent','Marketing consent',['Unknown – hold outreach','Express consent','Inferred – documented basis','Opted out']],['consentEvidence','Consent evidence / date','textarea'],['stage','Pipeline stage',stages],['lastContact','Last contact date','date'],['method','Contact method',['None','Email','Phone','Other']],['followup','Next follow-up','date'],['appointment','Appointment (Sydney time)','datetime-local'],['notes','Communication history / next action','textarea']];
-function opts(el,arr){el.innerHTML=arr.map(v=>'<option>'+esc(v)+'</option>').join('')}async function request(body) {
-  const response = await fetch('/api/prospecting', body === undefined ? {} : {
+function opts(el,arr){el.innerHTML=arr.map(v=>'<option>'+esc(v)+'</option>').join('')}async function request(body, path='') {
+  const response = await fetch('/api/prospecting'+path, body === undefined ? {} : {
     method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body),
   });
   const data = await response.json();
@@ -73,6 +73,68 @@ function fileDB(){return new Promise((resolve,reject)=>{let r=indexedDB.open('sg
 async function handleStore(key,value){let d=await fileDB();return new Promise((resolve,reject)=>{let t=d.transaction('files',value?'readwrite':'readonly'),r=value?t.objectStore('files').put(value,key):t.objectStore('files').get(key);t.oncomplete=()=>{d.close();resolve(r.result)};t.onerror=()=>{d.close();reject(t.error)}})}
 async function writeWorkbook(blob,force){let staff=$('staff').value,name=staff+'_Prospects.xlsx';try{if(!window.showSaveFilePicker)throw Error('Permanent file access unavailable in this browser');let h=!force?await handleStore(staff).catch(()=>null):null;if(!h){h=await showSaveFilePicker({suggestedName:name,types:[{description:'Excel workbook',accept:{'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':['.xlsx']}}]});}else if(await h.queryPermission({mode:'readwrite'})!=='granted'&&await h.requestPermission({mode:'readwrite'})!=='granted')throw Error('File permission denied');let w=await h.createWritable();await w.write(blob);await w.close();await handleStore(staff,h).catch(()=>{});$('exportStatus').textContent='Updated '+h.name+' at '+new Date().toLocaleString();}catch(e){if(e.name==='AbortError')return;$('exportStatus').textContent='Could not update permanent workbook: '+e.message+'. Close Excel and retry, or choose the existing file again.';if(confirm('Download a copy instead? This may create a duplicate file.')){let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}}}
 
+async function showWorkbooks() {
+  const staff=$('staff').value;
+  const rows=await request(undefined,'/workbooks');
+  if (staff!==$('staff').value) return;
+  const items=rows.filter(row=>row.staff_name===staff).map(row=>{
+    const item=document.createElement('li');
+    const link=document.createElement('a');
+    link.href='/api/prospecting/workbooks/'+row.id;
+    link.textContent=row.file_name;
+    const date=new Intl.DateTimeFormat('en-AU',{dateStyle:'medium',timeZone:'Australia/Sydney'}).format(new Date(row.uploaded_at));
+    item.append(link,document.createTextNode(' · '+date+' · '+row.imported_records+' prospects and '+row.imported_tasks+' progress entries imported'));
+    return item;
+  });
+  if (!items.length) {
+    const empty=document.createElement('li');
+    empty.textContent='No workbooks uploaded for '+staff+' yet.';
+    items.push(empty);
+  }
+  $('workbookList').replaceChildren(...items);
+}
+function refreshWorkbooks() {
+  if ($('workbookImport').open) showWorkbooks().catch(error=>{$('workbookStatus').textContent=error.message;});
+}
+function fileBase64(file) {
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onload=()=>resolve(reader.result.split(',')[1]);
+    reader.onerror=()=>reject(new Error('Could not read the selected workbook.'));
+    reader.readAsDataURL(file);
+  });
+}
+$('workbookImport').addEventListener('toggle',refreshWorkbooks);
+$('workbookForm').addEventListener('submit',async event=>{
+  event.preventDefault();
+  if (saving) return;
+  const file=$('workbookFile').files[0], staff=$('staff').value;
+  if (!file || !/\.xlsx$/i.test(file.name) || file.size>5_000_000) {
+    $('workbookStatus').textContent='Choose an .xlsx workbook under 5 MB.';
+    return;
+  }
+  saving=true;
+  $('workbookSubmit').disabled=true;
+  $('workbookStatus').textContent='Uploading workbook to '+staff+'…';
+  try {
+    const result=await request({staff,name:file.name,file:await fileBase64(file)},'/workbooks');
+    $('workbookForm').reset();
+    $('workbookStatus').textContent=result.alreadySaved
+      ? 'This workbook is already stored under '+staff+'.'
+      : 'Workbook saved under '+staff+'. '+result.imported+' prospects and '+result.progress+
+        ' progress entries imported. '+result.duplicates+' duplicate prospects skipped.';
+    db=await request();
+    indChange();
+    render();
+    await showWorkbooks();
+  } catch(error) {
+    $('workbookStatus').textContent=error.message || 'Workbook upload failed.';
+  } finally {
+    saving=false;
+    $('workbookSubmit').disabled=false;
+  }
+});
+
 const actions = {
   tab,saveTask,newProspect,resumeNext,pasteCapture,parseCapture,exportExcel,backup,remove,resume,
   cancel:()=> $('editor').classList.add('hide'),
@@ -92,7 +154,7 @@ try {
   $('signIn').hidden=true;
   $('loadStatus').hidden=true;
   document.querySelector('main').hidden=false;
-  $('raw').addEventListener('paste',()=>setTimeout(parseCapture,0));opts($('staff'),Object.keys(DATA).sort());opts($('stagefilter'),['All stages',...stages]);$('staff').onchange=()=>{$('editor').classList.add('hide');setup()};$('zone').onchange=zoneChange;$('suburb').onchange=subChange;$('industry').onchange=indChange;$('keyword').onchange=searchLinks;$('filter').oninput=render;$('stagefilter').onchange=render;setup();
+  $('raw').addEventListener('paste',()=>setTimeout(parseCapture,0));opts($('staff'),Object.keys(DATA).sort());opts($('stagefilter'),['All stages',...stages]);$('staff').onchange=()=>{$('editor').classList.add('hide');setup();refreshWorkbooks()};$('zone').onchange=zoneChange;$('suburb').onchange=subChange;$('industry').onchange=indChange;$('keyword').onchange=searchLinks;$('filter').oninput=render;$('stagefilter').onchange=render;setup();
 } catch(error) {
   $('loadStatus').textContent=error.status===401
     ? 'Sign in to the Research Centre to open the prospecting workspace.'
