@@ -105,6 +105,7 @@ function cardEvidence(row) {
   if(row.geography)card.append(node('p',row.geography_type+' · '+row.geography));
   if(row.expires_on)card.append(node('small','Permission expires '+date(row.expires_on)+' · '));
   card.append(ref?link('Open source reference',ref):node('small','Reference · '+row.source_ref));
+  if(row.rights_note)card.append(node('p','Reuse basis · '+row.rights_note));
   if(row.visibility==='private')card.append(node('p','Private'));
   if(row.visibility==='team'&&(session.admin||session.role==='reviewer')) {
     const choices=node('div','','compact');
@@ -223,6 +224,7 @@ function drawStrategy(report){
   const area=$('strategyResult'), card=node('article','','section-brief');
   card.append(node('h3',report.assessment?.title||'Strategy and content handoff'),
     node('p',report.positioning),link('Download structured Content Studio brief','/api/positioning/strategy/'+report.id+'?format=json'));
+  if(report.priority)card.append(node('p','Planning priority · '+report.priority.value+'/100. '+report.priority.note));
   if(report.missingEvidence)card.append(node('p',report.missingEvidence+' supporting records are no longer available and were excluded.'));
   card.append(node('h3','Evidence-informed opportunities'));
   if(!report.opportunities.length)card.append(node('p','Add suitable evidence before prioritising opportunities.'));
@@ -231,7 +233,13 @@ function drawStrategy(report){
       node('p',item.measure+' · '+item.feasibility));
   }
   card.append(node('h3','90-day implementation'),list(report.roadmap.map(item=>item.period+' · '+item.owner+' · '+item.action+' · '+item.metric)));
-  card.append(node('h3','Content briefs'),list(report.briefs.map(item=>item.primaryFormat+' · '+item.topic+' · '+item.productionNotes)));
+  card.append(node('h3','Content briefs'));
+  for(const brief of report.briefs) {
+    const section=node('details');
+    section.append(node('summary',brief.primaryFormat+' · '+brief.topic),node('p',brief.productionNotes));
+    for(const variant of brief.variants || [])section.append(node('h4',variant.format),list(variant.outline));
+    card.append(section);
+  }
   area.replaceChildren(card);
 }
 function render(){

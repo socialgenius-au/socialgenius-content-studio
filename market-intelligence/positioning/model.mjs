@@ -178,7 +178,12 @@ export function strategyFor(assessment,items) {
       status:row.state==='verified source-backed'?'Evidence-informed test':'Hypothesis requiring verification',
       feasibility:assessment.capability || 'Confirm capacity, budget and service constraints before implementation'};
   });
-  return {opportunities,positioning:opportunities.length?
+  const estimate=assessment.prioritisation;
+  const priority=estimate&&opportunities.some(item=>item.status==='Evidence-informed test')?{
+    value:Math.round(100*(estimate.relevance+estimate.ability+(6-estimate.effort)-3)/12),...estimate,
+    note:'Planning score from the entered inputs. Equal weight for commercial relevance, ability to deliver and ease of implementation. Validate before investment.',
+  }:null;
+  return {opportunities,priority,positioning:opportunities.length?
     'For '+assessment.audience+', test a clear '+assessment.offer+' promise supported by the selected evidence. Confirm the operational proof before publishing.':
     'Collect and verify evidence before selecting a positioning claim.',
     roadmap:[
@@ -188,6 +193,11 @@ export function strategyFor(assessment,items) {
     ],
     briefs:opportunities.map(item=>({topic:item.subject,goal:assessment.goal,audience:assessment.audience,
       primaryFormat:item.type==='question'?'FAQ and short reel':item.type==='benchmark'?'Original comparison carousel':'Product or service landing page',
+      variants:[
+        {format:'Post',outline:['Lead with the evidenced topic: '+item.subject,'State a fact the client has approved','Invite one measurable next action']},
+        {format:'Reel',outline:['Open with the customer need','Demonstrate one verified product or service detail','Show the next step with an accurate call to action']},
+        {format:'Carousel',outline:['Define the question or comparison','Explain the evidence in plain language','List the decision criteria','Close with the next step']},
+      ],
       evidenceIds:[item.evidenceId],productionNotes:item.action,measurement:item.measure,
       approvalNeeded:'Verify client facts, visual permissions and commercial feasibility before production.'})),
   };

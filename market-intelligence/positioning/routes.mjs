@@ -69,7 +69,7 @@ export async function initializePositioning(db) {
 const notExpired="(expires_on IS NULL OR expires_on>=((now() AT TIME ZONE 'Australia/Sydney')::date))";
 async function scopedEvidence(db,staff,path,access) {
   const scope=path.length?'path[1:cardinality($2::text[])]=$2':'$2::text[] IS NOT NULL';
-  const rows=(await db.query(`SELECT id::text,path,kind,subject,source,source_ref,source_policy,observed_on,expires_on,
+  const rows=(await db.query(`SELECT id::text,path,kind,subject,source,source_ref,source_policy,rights_note,observed_on,expires_on,
     geography,geography_type,visibility,state,details,researcher,verified_by,created_at
     FROM positioning_evidence WHERE ${notExpired} AND (visibility='team' OR researcher=$1)
       AND ${scope} ORDER BY id DESC LIMIT 3000`,[staff.email,path])).rows;
@@ -267,6 +267,11 @@ export function addPositioningRoutes(app,{pool,transaction,write}) {
     if(!staff.admin&&staff.role!=='creator')throw denied();
     const assessment=Object.fromEntries(['title','audience','offer','goal','capability','owner'].map(key=>[key,str(req.body[key],key==='capability'?600:180)]));
     if(!assessment.title || !assessment.audience || !assessment.offer || !assessment.goal || !assessment.owner)fail('Enter a title, customer, offer, measurable goal and responsible person.');
+    const scores=['relevance','ability','effort'].map(name=>String(req.body[name] ?? ''));
+    if(scores.some(Boolean)){
+      if(scores.some(value=>!(/^[1-5]$/.test(value))))fail('Provide all three prioritisation inputs on a scale of 1–5.');
+      assessment.prioritisation=Object.fromEntries(['relevance','ability','effort'].map((name,index)=>[name,Number(scores[index])]));
+    }
     if(!Array.isArray(req.body.evidenceIds)||req.body.evidenceIds.length>20||req.body.evidenceIds.some(id=>!identifier(id)))fail('Select up to 20 evidence records.');
     const result=await write(async db=>{
       const access=await pathAccess(db,staff,path);
@@ -275,7 +280,7 @@ export function addPositioningRoutes(app,{pool,transaction,write}) {
       const id=(await db.query('INSERT INTO positioning_strategy(owner,path,title,assessment,evidence_ids) VALUES($1,$2,$3,$4,$5) RETURNING id::text',
         [staff.email,path,assessment.title,assessment,selected.map(row=>row.id)])).rows[0].id;
       await log(db,staff,path,'created private strategy',id);
-      return {id,...strategyFor(assessment,selected)};
+      return {id,assessment,...strategyFor(assessment,selected)};
     });
     res.status(201).json(result);
   });
