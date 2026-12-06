@@ -84,6 +84,7 @@ export function mergeAutomatedResearch(result,scan,config) {
     classification:row.kind==='candidate'?'Directory candidate':'Publisher-reported observation'}));
   result.evidence.push(...rows);
   const candidates=rows.filter(row=>row.kind==='candidate'), identities=rows.filter(row=>row.kind==='identity'), offers=rows.filter(row=>row.kind==='offer');
+  const ratings=rows.filter(row=>row.kind==='rating');
   const reportable=rows.filter(row=>row.kind!=='candidate');
   const facts=[candidates.length+' directory candidates · '+identities.length+' address-matched website records · '+offers.length+' topic-matched offers.',
     'Directory results are a bounded discovery sample. Category matches and publisher claims require independent confirmation before commercial use.'];
@@ -101,6 +102,24 @@ export function mergeAutomatedResearch(result,scan,config) {
   display('competitors','Directory discovery candidates',candidates,'No directory candidates passed discovery checks.');
   display('products','Product and offer evidence',offers,'No matching advertised offer with attributable structured data was found.');
   display('discoverability','Public web presence',identities,'A branch-specific public website could not be corroborated automatically.');
+  display('ratings','Publisher-reported reputation',ratings,'Permitted customer-rating evidence is unavailable.');
+  const geography=ensure('geography','Discovery geography');
+  geography.lines.push('Directory discovery used the selected Sydney reference point. Exact suburb attribution requires address evidence.');
+  if(offers.length) {
+    const refs=offers.map(row=>row.id).slice(0,5);
+    const action='Check current prices and conditions for the observed offers before using them in comparisons or campaign copy.';
+    result.opportunity.push({text:action,refs,status:'Research task'});
+    for(const [key,title,line] of [
+      ['opportunities','Opportunities',action],
+      ['positioning','Positioning','Use the observed offer wording as a starting point and test a clear statement of what the customer receives.'],
+      ['marketing','Content recommendations','Check the offer facts and publish the actual inclusions and ordering or booking steps.'],
+      ['roadmap','Action roadmap','Confirm current offer and location details first. Recheck the same source before planning an offer test.'],
+    ]) {
+      const section=ensure(key,title);
+      section.lines.push(line);
+      section.refs=[...(section.refs||[]),...refs];
+    }
+  }
   const gaps=ensure('gaps','Research gaps and alternatives');
   gaps.lines.push(...scan.queries,...scan.issues,fallback);
   const appendix=ensure('appendix','Source activity and permissions');

@@ -11,6 +11,8 @@ if(process.env.SGMI_ACCEPTANCE_TEST!=='1'||!process.env.SGMI_BROWSER_PACKAGES) {
 }
 const base=pathToFileURL(process.env.SGMI_BROWSER_PACKAGES+'/');
 const {chromium}=await import(new URL('playwright/index.mjs',base));
+// The acceptance image needs the support libraries shipped with the test Chromium.
+process.env.AWS_LAMBDA_JS_RUNTIME ||= 'nodejs22.x';
 const {default:binary}=await import(new URL('@sparticuz/chromium/build/index.js',base));
 const origin='http://127.0.0.1:54921';
 const pool=new pg.Pool({connectionString:process.env.DATABASE_URL,options:'-c search_path=market_intelligence'});

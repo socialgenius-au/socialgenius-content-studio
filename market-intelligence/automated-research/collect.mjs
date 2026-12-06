@@ -99,6 +99,13 @@ export function websiteRecords(page,config,plan,labelHint='') {
   const derived=[{kind:'identity',subject:name,source:'Publisher website · structured data',source_ref:page.url,
     observation:[item.address.streetAddress,item.address.addressLocality,item.address.postalCode].map(compact).filter(Boolean).join(', '),
     limitation:'Publisher-declared locality and identity. Google Place ID unconfirmed.'}];
+  const rating=item.aggregateRating;
+  const score=Number(rating?.ratingValue), count=Number(rating?.ratingCount??rating?.reviewCount);
+  if(rating && Number.isFinite(score)&&score>=1&&score<=5&&Number(rating.bestRating??5)===5&&Number.isSafeInteger(count)&&count>0) {
+    derived.push({kind:'rating',subject:name,source:'Publisher website · structured data',source_ref:page.url,
+      observation:score+'/5 across '+count+' publisher-reported ratings',
+      limitation:'Publisher-declared aggregate · provider and underlying sample unverified · no individual reviews analysed.'});
+  }
   const topic=searchTerms(config.path.at(-1));
   const names=new Set();
   for(const product of page.items) {
