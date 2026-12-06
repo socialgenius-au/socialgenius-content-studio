@@ -1,6 +1,8 @@
 import express from 'express';
 import { rateLimit } from 'express-rate-limit';
 import pg from 'pg';
+import { addReportRoutes, initializeReports } from './reporting/routes.mjs';
+import { addResearchImportRoutes } from './reporting/imports.mjs';
 import { addProspectingRoutes } from './prospecting.mjs';
 import { accessFor, recordPath, scopePath } from './assignments.mjs';
 import { promisify } from 'node:util';
@@ -67,6 +69,8 @@ await write(async db => {
   await linkKeywords(db, await addScope(db, ['Indian Non-Veg Restaurants','Rice dishes','Biryani']), terms);
   await importRecords(db, seed.observations, null, true);
 });
+
+await write(initializeReports);
 
 const derive = promisify(scrypt);
 const scryptOptions = { N: 131072, r: 8, p: 1, maxmem: 160 * 1024 ** 2 };
@@ -152,12 +156,20 @@ app.use('/api', async (req,res,next) => {
   const value = req.headers.cookie?.split(/;\s*/).find(part => part.startsWith(cookie+'='))?.slice(cookie.length+1);
   if (!value || !/^[a-f0-9]{64}$/.test(value)) return res.status(401).json({error:'Sign in to continue.'});
   req.session = hash(value);
-  req.staff = (await pool.query(`SELECT staff.email, staff.admin FROM sessions JOIN staff USING(email)
+  req.staff = (await pool.query(`SELECT staff.email, staff.admin, staff.report_role AS role FROM sessions JOIN staff USING(email)
     WHERE token_hash=$1 AND expires>now() AND active`, [req.session])).rows[0];
   if (!req.staff) return res.status(401).json({error:'Sign in to continue.'});
   next();
 });
+app.use('/api',(req,res,next)=>{
+  if(req.staff.role==='client' && !/^\/reports(?:\/|$)|^\/(session|logout|password)$/.test(req.path)) {
+    return res.status(403).json({error:'Client access is limited to assigned reports.'});
+  }
+  next();
+});
 app.get('/api/session',(req,res) => res.json(req.staff));
+addReportRoutes(app,{pool,transaction,write});
+addResearchImportRoutes(app,{pool,write});
 addProspectingRoutes(app,pool);
 app.post('/api/logout', async (req,res) => {
   await pool.query('DELETE FROM sessions WHERE token_hash=$1',[req.session]);
@@ -177,7 +189,7 @@ app.post('/api/password', limit, async (req,res) => {
 });
 
 app.use('/api/admin', (req,res,next) => req.staff.admin ? next() : res.status(403).json({error:'Administrator access required.'}));
-app.get('/api/admin/staff', async (req,res) => res.json((await pool.query('SELECT email,admin,active FROM staff ORDER BY email')).rows));
+app.get('/api/admin/staff', async (req,res) => res.json((await pool.query('SELECT email,admin,active,report_role AS role FROM staff ORDER BY email')).rows));
 app.post('/api/admin/staff', async (req,res) => {
   const email = emailOf(req.body.email);
   if (email === req.staff.email) fail('Use Change password for your own account.');
@@ -197,6 +209,16 @@ app.post('/api/admin/staff', async (req,res) => {
   res.json({updated:true});
 });
 
+app.post('/api/admin/report-role',async(req,res)=>{
+  const email=emailOf(req.body.email),role=req.body.role;
+  if (!['creator','reviewer','client','researcher'].includes(role)) fail('Choose a report role.');
+  await write(async db=>{
+    const result=await db.query('UPDATE staff SET report_role=$2 WHERE email=$1 AND NOT admin',[email,role]);
+    if(!result.rowCount) fail('Choose a staff or client account.');
+    await db.query('DELETE FROM sessions WHERE email=$1',[email]);
+  });
+  res.json({updated:true});
+});
 app.get('/api/admin/research-assignments', async (req,res) => {
   res.json((await pool.query('SELECT path,email FROM research_assignments ORDER BY email,path')).rows);
 });

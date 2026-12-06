@@ -2,7 +2,7 @@ import ExcelJS from 'exceljs';
 import JSZip from 'jszip';
 import EmbeddedPostgres from 'embedded-postgres';
 import { spawn } from 'node:child_process';
-import { mkdtemp, appendFile, rm } from 'node:fs/promises';
+import { mkdtemp, appendFile, rm, writeFile } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import { setTimeout as wait } from 'node:timers/promises';
 import assert from 'node:assert/strict';
@@ -155,6 +155,67 @@ try {
   assert.equal(shared.observations.find(item=>item.kind==='historical'&&item.period===seeded.month).volume,'125');
   assert.ok(!shared.observations.some(item=>item.volume==='130'));
   console.log('PASS independent sessions share research, concurrent deduplication, atomic validation, revisions and monthly retention');
+  const caseReport='b172a110-2500-4815-ae10-202612060001';
+  const caseLoaded=(await api('reports/'+caseReport,undefined,admin)).data;
+  assert.equal(caseLoaded.document.summary.verified,0);
+  assert.equal(caseLoaded.document.summary.unverified,25);
+  assert.equal(caseLoaded.document.summary.forecast,0);
+  const output=await fetch(origin+'/api/reports/'+caseReport+'/export/pdf?version=1',{headers:{Cookie:admin}});
+  assert.equal(output.status,200);
+  const casePdf=Buffer.from(await output.arrayBuffer());
+  assert.equal(casePdf.subarray(0,5).toString(),'%PDF-');
+  const outputDir=process.env.REPORT_TEST_ARTIFACTS;
+  if(outputDir) await writeFile(outputDir+'/Biryani-Market-Intelligence.pdf',casePdf);
+  const csv=Buffer.from('Keyword,Avg. monthly searches\nTest range,10 - 100\nTest count,120\nBad row,missing\n').toString('base64');
+  const options={kind:'historical',file:csv,name:'synthetic-test.csv',provider:'Acceptance test',geo:'Sydney',
+    period:'2026-12',path:scope,save:true};
+  const classified=await api('research-files',options,admin);
+  assert.equal(classified.data.inserted,2);
+  assert.equal(classified.data.quarantine.length,1);
+  assert.equal((await api('research-files',options,admin)).data.alreadySaved,true);
+  const fixture=await api('research-files',{...options,period:'2026-11',
+    file:Buffer.from('Keyword,Avg. monthly searches\nTest count,100\n').toString('base64')},admin);
+  assert.equal(fixture.data.inserted,1);
+  const reportInput={path:scope,geography:'Sydney',period:'2026-12',comparison:'2026-11',
+    title:'Synthetic Sydney report validation',sections:['summary','demand','trends','gaps'],sources:['Acceptance test']};
+  for (const [index,type] of ['industry','category','product','variety'].entries()) {
+    const response=await api('reports/preview',{...reportInput,path:scope.slice(0,index+1),type},second);
+    assert.equal(response.status,200);
+    assert.equal(response.data.document.summary.verified,2);
+    assert.equal(response.data.document.summary.ranges,1);
+    assert.equal(response.data.document.sections.find(s=>s.key==='trends').comparison[0].change,20);
+  }
+  const denied=await api('reports/preview',{...reportInput,path:['Nepalese Takeaways']},second);
+  assert.equal(denied.status,400);
+  const empty=await api('reports/preview',{...reportInput,geography:'Melbourne'},admin);
+  assert.equal(empty.data.document.summary.verified,0);
+  const generated=(await api('reports',{...reportInput,audience:'client'},second)).data;
+  assert.equal(generated.version,1);
+  const edited=await api('reports/'+generated.id+'/version',{action:'edit',expected:1,section:'summary',note:'Approved test note'},second);
+  assert.equal(edited.data.version,2);
+  assert.equal(edited.data.document.sections[0].note,'Approved test note');
+  const old=(await api('reports/'+generated.id+'?version=1',undefined,second)).data;
+  assert.equal(old.document.sections[0].note,undefined);
+  assert.equal((await api('reports/'+generated.id+'/version',{action:'refresh',expected:1},second)).status,409);
+  assert.equal((await api('reports/'+generated.id+'/version',{action:'section',section:'summary',expected:2},second)).data.version,3);
+  assert.equal((await api('reports/'+generated.id+'/version',{action:'refresh',expected:3},second)).data.version,4);
+  const duplicate=(await api('reports/'+generated.id+'/version',{action:'duplicate',expected:4},second)).data;
+  assert.notEqual(duplicate.id,generated.id);
+  assert.equal(duplicate.version,1);
+  const guest={email:'client@example.test',password:'Temporary client credentials 8291'};
+  assert.equal((await api('admin/staff',{action:'invite',...guest},admin)).status,200);
+  assert.equal((await api('admin/report-role',{email:guest.email,role:'client'},admin)).status,200);
+  const guestCookie=(await api('login',guest)).cookie;
+  assert.equal((await api('library',undefined,guestCookie)).status,403);
+  assert.equal((await api('reports/'+generated.id,undefined,guestCookie)).status,404);
+  assert.equal((await api('reports/'+generated.id+'/share',{version:2,email:guest.email},admin)).status,200);
+  const sharedClient=(await api('reports/'+generated.id,undefined,guestCookie)).data;
+  assert.equal(sharedClient.version,2);
+  assert.deepEqual(sharedClient.evidence,[]);
+  assert.equal((await api('reports/'+generated.id+'?version=4',undefined,guestCookie)).status,404);
+  assert.equal((await api('reports/'+generated.id+'/share',{version:2,email:guest.email,revoke:true},admin)).status,200);
+  assert.equal((await api('reports/'+generated.id,undefined,guestCookie)).status,404);
+  console.log('PASS reporting scope and geography filters, range and comparison accuracy, quarantine, immutable versions, PDF and client grant isolation');
   const backup=(await api('backup',undefined,admin)).data;
   await stop();
   await pg.stop();
@@ -162,6 +223,8 @@ try {
   await start('source');
   assert.deepEqual((await api('backup',undefined,admin)).data,backup);
   assert.equal((await api('prospecting/workbooks',undefined,admin)).data.length,2);
+  assert.equal((await api('reports/'+caseReport,undefined,admin)).data.version,1);
+  assert.equal((await api('reports/'+generated.id,undefined,admin)).data.version,4);
   console.log('PASS application and database restart persistence');
   assert.equal((await api('admin/staff',{action:'disable',email:staff.email},admin)).status,200);
   assert.equal((await api('library',undefined,second)).status,401);
@@ -169,9 +232,9 @@ try {
   await start('recovery');
   const recoverAdmin=await setup();
   const restored=await api('restore',backup,recoverAdmin);
-  assert.deepEqual(restored.data,{inserted:3,duplicates:33});
+  assert.deepEqual(restored.data,{inserted:6,duplicates:33});
   assert.deepEqual((await api('backup',undefined,recoverAdmin)).data,backup);
-  assert.deepEqual((await api('restore',backup,recoverAdmin)).data,{inserted:0,duplicates:36});
+  assert.deepEqual((await api('restore',backup,recoverAdmin)).data,{inserted:0,duplicates:39});
   console.log('PASS isolated database recovery, restored taxonomy, exact backup round-trip, repeat restore deduplication');
 } finally {
   await stop();

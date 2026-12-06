@@ -33,3 +33,11 @@ Administrators can open **Manage research assignments**, select an active staff 
 Assign multiple industries to the same person when they cover a wider sector. Administrator research access covers the full taxonomy and archive. Prospecting continues to use its existing staff and zone workflow.
 
 To import a previously downloaded Excel workbook, select the staff workspace and open **Prospects → Upload past Excel work**. The original .xlsx is stored in PostgreSQL and remains downloadable by signed-in staff. Import reads the main prospect sheet once and skips matching prospects within the selected staff workspace. It also imports recognised search-progress entries where a central entry does not already exist. Valid Excel workbooks with unfamiliar layouts can still be stored for download.
+
+## Intelligence Reports
+
+Open **Intelligence Reports** to scope a report, inspect evidence readiness and save the resulting version. The acceptance case uses the original Biryani taxonomy, 25 unverified prototype observations and the distinct stored forecast archive. A forecast or prototype row contributes no historical demand count. A zero coverage percentage means zero measured library targets and says nothing about market demand.
+
+The reporting importer archives original CSV/TSV bytes, validates recognized headers and saves a quarantine log alongside accepted observation records. The original initial forecast is retained byte-for-byte. Administrator, creator, researcher, reviewer and restricted client-viewer roles use the existing staff login. Assign a client role to a separately created user account, then grant a specific saved client report version. Reporting data never becomes public.
+
+Reports save their original scope, section content and observation evidence against each version. Edits and refreshes produce new versions. An export refers to a version and is recorded in export history. The existing PostgreSQL acceptance smoke test covers report versioning, partial research, validation, charts' data and access controls.

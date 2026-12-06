@@ -48,11 +48,11 @@ export function readResearch(text, context) {
 export function cleanRecord(raw, preserve = false) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) fail('Invalid observation.');
   const kind = raw.kind || 'historical';
-  if (!(preserve ? ['historical','prototype','commercial','forecast','trends'] : ['historical','commercial']).includes(kind)) {
+  if (!(preserve ? ['historical','prototype','commercial','forecast','trends','menu','competitor','geographic','sales','support'] : ['historical','commercial']).includes(kind)) {
     fail('Unsupported observation type.');
   }
   const allowed = [...fields,'geo','period','source','destination','industry','category','product','variety',
-    'scope','vendors','units','revenue','evidence','reportedPeriod','forecast','score','batch','group'];
+    'scope','vendors','units','revenue','evidence','reportedPeriod','sourceFile','forecast','score','batch','group','price','competitor','availability'];
   const payload = { kind };
   for (const key of allowed) {
     if (raw[key] === undefined || raw[key] === null || raw[key] === '') continue;
@@ -81,7 +81,7 @@ export function cleanRecord(raw, preserve = false) {
     path.push(payload[dimension]);
   }
   const identity = Object.fromEntries(Object.entries(payload).filter(([key]) =>
-    kind !== 'historical' || ![...dimensions,'scope','destination'].includes(key)
+    kind !== 'historical' || ![...dimensions,'scope','destination','sourceFile'].includes(key)
   ).map(([key,value]) => [key, ['geo','period','keyword','source'].includes(key) ? normalize(value) : value]));
   return { payload, path, fingerprint: hash(JSON.stringify(identity)) };
 }

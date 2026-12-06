@@ -210,6 +210,7 @@ async function staffList() {
   }));
 }
 async function enter() {
+  if (session.role==='client') { location.replace('/reports.html'); return; }
   await reload();
   if (!$('industry').value && $('industry').options.length > 1) {
     $('industry').selectedIndex = 1;
@@ -252,7 +253,8 @@ action('auth','authStatus',async ()=>{
     setup=false;
     $('auth').querySelector('button').textContent='Sign in';
   }
-  session=await api('login',credentials);
+  await api('login',credentials);
+  session=await api('session');
   $('password').value='';
   say('authStatus','');
   await enter();

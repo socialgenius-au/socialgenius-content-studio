@@ -66,3 +66,59 @@ CREATE TABLE IF NOT EXISTS prospect_workbooks (
   uploaded_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (staff_name,fingerprint)
 );
+
+CREATE TABLE IF NOT EXISTS research_imports (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  fingerprint text NOT NULL,
+  owner text REFERENCES staff(email),
+  filename text NOT NULL,
+  original bytea NOT NULL,
+  result jsonb NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS research_imports_actor ON research_imports (fingerprint,coalesce(owner,''));
+CREATE TABLE IF NOT EXISTS intelligence_templates (
+  key text PRIMARY KEY,
+  title text NOT NULL,
+  sections text[] NOT NULL
+);
+CREATE TABLE IF NOT EXISTS intelligence_reports (
+  id uuid PRIMARY KEY,
+  owner text REFERENCES staff(email),
+  title text NOT NULL,
+  status text NOT NULL DEFAULT 'saved',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  modified_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS intelligence_versions (
+  report_id uuid REFERENCES intelligence_reports(id),
+  version integer NOT NULL,
+  actor text REFERENCES staff(email),
+  action text NOT NULL,
+  configuration jsonb NOT NULL,
+  document jsonb NOT NULL,
+  evidence jsonb NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY(report_id,version)
+);
+CREATE TABLE IF NOT EXISTS intelligence_grants (
+  report_id uuid REFERENCES intelligence_reports(id),
+  email text REFERENCES staff(email),
+  version integer NOT NULL,
+  PRIMARY KEY(report_id,email),
+  FOREIGN KEY(report_id,version) REFERENCES intelligence_versions(report_id,version)
+);
+CREATE TABLE IF NOT EXISTS intelligence_exports (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  report_id uuid NOT NULL,
+  version integer NOT NULL,
+  actor text NOT NULL REFERENCES staff(email),
+  format text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  FOREIGN KEY(report_id,version) REFERENCES intelligence_versions(report_id,version)
+);
+ALTER TABLE staff ADD COLUMN IF NOT EXISTS report_role text NOT NULL DEFAULT 'creator';
+
+ALTER TABLE observations DROP CONSTRAINT IF EXISTS observations_kind_check;
+ALTER TABLE observations ADD CONSTRAINT observations_kind_check CHECK
+  (kind IN ('historical','prototype','forecast','commercial','trends','menu','competitor','geographic','sales','support'));
