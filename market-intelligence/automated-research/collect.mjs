@@ -23,7 +23,7 @@ const categories=[
 ];
 const searchTerms=value=>normalize(String(value??'')).replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 const compact=value=>typeof value==='string'?value.trim().replace(/\s+/g,' ').slice(0,180):'';
-const discoveryEndpoint='https://overpass-api.de/api/interpreter';
+const discoveryEndpoints=['https://overpass.private.coffee/api/interpreter','https://overpass-api.de/api/interpreter'];
 const osmLicence='© OpenStreetMap contributors · ODbL';
 
 export function makePlan(config) {
@@ -128,8 +128,8 @@ export function websiteRecords(page,config,plan,labelHint='') {
   return derived;
 }
 
-async function osm(plan) {
-  const response=await fetch(discoveryEndpoint,{method:'POST',redirect:'error',signal:AbortSignal.timeout(10000),
+async function osm(plan,endpoint) {
+  const response=await fetch(endpoint,{method:'POST',redirect:'error',signal:AbortSignal.timeout(8500),
     headers:{'Content-Type':'application/x-www-form-urlencoded','User-Agent':'SocialGeniusResearch/1.0 (+https://market-intelligence-acceptance.up.railway.app/)'},
     body:new URLSearchParams({data:plan.query})});
   if(!response.ok){await response.body?.cancel();throw Error('Overpass HTTP '+response.status);}
@@ -150,8 +150,14 @@ export async function collectResearch(config) {
   if(!plan)return {records:[],issues:['The selected geography has no discovery coordinates.'],queries:[]};
   let candidates=[];
   const issues=[];
-  try {candidates=directoryRecords(await osm(plan),config,plan);}
-  catch(error){issues.push('OpenStreetMap Overpass: '+(error.message==='fetch failed'?(error.cause?.code||'network request failed'):error.message));}
+  for(const endpoint of discoveryEndpoints){
+    try {
+      candidates=directoryRecords(await osm(plan,endpoint),config,plan);
+      break;
+    } catch(error) {
+      issues.push(new URL(endpoint).hostname+': '+(error.message==='fetch failed'?(error.cause?.code||'network request failed'):error.message));
+    }
+  }
   const site=websiteURL(config.researchWebsite)?.href;
   const websites=[...(site?[{website:site,label:config.researchBusiness}]:[]),
     ...candidates.filter(row=>row.website)];

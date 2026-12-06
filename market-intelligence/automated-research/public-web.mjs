@@ -82,7 +82,7 @@ export async function readPublicWebsite(input) {
     if(robots.status!==404 && (robots.status!==200 || !robotsAllows(robots.text,url.pathname))) {
       throw Error('robots.txt disallows this path or could not be verified (HTTP '+robots.status+')');
     }
-    const page=await getPage(url,signal,750_000);
+    const page=await getPage(url,signal,2_500_000);
     if([301,302,303,307,308].includes(page.status) && page.headers.location) {
       url=websiteURL(new URL(page.headers.location,url).href);
       continue;

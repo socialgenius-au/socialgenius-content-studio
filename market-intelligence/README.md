@@ -109,8 +109,8 @@ Applying current-month criteria in the 18-chapter report starts research
 under the existing creator and topic permissions. Results are saved by scope
 in PostgreSQL and reused for seven days. A failed or empty run waits
 15 minutes before another external request. The acceptance service allows
-20 collection runs per Sydney day; each uses up to one OpenStreetMap Overpass
-request and two public publisher websites. There are no paid-provider calls.
+20 collection runs per Sydney day; each uses one OpenStreetMap Overpass endpoint plus one alternate on failure,
+and up to two public publisher websites. There are no paid-provider calls.
 
 Directory candidates use named local search and applicable OpenStreetMap
 category tags. The radius is a discovery sample and does not establish exact

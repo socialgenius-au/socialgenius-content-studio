@@ -21,7 +21,7 @@ const password=randomBytes(28).toString('hex');
 const salt=randomBytes(16).toString('hex');
 const passwordHash=salt+':'+scryptSync(password,salt,64,{N:131072,r:8,p:1,maxmem:160*1024**2}).toString('hex');
 const cases=[
-  {name:'Auburn Kebab House',site:'https://auburnkebabhouse.com.au/',labels:['General Takeaways','Kebabs']},
+  {name:'Batika Restaurant',site:'https://www.batika.com.au/',labels:['Nepalese Takeaways','Nepali restaurants']},
   {name:'Auburn Road Dental Surgery',site:'https://www.auburnroaddental.com.au/',labels:['Dental Services','Dental practices']},
 ];
 const child=spawn(process.execPath,['server.mjs'],{cwd:new URL('../',import.meta.url),stdio:'inherit',

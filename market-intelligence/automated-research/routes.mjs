@@ -5,6 +5,7 @@ import {settings} from '../reporting/model.mjs';
 import {collectResearch} from './collect.mjs';
 
 const currentMonth=()=>month();
+const collectionVersion='public-web-v2';
 const digest=config=>hash(JSON.stringify([config.path,config.geography,config.period,config.researchBusiness.toLowerCase(),config.researchWebsite]));
 const canResearch=staff=>staff.admin||staff.role==='creator';
 
@@ -44,7 +45,7 @@ export function addAutomatedResearchRoutes(app,{write}) {
           THEN interval '7 days' ELSE interval '15 minutes' END AS fresh,
         finished_at IS NULL AND started_at>now()-interval '45 seconds' AS busy
         FROM automated_research_runs WHERE scope_key=$1`,[key]);
-      if(cached?.fresh)return {status:'reused',observations:cached.payload.records.length};
+      if(cached?.fresh&&(cached.payload.records.length||cached.payload.collectionVersion===collectionVersion))return {status:'reused',observations:cached.payload.records.length};
       if(cached?.busy)return {status:'running'};
       const usage=await db.query(`INSERT INTO automated_research_requests(day,requests)
         VALUES ((now() AT TIME ZONE 'Australia/Sydney')::date,1)
@@ -62,7 +63,7 @@ export function addAutomatedResearchRoutes(app,{write}) {
     try {payload=await collectResearch(config);}
     catch {payload={records:[],issues:['Collection paused after an unexpected provider response.'],queries:[]};}
     const saved=await write(db=>db.query(`UPDATE automated_research_runs SET payload=$1,finished_at=now()
-      WHERE scope_key=$2 AND started_at=$3::timestamptz`,[payload,key,job.started]));
+      WHERE scope_key=$2 AND started_at=$3::timestamptz`,[{...payload,collectionVersion},key,job.started]));
     return res.json({status:saved.rowCount?'completed':'superseded',observations:payload.records.length});
   });
 }
