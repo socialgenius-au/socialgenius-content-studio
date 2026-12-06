@@ -34,10 +34,12 @@ async function build(db,actor,config) {
         (!config.geography||row.geography===config.geography||(!row.geography&&['benchmark','expert','heritage'].includes(row.kind)))&&(!config.period||new Date(row.observed_on).toISOString().slice(0,7)===config.period)&&
         (!config.sources.length||config.sources.includes(row.source))&& !Object.keys(config.places || {}).length &&
         (!config.keywords.length||config.keywords.some(term=>term.toLowerCase()===String(row.details.keyword||'').toLowerCase())));
+  const permittedEvidence=config.publicMarket?evidence.filter(row=>row.state==='verified source-backed' &&
+    row.source_ref==='https://commons.wikimedia.org/wiki/File:Chicken_Biryani_in_plate.jpg' && row.kind==='benchmark'):evidence;
   const lookup={preferences:['review','rating','culture'],authority:['expert','influencer','heritage'],
     benchmark:['benchmark'],performance:['performance'],supply:['competitor'],intent:['question','ai','seo','local']};
   for(const section of result.sections) {
-    const items=evidence.filter(row=>lookup[section.key]?.includes(row.kind));
+    const items=permittedEvidence.filter(row=>lookup[section.key]?.includes(row.kind));
     if(!items.length)continue;
     if(section.key==='preferences'){
       const sample=reviewSummary(items);
@@ -59,7 +61,19 @@ async function build(db,actor,config) {
       if(!result.readiness.available.includes(section.key))result.readiness.available.push(section.key);
     }
   }
-  result.evidence.push(...evidence.map(row=>({...row,id:'P'+row.id,
+  if (config.publicMarket) {
+    const scopeNote='Preliminary public-market report. Imported readings require source validation before commercial use.';
+    result.summary.sourceReported=result.summary.verified;
+    result.summary.verified=0;
+    result.readiness.commercialReady=false;
+    result.findings.unshift({text:scopeNote,refs:[]});
+    for (const section of result.sections) {
+      section.lines=section.lines.map(line=>line.replace(/verified historical/gi,'matching historical')
+        .replace(/verified terms/gi,'reported terms').replace(/verified search origins/gi,'reported search origins'));
+      if (section.key==='summary') section.lines.unshift(scopeNote);
+    }
+  }
+  result.evidence.push(...permittedEvidence.map(row=>({...row,id:'P'+row.id,
     industry:row.path[0],category:row.path[1],product:row.path[2],variety:row.path[3],classification:'Reviewed positioning evidence'})));
   return result;
 }
@@ -140,7 +154,7 @@ export function addReportRoutes(app,{pool,transaction,write}) {
     const configuration=settings(req.body);
     const result=await read(db=>build(db,req.staff,configuration));
     const {evidence,...document}=result;
-    res.json({configuration,document});
+    res.json({configuration,document,...(configuration.publicMarket?{evidence}: {})});
   });
   app.post('/api/reports',async(req,res)=>{
     assertCreator(req.staff);

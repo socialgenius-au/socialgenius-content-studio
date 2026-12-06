@@ -333,6 +333,11 @@ function showDocument(report) {
     return card;
   }));
   checks('exportSections',report.document.sections.map(section=>[section.key,section.title]),report.document.sections.map(section=>section.key));
+  const reportDesign = $('designedReport');
+  reportDesign.hidden = !report.configuration.publicMarket || !report.id;
+  if (!reportDesign.hidden) {
+    reportDesign.href = '/market-report/?report=' + report.id + '&version=' + report.version;
+  }
   setExports();
   $('viewer').hidden=false;
 }

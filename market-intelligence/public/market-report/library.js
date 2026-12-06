@@ -1,0 +1,237 @@
+'use strict';
+
+const evidenceSections = [
+  [], ['summary'], ['demand', 'trends'], ['products', 'varieties', 'benchmark'], [],
+  ['supply', 'matrix'], [], ['geography'], ['preferences', 'intent'], [], [], [],
+  [], ['opportunities'], ['positioning'], ['marketing'], ['roadmap'], ['gaps', 'appendix'],
+];
+const unavailable = {
+  4: 'Business-specific intelligence requires an exact, verified business listing.',
+  6: 'Comparable local competitors and market leaders have yet to be verified.',
+  9: 'No permitted rating or review sample was verified for this scope.',
+  10: 'No eligible expert or influencer evidence was included in this report.',
+  11: 'No eligible heritage evidence was included in this report.',
+  12: 'No scoped SEO, AEO or GEO observations were included in this report.',
+};
+const pageQuery = new URLSearchParams(location.search);
+const libraryStatus = message => { $('libraryStatus').textContent = message; };
+const selectScopeValue = (id, value, label = value) => {
+  $(id).replaceChildren(new Option(label, value));
+};
+let requestGeneration = 0;
+let activeConfiguration;
+let displayedReport;
+const controls = $('topic').closest('details');
+
+async function libraryRequest(path, body) {
+  const response = await fetch('/api/' + path, body ? {
+    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body),
+  } : undefined);
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || 'Research request failed.');
+  return result;
+}
+
+function drawChart(rows) {
+  if (!rows?.length) return '';
+  const maximum = Math.max(1, ...rows.map(({metric}) => metric.max));
+  const formatter = new Intl.NumberFormat('en-AU');
+  return '<div class="tablewrap"><table><thead><tr><th>Keyword</th><th>Reported searches/month</th><th>Source</th></tr></thead><tbody>' +
+    rows.map(row => {
+      const {min,max,exact} = row.metric;
+      const title = exact ? formatter.format(min) : formatter.format(min) + '–' + formatter.format(max);
+      const label = row.keyword + ' · ' + title + ' · ' + row.geo + ' · ' + row.period;
+      return `<tr><td>${esc(row.keyword)}</td><td>${esc(title)} <meter value="${max}" min="0" max="${maximum}" aria-label="${esc(label)}"></meter></td><td>${esc(row.source || 'Unspecified')}</td></tr>`;
+    }).join('') + '</tbody></table></div><p>Bar length uses the upper bound for a reported range. Keywords may overlap.</p>';
+}
+
+function drawReferences(refs, evidence) {
+  const ids = new Set((refs || []).map(String));
+  const relevant = evidence.filter(row => ids.has(String(row.id)));
+  if (!relevant.length) return '';
+  return '<details><summary>Supporting observations</summary><ul>' + relevant.map(row =>
+    '<li>' + esc([row.id, row.keyword || row.subject, row.source, row.geo || row.geography, row.period, row.sourceFile || row.source_ref].filter(Boolean).join(' · ')) + '</li>'
+  ).join('') + '</ul></details>';
+}
+
+function renderLibraryReport({configuration, document: report, evidence = []}) {
+  if (!configuration.publicMarket) throw new Error('Open this earlier report in Saved reports.');
+  displayedReport = {configuration, document:report, evidence};
+  const sections = new Map(report.sections.map(section => [section.key, section]));
+  const label = report.summary.label;
+  const licensedIllustration = sections.get('benchmark')?.illustration === 'biryani-commons';
+  const image = {url:'/positioning-assets/biryani.jpg', alt:'Illustrative chicken biryani presentation',
+    kind:'Illustrative photograph', credit:'Chinchu.c · Wikimedia Commons · CC BY-SA 4.0'};
+  reportPayload = {scopeKey:key(), images: licensedIllustration ? {0:image, 3:image} : {}};
+  apply();
+  const scope = [label, configuration.geography, configuration.period].join(' · ');
+  const localDemand = sections.get('demand')?.chart?.length;
+  const coverage = report.summary.coverage;
+  const researchSummary = [
+    report.summary.observations + ' observations matched this scope',
+    report.summary.keywordCount + ' keywords with historical readings',
+    coverage === null ? 'No keyword coverage target recorded' : coverage + '% of scoped keywords measured',
+  ];
+  for (const [index, keys] of evidenceSections.entries()) {
+    const chapter = $('c' + index);
+    const navigation = chapter.querySelector('.next');
+    const calculator = index === 13 ? $('calcresult')?.closest('.panel') : null;
+    const illustration = visual(esc(label),index);
+    const sectionsHtml = keys.map(name => sections.get(name)).filter(Boolean).map(section => {
+      const lines = section.lines || [];
+      const heading = nameLabel(section);
+      return panel(esc(heading), drawChart(section.chart) +
+        (lines.length ? '<ul>' + lines.map(line => '<li>' + esc(replaceStatus(line)) + '</li>').join('') + '</ul>' : '<p>No matching observations available.</p>') +
+        drawReferences(section.refs || section.chart?.map(row=>row.id), evidence));
+    }).join('');
+    const preliminary = '<p class="note">Preliminary research · ' +
+      (localDemand ? 'Historical readings reflect the uploaded source and require independent verification before commercial use.' : 'Matching historical local search demand is unavailable.') + '</p>';
+    chapter.innerHTML = `<div class="eyebrow">${String(index + 1).padStart(2,'0')} / ${esc(names[index])}</div>
+      <p class="scope">${esc(scope)}</p>` +
+      (index === 0 ? `<div class="hero">${illustration}<h1>${esc(configuration.title)}</h1><p>${esc(scope)}</p></div>` : `<h2>${esc(names[index])}</h2>${illustration}`) +
+      preliminary +
+      (index === 0 || index === 1 || index === 17 ? '<ul>' + researchSummary.map(item => '<li>' + esc(item) + '</li>').join('') + '</ul>' : '') +
+      (sectionsHtml || (unavailable[index] ? `<p>${esc(unavailable[index])}</p>` : ''));
+    if (calculator) chapter.append(calculator);
+    chapter.append(navigation);
+  }
+}
+
+function nameLabel(section) {
+  return section.key === 'trends' ? 'Reported trends and comparisons' : section.title;
+}
+
+function replaceStatus(line) {
+  return line.replace(/verified historical/gi,'matching historical')
+    .replace(/verified terms/gi,'reported terms')
+    .replace(/verified search origins/gi,'reported search origins')
+    .replace(/verified geographic demand/gi,'matching geographic demand');
+}
+
+function syncTopic() {
+  const option = $('topic').selectedOptions[0];
+  if (!option.value) return;
+  const path = JSON.parse(option.value);
+  selectScopeValue('industry', path[0]);
+  selectScopeValue('product', option.dataset.label);
+}
+
+function invalidate() {
+  requestGeneration++;
+  activeConfiguration = null;
+  displayedReport = null;
+  $('saveReport').disabled = true;
+}
+
+$('applyLibrary').addEventListener('click', async () => {
+  if (!$('topic').value || !$('period').value) return libraryStatus('Select a library topic and observation month.');
+  invalidate();
+  const generation = requestGeneration;
+  const configuration = {publicMarket:true, path:JSON.parse($('topic').value), geography:$('geo').value,
+    period:$('period').value, format:'comprehensive', title:$('topic').selectedOptions[0].dataset.label + ' Market Intelligence'};
+  apply();
+  libraryStatus('Retrieving research for ' + configuration.geography + '…');
+  try {
+    const result = await libraryRequest('reports/preview', configuration);
+    if (generation !== requestGeneration) return;
+    renderLibraryReport(result);
+    activeConfiguration = configuration;
+    $('saveReport').disabled = false;
+    libraryStatus('Preliminary report loaded. Check section-level evidence before sharing.');
+  } catch (error) {
+    if (generation === requestGeneration) libraryStatus(error.message);
+  }
+});
+
+controls.addEventListener('change', () => {
+  invalidate();
+  syncTopic();
+  reportPayload = null;
+  apply();
+  libraryStatus('Criteria changed. Apply the selection to retrieve research.');
+});
+$('clearLibrary').addEventListener('click', () => {
+  $('topic').selectedIndex = $('geo').selectedIndex = 0;
+  $('period').value = '';
+  selectScopeValue('industry','');
+  selectScopeValue('product','');
+  controls.dispatchEvent(new Event('change'));
+});
+$('saveReport').addEventListener('click', async () => {
+  if (!activeConfiguration) return;
+  const generation = requestGeneration;
+  $('saveReport').disabled = true;
+  libraryStatus('Saving the report and its evidence snapshot…');
+  try {
+    const result = await libraryRequest('reports', activeConfiguration);
+    if (generation === requestGeneration) location.assign('?report=' + result.id + '&version=' + result.version);
+  } catch (error) {
+    if (generation === requestGeneration) {
+      $('saveReport').disabled = false;
+      libraryStatus(error.message);
+    }
+  }
+});
+
+document.addEventListener('click', event => {
+  const action = event.target.closest('[data-action]')?.dataset.action;
+  if (!action) return;
+  const chapter = /^(?:\$\('chapters'\)\.close\(\);)?go\((\d+)\)$/.exec(action);
+  if (chapter) {
+    $('chapters').close();
+    go(Number(chapter[1]));
+    return;
+  }
+  const dialog = /^\$\('(assets|chapters)'\)\.(showModal|close)\(\)$/.exec(action);
+  if (dialog) return $(dialog[1])[dialog[2]]();
+  if (action === 'window.print()') window.print();
+  if (action === "document.body.classList.toggle('hideads')") document.body.classList.toggle('hideads');
+});
+document.addEventListener('change', event => {
+  if (event.target.dataset.change === 'dimension') changeDimension();
+  if (event.target.dataset.change === 'progress') progress();
+  if (event.target.dataset.change === 'geography') validateGeo();
+});
+document.addEventListener('report-photo-change', () => {
+  if (displayedReport) renderLibraryReport(displayedReport);
+  else apply();
+});
+document.addEventListener('input', event => {
+  if (event.target.dataset.input === 'calc') calc();
+});
+
+async function initializeLibrary() {
+  if (pageQuery.has('report')) {
+    controls.hidden = true;
+    try {
+      const id = pageQuery.get('report');
+      const query = pageQuery.has('version') ? '?version=' + encodeURIComponent(pageQuery.get('version')) : '';
+      const result = await libraryRequest('reports/' + encodeURIComponent(id) + query);
+      selectScopeValue('product',result.document.summary.label);
+      $('geo').value = result.configuration.geography;
+      $('period').value = result.configuration.period;
+      renderLibraryReport(result);
+      $('upload').disabled = true;
+      libraryStatus('Saved report · version ' + result.version);
+    } catch (error) {
+      $('report').replaceChildren();
+      libraryStatus(error.message);
+    }
+    return;
+  }
+  try {
+    const catalog = await libraryRequest('reports/catalog');
+    if (catalog.client) return libraryStatus('Open your assigned report from Saved reports.');
+    const labels = new Map(catalog.taxonomy.map(node => [JSON.stringify(node.path), node.label]));
+    for (const node of catalog.taxonomy.filter(node => node.path.length >= 3)) {
+      const label = node.path.map((_, index) => labels.get(JSON.stringify(node.path.slice(0,index+1)))).join(' / ');
+      const option = new Option(label,JSON.stringify(node.path));
+      option.dataset.label = node.label;
+      $('topic').append(option);
+    }
+    libraryStatus('Select a product, geography and observation month.');
+  } catch (error) {
+    libraryStatus(error.message);
+  }
+}
+initializeLibrary();

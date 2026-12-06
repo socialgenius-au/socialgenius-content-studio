@@ -38,7 +38,7 @@ To import a previously downloaded Excel workbook, select the staff workspace and
 
 Open **Intelligence Reports** to scope a report, inspect evidence readiness and save the resulting version. The acceptance case uses the original Biryani taxonomy, 25 unverified prototype observations and the distinct stored forecast archive. A forecast or prototype row contributes no historical demand count. A zero coverage percentage means zero measured library targets and says nothing about market demand.
 
-The reporting importer archives original CSV/TSV bytes, validates recognized headers and saves a quarantine log alongside accepted observation records. The original initial forecast is retained byte-for-byte. Administrator, creator, researcher, reviewer and restricted client-viewer roles use the existing staff login. Assign a client role to a separately created user account, then grant a specific saved client report version. Reporting data never becomes public.
+The reporting importer archives original CSV, TSV or XLSX bytes, validates recognized headers and saves a quarantine log alongside accepted observation records. The original initial forecast is retained byte-for-byte. Administrator, creator, researcher, reviewer and restricted client-viewer roles use the existing staff login. Assign a client role to a separately created user account, then grant a specific saved client report version. Reporting data never becomes public.
 
 Reports save their original scope, section content and observation evidence against each version. Edits and refreshes produce new versions. An export refers to a version and is recorded in export history. The existing PostgreSQL acceptance smoke test covers report versioning, partial research, validation, charts' data and access controls.
 
@@ -63,3 +63,20 @@ imports continue to use their existing routes.
 Illustrative photograph: [Chicken Biryani in plate](https://commons.wikimedia.org/wiki/File:Chicken_Biryani_in_plate.jpg)
 by Chinchu.c, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 The app uses a resized copy under the same license.
+
+## Sydney market report
+
+The supplied 18-chapter design is available at `/market-report/`. Sign in with
+the existing account, select a library product or variation, a Sydney
+geography and a single observation month, then apply criteria. Creators
+and administrators can save a version to PostgreSQL. The existing
+Intelligence Reports interface handles version grants and PDF/JSON export.
+In the 18-chapter view, Print / PDF includes all chapters and excludes
+advertising. Source-reported search ranges retain their original bounds.
+Trends scores are shown on their separate 0–100 scale.
+
+This view is preliminary. It reuses exact origin and period matching
+and excludes private commercial observations. Existing-business reports,
+provider collection, market leaders and independently verified coverage
+require additional evidence and integrations. The Biryani presentation
+photo is illustrative and appears only with its eligible benchmark evidence.

@@ -14,7 +14,7 @@ const aliases = new Map(Object.entries({
 const taskStates = new Map(['Not started','In progress','Completed','No results'].map(state=>[normalize(state),state]));
 const dateFields = new Set(['lastContact','followup','appointment']);
 
-function inspectArchive(buffer) {
+export function inspectArchive(buffer) {
   return new Promise((resolve,reject)=>{
     yauzl.fromBuffer(buffer,{lazyEntries:true},(error,zip)=>{
       if (error) return reject(error);

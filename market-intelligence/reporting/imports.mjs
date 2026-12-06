@@ -1,3 +1,5 @@
+import ExcelJS from 'exceljs';
+import {inspectArchive} from '../prospect-workbooks.mjs';
 import {parse} from 'csv-parse/sync';
 import {cleanRecord,fail,hash,importRecords,normalize} from '../research.mjs';
 import {accessFor,scopePath} from '../assignments.mjs';
@@ -17,20 +19,42 @@ const columns={
 };
 function decode(encoded) {
   const original=Buffer.from(encoded,'base64');
-  if (original.length>4_000_000 || !original.length) fail('Choose a CSV or TSV under 4 MB.');
+  if (original.length>4_000_000 || !original.length) fail('Choose a CSV, TSV or XLSX under 4 MB.');
   const utf16=original[0]===255 && original[1]===254;
   return {original,text:original.toString(utf16?'utf16le':'utf8').replace(/^\uFEFF/,'')};
 }
-export function stageImport(body) {
+async function workbookRows(original) {
+  await inspectArchive(original);
+  const workbook=new ExcelJS.Workbook();
+  await workbook.xlsx.load(original);
+  const [sheet]=workbook.worksheets;
+  if (!sheet || sheet.rowCount>5020 || sheet.columnCount>250) fail('Workbook exceeds the supported row or column limit.');
+  const rows=[];
+  sheet.eachRow(row=>{
+    const values=Array.from({length:row.cellCount},(_,index)=>{
+      const cell=row.getCell(index+1);
+      if (cell.type===ExcelJS.ValueType.Formula) return '';
+      if (cell.value instanceof Date) return cell.value.toISOString().slice(0,7);
+      return cell.text.trim();
+    });
+    rows.push(values);
+  });
+  return rows;
+}
+export async function stageImport(body) {
   if (!kinds.includes(body.kind)) fail('Choose a research classification.');
-  if (typeof body.file!=='string' || body.file.length>5_400_000 || !/^[a-z0-9+/]+={0,2}$/i.test(body.file)) fail('Choose a CSV or TSV under 4 MB.');
+  if (typeof body.file!=='string' || body.file.length>5_400_000 || !/^[a-z0-9+/]+={0,2}$/i.test(body.file)) fail('Choose a CSV, TSV or XLSX under 4 MB.');
   const {original,text}=decode(body.file);
   const source=typeof body.name==='string'?body.name.split(/[\\/]/).at(-1).replace(/[\u0000-\u001f]/g,'').slice(0,150):'research.csv';
-  if (!source || !/\.(csv|tsv|txt)$/i.test(source)) fail('Choose a CSV or TSV file.');
+  if (!source || !/\.(csv|tsv|txt|xlsx)$/i.test(source)) fail('Choose a CSV, TSV or XLSX file.');
   const delimiter=text.split(/\r?\n/).slice(0,8).some(line=>line.includes('\t'))?'\t':',';
   let table;
-  try { table=parse(text,{delimiter,relax_column_count:true,skip_empty_lines:true,max_record_size:50000}); }
-  catch { fail('The file has invalid delimited rows or quotes.'); }
+  try {
+    table=/\.xlsx$/i.test(source)?await workbookRows(original):
+      parse(text,{delimiter,relax_column_count:true,skip_empty_lines:true,max_record_size:50000});
+  } catch(error) {
+    fail(error.status===400?error.message:'The file contains unsupported or malformed research data.');
+  }
   const headerIndex=table.findIndex(row=>{
     const names=row.map(normalize);
     if(body.kind==='forecast') return names.includes('estimated impressions') || names.includes('estimated clicks');
@@ -90,7 +114,7 @@ export function addResearchImportRoutes(app,{pool,write}) {
     res.attachment(result.rows[0].filename).type('application/octet-stream').send(result.rows[0].original);
   });
   app.post('/api/research-files',async(req,res)=>{
-    const {source,original,rows,quarantine,path}=stageImport(req.body);
+    const {source,original,rows,quarantine,path}=await stageImport(req.body);
     const result=await write(async db=>{
       const access=await accessFor(db,req.staff);
       access.require(scopePath(path));

@@ -50,7 +50,7 @@
 <form id="importForm"><div class="grid">
 <label>Classification <select id="importKind"><option value="historical">Historical keyword search demand</option><option value="forecast">Google Ads campaign forecast</option><option value="trends">Google Trends relative interest</option><option value="menu">Product and menu research</option><option value="competitor">Competitor research</option><option value="geographic">Geographic research</option><option value="sales">Actual sales and revenue</option><option value="support">Other supporting evidence</option></select></label>
 <label>Topic <select id="importTopic"></select></label><label>Default search origin <input id="importGeo" placeholder="Australia"></label><label>Default research month <input type="month" id="importPeriod"></label>
-<label>Research provider <input id="importProvider" maxlength="150" placeholder="Google Keyword Planner"></label><label>Source file <input type="file" id="importFile" accept=".csv,.tsv,.txt" required></label></div>
+<label>Research provider <input id="importProvider" maxlength="150" placeholder="Google Keyword Planner"></label><label>Source file <input type="file" id="importFile" accept=".csv,.tsv,.txt,.xlsx" required></label></div>
 <div class="actions"><button type="submit">Validate file</button><button type="button" id="commitImport" hidden>Save import and original file</button></div>
 </form><div id="importStatus" role="status"></div><details><summary>Original files and quality logs</summary><div id="importArchive"></div></details></section>
 </div>
@@ -58,7 +58,7 @@
 <div class="between"><h2>Saved reports</h2><button type="button" id="reloadReports" class="secondary">Refresh list</button></div>
 <div id="reports" class="reportGrid"></div>
 </section>
-<section id="viewer" hidden>
+<section id="viewer" hidden><a id="designedReport" hidden>Open 18-chapter report</a>
 <div class="reportCover"><img src="/social-genius-logo.png" alt="Social Genius" width="208"><p id="reportMeta"></p><h2 id="reportTitle"></h2><p id="reportScope"></p><div id="reportKpis" class="metrics"></div></div>
 <div class="viewerLayout">
 <aside class="panel"><nav id="outline" aria-label="Report sections"></nav></aside>

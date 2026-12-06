@@ -73,10 +73,15 @@ export function settings(input={}) {
   const selected=Array.isArray(input.sections)?tags(input.sections,32).filter(key=>Object.hasOwn(sections,key)):templates[format];
   if (!selected.length) fail('Select at least one report section.');
   if (comparison && (!period || comparison===period)) fail('Choose a distinct comparison period.');
-  return {type,audience,format,path,period,comparison,sections:selected,
+  const publicMarket=input.publicMarket===true;
+  const geography=tag(input.geography,150);
+  if (publicMarket && (path.length<3 || !sampleMonth.test(period) || !/^(Greater Sydney|Western Sydney|South Western Sydney|Northern Sydney|Inner West|Eastern Suburbs|Southern Sydney|Canterbury–Bankstown|Northern Beaches|Sydney CBD|Auburn|Lakemba|Parramatta|Harris Park|Wentworthville|Toongabbie|Lidcombe)$/.test(geography))) {
+    fail('Select a library product, a Sydney geography and an observation month.');
+  }
+  return {type,audience,format,path,period,comparison,sections:selected,publicMarket,
     title:tag(input.title) || [path.at(-1),types[type]].filter(Boolean).join(' · '),
     client:tag(input.client),classification:['Confidential','Internal','Client distribution'].includes(input.classification)?input.classification:'Confidential',
-    geography:tag(input.geography,150),
+    geography,
     places:Object.fromEntries(geoLevels.flatMap(key=>{const value=tag(input.places?.[key],150);return value?[[key,value]]:[];})),
     sources:tags(input.sources,30),keywords:tags(input.keywords,250)};
 }
@@ -94,7 +99,10 @@ export function model(config,data) {
     && Object.entries(config.places || {}).every(([key,value])=>normalize(geographyOf(row)[key])===normalize(value))
     && (!config.sources.length || config.sources.includes(row.source))
     && (!config.keywords.length || config.keywords.map(normalize).includes(normalize(row.keyword || '')));
-  const available=observations.filter(filter);
+  const available=observations.filter(row=>filter(row) && (!config.publicMarket ||
+    (['historical','trends'].includes(row.kind) && !row.units && !row.revenue &&
+      (!row.country || normalize(row.country)==='australia') &&
+      (!row.state || ['nsw','new south wales'].includes(normalize(row.state))))));
   const rows=available.filter(row=>!config.period || row.period===config.period || row.period===config.comparison);
   const historical=rows.filter(row=>row.kind==='historical' && row.keyword && row.geo && row.geo!=='Unspecified' && volume(row.volume));
   const distinct=new Map();
@@ -212,6 +220,7 @@ export function model(config,data) {
     ...(!origins.length?['Capture the source geography separately from location words used in queries.']:[]),
     ...(prototype.length?['Verify prototype ranges against the original Keyword Planner export.']:[]),
   ];
+  const relativeInterest=periodRows.filter(row=>row.kind==='trends' && /^\d{1,3}$/.test(row.score) && Number(row.score)<=100);
   const content={
     summary:{lines:findings.map(item=>item.text),refs:findings.flatMap(item=>item.refs),callout:opportunity.map(item=>item.text)},
     hierarchy:{nodes:descendants.slice(0,160),lines:descendants.slice(0,22).map(item=>'  '.repeat(Math.max(0,item.path.length-config.path.length))+item.label),
@@ -231,9 +240,9 @@ export function model(config,data) {
     intent:{lines:[...intentCounts.map(([key,count])=>key+' · '+count+' distinct terms'), 'Intent is a rule-based interpretation of terms. Advisory hypotheses must be validated with traffic and enquiries.'],
       bars:intentCounts.map(([label,value])=>({label,value})),units:'distinct observed keyword phrases',
       callout:['Discover → Compare → Order: connect product information, local proof and ordering options.'],refs:evidenceIds([...primary,...prototype])},
-    trends:{lines:[...compare.slice(0,20).map(row=>row.keyword+' · '+row.previous+' → '+row.current+(row.change===null?' · baseline zero':' · '+row.change.toFixed(1)+'%')),
+    trends:{lines:[...relativeInterest.slice(0,24).map(row=>[row.keyword,row.period,row.geo,row.source,row.score+' / 100 relative interest'].join(' · ')),...compare.slice(0,20).map(row=>row.keyword+' · '+row.previous+' → '+row.current+(row.change===null?' · baseline zero':' · '+row.change.toFixed(1)+'%')),
       ...metrics.filter(row=>row.change || row.yoy).slice(0,12).map(row=>row.keyword+' · source-reported 3-month '+(row.change || 'unavailable')+' · YoY '+(row.yoy || 'unavailable')),
-      'Forecasts are separate from historical observations. No seasonality is inferred without multi-year comparable readings.'],comparison:compare.slice(0,14),refs:compare.flatMap(row=>[row.previousId,row.currentId])},
+      'Forecasts are separate from historical observations. No seasonality is inferred without multi-year comparable readings.'],comparison:compare.slice(0,14),refs:[...evidenceIds(relativeInterest),...compare.flatMap(row=>[row.previousId,row.currentId])]},
     supply:{lines:supplies.length?supplies.slice(0,14).map(row=>[row.geo,row.period,row.vendors?'Recorded sellers '+row.vendors:'',row.units?'Units '+row.units:'',row.revenue?'Revenue AUD '+row.revenue:'',row.evidence || row.source].filter(Boolean).join(' · ')):
       ['No verified market-supply or sales observations are available. Google Ads competition is reported separately.'],refs:evidenceIds(supplies)},
     matrix:{lines:matrix?['Scope · '+points[0].geo+' · '+points[0].period+' · '+points[0].source,
