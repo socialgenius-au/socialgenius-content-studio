@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import ExcelJS from 'exceljs';
 import yauzl from 'yauzl';
+import JSZip from 'jszip';
 import { fail, hash, normalize } from './research.mjs';
 
 const columns = JSON.parse(readFileSync(new URL('./prospect-columns.json',import.meta.url),'utf8'));
@@ -54,6 +55,33 @@ function inspectArchive(buffer) {
       zip.readEntry();
     });
   });
+}
+
+function columnName(number) {
+  let name='';
+  for (let index=number;index>0;index=Math.floor((index-1)/26)) {
+    name=String.fromCharCode(65+(index-1)%26)+name;
+  }
+  return name;
+}
+
+async function repairLegacyCells(buffer) {
+  const archive=await JSZip.loadAsync(buffer);
+  let repaired=false;
+  for (const file of archive.file(/^xl\/worksheets\/sheet\d+\.xml$/)) {
+    const xml=await file.async('string');
+    const fixed=xml.replace(/(<row r="(\d+)">)([\s\S]*?)(<\/row>)/g,(whole,open,number,cells,close)=>{
+      let column=0;
+      const body=cells.replace(/<c t="inlineStr">/g,()=>'<c r="'+columnName(++column)+number+'" t="inlineStr">');
+      return open+body+close;
+    });
+    if (fixed!==xml) {
+      archive.file(file.name,fixed);
+      repaired=true;
+    }
+  }
+  if (!repaired) throw new Error('No legacy cells to repair.');
+  return archive.generateAsync({type:'nodebuffer',compression:'STORE'});
 }
 
 function valueOf(cell,key) {
@@ -143,10 +171,16 @@ export async function parseWorkbook(input,staff,assignments) {
   if (typeof input!=='string' || input.length>7_000_000 || !/^[a-z0-9+/]+={0,2}$/i.test(input)) fail('Choose an Excel .xlsx file under 5 MB.');
   const buffer=Buffer.from(input,'base64');
   if (!buffer.length || buffer.length>5_000_000) fail('Choose an Excel .xlsx file under 5 MB.');
-  const workbook=new ExcelJS.Workbook();
+  const options={ignoreNodes:['dataValidations','conditionalFormatting','extLst','tableParts','drawing']};
+  let workbook=new ExcelJS.Workbook();
   try {
     await inspectArchive(buffer);
-    await workbook.xlsx.load(buffer,{ignoreNodes:['dataValidations','conditionalFormatting','extLst','tableParts','drawing']});
+    try {
+      await workbook.xlsx.load(buffer,options);
+    } catch {
+      workbook=new ExcelJS.Workbook();
+      await workbook.xlsx.load(await repairLegacyCells(buffer),options);
+    }
   } catch {
     fail('Could not read this workbook. Upload an .xlsx under 5 MB without embedded files or external links.');
   }

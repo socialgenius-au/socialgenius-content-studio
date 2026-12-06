@@ -1,4 +1,5 @@
 import ExcelJS from 'exceljs';
+import JSZip from 'jszip';
 import EmbeddedPostgres from 'embedded-postgres';
 import { spawn } from 'node:child_process';
 import { mkdtemp, appendFile, rm } from 'node:fs/promises';
@@ -113,7 +114,15 @@ try {
     ['Zone','Suburb','Industry','Keywords','Status','Notes'],
     ['Zone 2','Parramatta','Restaurants','restaurant','Completed','Previously researched'],
   ]);
-  const original=Buffer.from(await workbook.xlsx.writeBuffer());
+  const legacy=await JSZip.loadAsync(await workbook.xlsx.writeBuffer());
+  const sharedStrings=await legacy.file('xl/sharedStrings.xml').async('string');
+  const workbookStrings=[...sharedStrings.matchAll(/<si><t>([^<]*)<\/t><\/si>/g)].map(match=>match[1]);
+  for (const sheet of legacy.file(/^xl\/worksheets\/sheet\d+\.xml$/)) {
+    const xml=await sheet.async('string');
+    legacy.file(sheet.name,xml.replace(/<row r="(\d+)"[^>]*>/g,'<row r="$1">').replace(/<c r="([A-Z]+)(\d+)" t="s"><v>(\d+)<\/v><\/c>/g,
+      (cell,column,row,index)=>'<c t="inlineStr"><is><t>'+workbookStrings[Number(index)]+'</t></is></c>'));
+  }
+  const original=await legacy.generateAsync({type:'nodebuffer'});
   const file=original.toString('base64');
   const upload={staff:'Sameena',name:'Sameena_Prospects.xlsx',file};
   assert.equal((await api('prospecting/workbooks')).status,401);
