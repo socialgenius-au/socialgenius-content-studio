@@ -57,7 +57,7 @@ export function createPdf(report) {
 
   for (const [index,section] of reportBody.sections.entries()) {
     if (config.format==='executive' || index===0) body();
-    reserve(115);
+    reserve(155);
     doc.font('ReportTitle').fontSize(10).fillColor(gold);
     text(String(index+1).padStart(2,'0')+'  /  INTELLIGENCE REPORT');
     doc.moveDown(.5);
