@@ -2,7 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {accessFor,recordPath} from '../assignments.mjs';
 import {fail,hash} from '../research.mjs';
-import {audiences,caseId,model,sections,settings,templates,types,within} from './model.mjs';
+import {audiences,caseId,geographyOf,model,sections,settings,templates,types,within} from './model.mjs';
 import {createPdf} from './pdf.mjs';
 
 const unauthorized=()=>Object.assign(new Error('Report access is restricted.'),{status:403});
@@ -92,7 +92,7 @@ export function addReportRoutes(app,{pool,transaction,write}) {
       const dashboard=model(settings(),data).summary;
       const formats=(await db.query('SELECT key,title,sections FROM intelligence_templates ORDER BY key')).rows;
       return {taxonomy:data.taxonomy,keywords:data.keywords, dashboard,types,sections,audiences,formats,
-        options:data.observations.map(row=>({path:recordPath(row),geo:row.geo,period:row.period,source:row.source,keyword:row.keyword}))};
+        options:data.observations.map(row=>({path:recordPath(row),geo:row.geo,period:row.period,source:row.source,keyword:row.keyword,places:geographyOf(row)}))};
     });
     res.json(result);
   });

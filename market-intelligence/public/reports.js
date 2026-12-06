@@ -8,6 +8,8 @@ const caseId='b172a110-2500-4815-ae10-202612060001';
 let session,catalog,current,importDraft,step=0;
 const fields=[...document.querySelectorAll('[data-step]')];
 const taxonomySelects=[];
+const geographicLevels=['country','state','city','suburb'];
+const placeFilters=()=>Object.fromEntries(geographicLevels.flatMap(key=>$('geo-'+key)?.value?[[key,$('geo-'+key).value]]:[]));
 const date=value=>value ? new Date(value).toLocaleDateString('en-AU',{timeZone:'Australia/Sydney',dateStyle:'medium'}):'Unavailable';
 const pathLabel=path=>path.map((part,i)=>catalog.taxonomy.find(node=>equal(node.path,path.slice(0,i+1)))?.label || part).join(' → ');
 
@@ -35,8 +37,13 @@ function scopeOptions() {
     optionList(select,options.map(node=>[node.path.at(-1),node.label]),index?'All within topic':'Choose industry or all');
   }
   const path=scopePath();
-  const available=catalog.options.filter(row=>within(row.path,path));
+  let available=catalog.options.filter(row=>within(row.path,path));
   const choices=values=>[...new Set(values.filter(Boolean))].sort().map(value=>[value,value]);
+  for (const key of geographicLevels) {
+    const select=$('geo-'+key);
+    optionList(select,choices(available.map(row=>row.places?.[key])),'All recorded '+key+' values');
+    if(select.value) available=available.filter(row=>row.places?.[key]===select.value);
+  }
   optionList($('geography'),choices(available.map(row=>row.geo).filter(value=>value!=='Unspecified')),'All recorded origins');
   const period=choices(available.map(row=>row.period)).reverse();
   optionList($('period'),period,'All periods');
@@ -59,7 +66,7 @@ function resetSections() {
 }
 function config() {
   const fields=Object.fromEntries(new FormData($('wizard')));
-  return {...fields,path:scopePath(),sources:selected($('sources')),keywords:selected($('keywords')),
+  return {...fields,path:scopePath(),places:placeFilters(),sources:selected($('sources')),keywords:selected($('keywords')),
     sections:[...$('sections').querySelectorAll('input:checked')].map(item=>item.value)};
 }
 function renderMetrics(id,items) {
@@ -91,6 +98,8 @@ function readiness(document) {
     'Quality · '+s.stale+' readings due for refresh and '+s.incompleteForecasts+' forecast records with unspecified location or keyword.',
     'Available verified periods · '+(s.periods.join(', ') || 'none')+'.',
     'Available verified origins · '+(s.origins.join(', ') || 'none')+'.',
+    'Available sections · '+(document.readiness.available.map(key=>catalog.sections[key]).join(', ') || 'none')+'.',
+    'Sections requiring evidence · '+(document.readiness.requiringEvidence.map(key=>catalog.sections[key]).join(', ') || 'none')+'.',
     ...document.gaps,
   ];
   $('readiness').replaceChildren(...items.map(item=>element('p',item)));
@@ -151,6 +160,43 @@ function drawChart(rows) {
   }
   return chart;
 }
+function comparisonChart(rows) {
+  const chart=element('div',null,'chart');
+  const maximum=Math.max(1,...rows.flatMap(row=>[row.previous,row.current]));
+  for(const row of rows) {
+    const block=element('div');
+    block.append(element('b',row.keyword),element('small',[row.geo,row.source,'monthly searches'].filter(Boolean).join(' · ')));
+    for (const [label,value,reference] of [['Comparison',row.previous,row.previousId],['Selected period',row.current,row.currentId]]) {
+      block.append(element('small',label+' · '+value));
+      const track=element('div',null,'track'), mark=element('span',null,'mark');
+      mark.style.left='0';mark.style.width=(100*value/maximum)+'%';mark.title=label+' · '+value;
+      if(label==='Comparison') mark.style.background='#74664e';
+      track.setAttribute('aria-hidden','true');track.append(mark);block.append(track);
+      if(reference && session.role!=='client') block.append(evidenceLink(reference));
+    }
+    chart.append(block);
+  }
+  return chart;
+}
+function coordinatePlot(points) {
+  const frame=element('div'),plot=element('div',null,'coordinatePlot'),details=element('div');
+  const lat=points.map(point=>point.lat),lon=points.map(point=>point.lon);
+  const west=Math.min(...lon),south=Math.min(...lat);
+  const scaleX=Math.max(.01,Math.max(...lon)-west),scaleY=Math.max(.01,Math.max(...lat)-south);
+  for(const point of points) {
+    const button=element('button',point.label);
+    button.type='button';
+    button.style.left=(10+75*(point.lon-west)/scaleX)+'%';button.style.bottom=(10+75*(point.lat-south)/scaleY)+'%';
+    button.title=point.lat+', '+point.lon+' · '+point.volume+' searches/month';
+    button.addEventListener('click',()=>{
+      details.replaceChildren(element('p',point.label+' · '+button.title));
+      if(point.id && session.role!=='client') details.append(evidenceLink(point.id));
+    });
+    plot.append(button);
+  }
+  frame.append(element('p','Recorded search origins · North up, east right · Source coordinates only'),plot,details);
+  return frame;
+}
 function matrixChart(matrix) {
   const frame=element('div');
   const plot=element('div',null,'matrixPlot');
@@ -189,13 +235,39 @@ function evidenceLink(id) {
   details.append(element('summary','Evidence #'+id),element('pre',row?JSON.stringify(row,null,2):'This observation is outside the exported evidence snapshot.'));
   return details;
 }
+function hierarchyTree(nodes,depth) {
+  const root=element('ul');
+  for(const node of nodes.filter(node=>node.path.length===depth)) {
+    const item=element('li'), children=nodes.filter(child=>child.path.length>depth && within(child.path,node.path));
+    if (children.length) {
+      const branch=element('details');
+      branch.open=depth<=2;
+      branch.append(element('summary',node.label),hierarchyTree(children,depth+1));
+      item.append(branch);
+    } else item.append(element('span',node.label));
+    if (catalog && (session.admin || session.role==='creator')) {
+      const button=element('button','Research this topic','secondary');
+      button.type='button';
+      button.addEventListener('click',()=>{
+        for(const [index,select] of taxonomySelects.entries()) {
+          select.value=node.path[index] || '';
+          scopeOptions();
+        }
+        step=1;showStep();$('generate').scrollIntoView();
+      });
+      item.append(button);
+    }
+    root.append(item);
+  }
+  return root;
+}
 function showDocument(report) {
   current=report;
   const s=report.document.summary;
   const conf=report.configuration;
   text('reportTitle',report.title);
   text('reportMeta','Version '+report.version+' · '+date(report.createdAt)+' · '+conf.classification);
-  text('reportScope',[conf.geography || 'All recorded origins',conf.period || 'All available periods',conf.client].filter(Boolean).join(' · '));
+  text('reportScope',[conf.geography || Object.values(conf.places || {}).join(', ') || 'All recorded origins',conf.period || 'All available periods',conf.client].filter(Boolean).join(' · '));
   renderMetrics('reportKpis',[
     ['Verified readings',s.verified],['Keyword coverage',percent(s.coverage)],['Archived prototype readings',s.unverified],
   ]);
@@ -213,9 +285,13 @@ function showDocument(report) {
   $('reportSections').replaceChildren(...report.document.sections.map(section=>{
     const card=element('article',null,'paper');
     card.id='report-'+section.key;
-    card.append(element('h3',section.title),...section.lines.map(line=>element('p',line)));
+    card.append(element('h3',section.title));
+    if(section.nodes?.length) card.append(hierarchyTree(section.nodes,Math.min(...section.nodes.map(node=>node.path.length))));
+    else card.append(...section.lines.map(line=>element('p',line)));
     if (section.chart?.length) card.append(drawChart(section.chart));
     if (section.matrix) card.append(matrixChart(section.matrix));
+    if (section.comparison?.length) card.append(comparisonChart(section.comparison));
+    if (section.coordinates?.length) card.append(coordinatePlot(section.coordinates));
     if (section.bars?.length) {
       const chart=element('div',null,'chart'),maximum=Math.max(1,...section.bars.map(row=>row.value));
       for (const row of section.bars) {
@@ -385,6 +461,15 @@ try {
           scopeOptions();
         });
         field.append(select);$('taxonomySelectors').append(field);
+      }
+      for(const [index,key] of geographicLevels.entries()) {
+        const field=element('label',key[0].toUpperCase()+key.slice(1)),select=document.createElement('select');
+        select.id='geo-'+key;
+        select.addEventListener('change',()=>{
+          geographicLevels.slice(index+1).forEach(level=>{$('geo-'+level).value='';});
+          scopeOptions();
+        });
+        field.append(select);$('geographySelectors').append(field);
       }
       optionList($('importTopic'),catalog.taxonomy.map(node=>[JSON.stringify(node.path),pathLabel(node.path)]),'Select a topic');
       scopeOptions();dashboard();resetSections();showStep();await importHistory();

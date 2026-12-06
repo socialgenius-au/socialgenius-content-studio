@@ -122,3 +122,18 @@ ALTER TABLE staff ADD COLUMN IF NOT EXISTS report_role text NOT NULL DEFAULT 'cr
 ALTER TABLE observations DROP CONSTRAINT IF EXISTS observations_kind_check;
 ALTER TABLE observations ADD CONSTRAINT observations_kind_check CHECK
   (kind IN ('historical','prototype','forecast','commercial','trends','menu','competitor','geographic','sales','support'));
+
+CREATE OR REPLACE VIEW classified_forecast_metrics AS
+SELECT id AS observation_id,
+  CASE WHEN payload->'forecast'->>'Estimated Impressions' ~ '^[0-9]+(\.[0-9]+)?$'
+    THEN (payload->'forecast'->>'Estimated Impressions')::numeric END AS impressions,
+  CASE WHEN payload->'forecast'->>'Estimated Clicks' ~ '^[0-9]+(\.[0-9]+)?$'
+    THEN (payload->'forecast'->>'Estimated Clicks')::numeric END AS clicks,
+  CASE WHEN payload->'forecast'->>'Estimated Cost' ~ '^[0-9]+(\.[0-9]+)?$'
+    THEN (payload->'forecast'->>'Estimated Cost')::numeric END AS estimated_cost,
+  CASE WHEN payload->'forecast'->>'Estimated Average CPC' ~ '^[0-9]+(\.[0-9]+)?$'
+    THEN (payload->'forecast'->>'Estimated Average CPC')::numeric END AS estimated_cpc,
+  nullif(payload->'forecast'->>'Account Currency','') AS currency,
+  coalesce(nullif(payload->>'reportedPeriod',''),period) AS forecast_period,
+  coalesce(nullif(payload->'forecast'->>'Location',''),nullif(payload->>'geo','Unspecified')) AS geographic_scope
+FROM observations WHERE kind='forecast';

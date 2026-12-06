@@ -6,6 +6,8 @@ const kinds=['historical','forecast','trends','menu','competitor','geographic','
 const dimensions=['industry','category','product','variety'];
 const columns={
   keyword:['keyword','search term','query'],volume:['avg. monthly searches','avg monthly searches','average monthly searches','volume'],
+  country:['country','search country'],state:['state','search state','region'],city:['city','search city'],suburb:['suburb','search suburb'],
+  latitude:['latitude','search latitude'],longitude:['longitude','search longitude'],
   geo:['location','geography','origin','search origin'], period:['period','month'], change:['three month change','3 month change','change'],
   yoy:['yoy change','year-over-year change','yoy'],competition:['competition'],share:['ad impression share','share'],
   low:['top of page bid (low range)','low'],high:['top of page bid (high range)','high'],destination:['destination'],
@@ -51,10 +53,13 @@ export function stageImport(body) {
     }));
     const row={...parsed,...labels,kind:body.kind,sourceFile:source,
       source:typeof body.provider==='string' && body.provider.trim()?body.provider.trim().slice(0,150):source,
-      geo:parsed.geo || body.geo || (body.kind==='forecast'?'Unspecified':''),
+      geo:parsed.geo || [parsed.suburb,parsed.city,parsed.state,parsed.country].filter(Boolean).join(', ') || body.geo || (body.kind==='forecast'?'Unspecified':''),
       period:parsed.period || body.period || ''};
     try {
       if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(row.period)) fail('A valid research month is required.');
+      for(const [key,limit] of [['latitude',90],['longitude',180]]) {
+        if(parsed[key]!==undefined && (!/^-?\d+(?:\.\d+)?$/.test(parsed[key]) || Math.abs(Number(parsed[key]))>limit)) fail('Invalid '+key+'.');
+      }
       if (body.kind==='historical' && row.geo==='Unspecified') fail('A historical search origin is required.');
       if (body.kind==='forecast') {
         row.forecast=Object.fromEntries(header.filter(Boolean).map((label,index)=>[label,input[header.indexOf(label)] || '']));
@@ -71,16 +76,16 @@ export function stageImport(body) {
   return {source,original,rows,quarantine,path};
 }
 
-export function addResearchImportRoutes(app,{write}) {
+export function addResearchImportRoutes(app,{pool,write}) {
   app.get('/api/research-files',async(req,res)=>{
-    const items=await write(db=>db.query(`SELECT id,filename,owner,result,created_at FROM research_imports
-      WHERE $1::boolean OR owner=$2 ORDER BY id DESC LIMIT 100`,[req.staff.admin,req.staff.email]));
+    const items=await pool.query(`SELECT id,filename,owner,result,created_at FROM research_imports
+      WHERE $1::boolean OR owner=$2 ORDER BY id DESC LIMIT 100`,[req.staff.admin,req.staff.email]);
     res.json(items.rows);
   });
   app.get('/api/research-files/:id',async(req,res)=>{
     if(!/^[1-9]\d{0,17}$/.test(req.params.id)) return res.sendStatus(404);
-    const result=await write(db=>db.query(`SELECT filename,original FROM research_imports
-      WHERE id=$1 AND ($2::boolean OR owner=$3)`,[req.params.id,req.staff.admin,req.staff.email]));
+    const result=await pool.query(`SELECT filename,original FROM research_imports
+      WHERE id=$1 AND ($2::boolean OR owner=$3)`,[req.params.id,req.staff.admin,req.staff.email]);
     if(!result.rowCount) return res.sendStatus(404);
     res.attachment(result.rows[0].filename).type('application/octet-stream').send(result.rows[0].original);
   });

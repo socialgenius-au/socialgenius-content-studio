@@ -52,7 +52,7 @@ export function cleanRecord(raw, preserve = false) {
     fail('Unsupported observation type.');
   }
   const allowed = [...fields,'geo','period','source','destination','industry','category','product','variety',
-    'scope','vendors','units','revenue','evidence','reportedPeriod','sourceFile','forecast','score','batch','group','price','competitor','availability'];
+    'country','state','city','suburb','latitude','longitude','scope','vendors','units','revenue','evidence','reportedPeriod','sourceFile','forecast','score','batch','group','price','competitor','availability'];
   const payload = { kind };
   for (const key of allowed) {
     if (raw[key] === undefined || raw[key] === null || raw[key] === '') continue;

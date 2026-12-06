@@ -166,7 +166,7 @@ try {
   assert.equal(casePdf.subarray(0,5).toString(),'%PDF-');
   const outputDir=process.env.REPORT_TEST_ARTIFACTS;
   if(outputDir) await writeFile(outputDir+'/Biryani-Market-Intelligence.pdf',casePdf);
-  const csv=Buffer.from('Keyword,Avg. monthly searches\nTest range,10 - 100\nTest count,120\nBad row,missing\n').toString('base64');
+  const csv=Buffer.from('Keyword,Avg. monthly searches,Search origin,Country,State,City\nTest range,10 - 100,Sydney,Australia,NSW,Sydney\nTest count,120,Sydney,Australia,NSW,Sydney\nBad row,missing,Sydney,Australia,NSW,Sydney\n').toString('base64');
   const options={kind:'historical',file:csv,name:'synthetic-test.csv',provider:'Acceptance test',geo:'Sydney',
     period:'2026-12',path:scope,save:true};
   const classified=await api('research-files',options,admin);
@@ -189,6 +189,13 @@ try {
   assert.equal(denied.status,400);
   const empty=await api('reports/preview',{...reportInput,geography:'Melbourne'},admin);
   assert.equal(empty.data.document.summary.verified,0);
+  const specific=await api('reports/preview',{...reportInput,places:{country:'Australia',state:'NSW',city:'Sydney'}},admin);
+  assert.equal(specific.data.document.summary.verified,2);
+  const absent=await api('reports/preview',{...reportInput,places:{suburb:'Auburn'}},admin);
+  assert.equal(absent.data.document.summary.verified,0);
+  const importRows=(await api('research-files',undefined,admin)).data;
+  assert.ok(importRows.some(row=>row.result.kind==='forecast'));
+  assert.ok(importRows.some(row=>row.result.quarantine?.length===1));
   const generated=(await api('reports',{...reportInput,audience:'client'},second)).data;
   assert.equal(generated.version,1);
   const edited=await api('reports/'+generated.id+'/version',{action:'edit',expected:1,section:'summary',note:'Approved test note'},second);

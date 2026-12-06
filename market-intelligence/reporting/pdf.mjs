@@ -30,7 +30,7 @@ export function createPdf(report) {
   doc.fillColor('#fff7e4').fontSize(38).text(asText(report.title),48,259,{width,lineGap:6});
   doc.moveDown();
   doc.font('ReportBody').fontSize(14).fillColor('#e5c36b');
-  text([config.client,config.geography || 'Selected research markets',config.period || 'All available research periods'].filter(Boolean).join('  /  '));
+  text([config.client,config.geography || Object.values(config.places || {}).join(', ') || 'Selected research markets',config.period || 'All available research periods'].filter(Boolean).join('  /  '));
   doc.fontSize(11).fillColor('#d6c8ac').text(config.classification+'  |  Version '+report.version+'  |  '+new Date(report.createdAt).toISOString().slice(0,10),48,740,{width});
   if (reportBody.sections.length>4) {
     body();
@@ -68,6 +68,19 @@ export function createPdf(report) {
     }
     for (const line of section.lines || []) {reserve(75);paragraph(line);}
     chart(section.chart);
+    if (section.comparison?.length) {
+      const maximum=Math.max(1,...section.comparison.flatMap(row=>[row.previous,row.current]));
+      for(const row of section.comparison) {
+        reserve(88);
+        doc.font('ReportTitle').fontSize(10).fillColor(ink);
+        text(row.keyword+' · '+row.geo);
+        for(const [label,value,color] of [['Comparison',row.previous,'#655841'],['Selected period',row.current,gold]]) {
+          doc.font('ReportBody').fontSize(8).fillColor(muted);text(label+' · '+value+' monthly searches');
+          doc.rect(48,doc.y+3,400,5).fill('#dfd5c0');
+          doc.rect(48,doc.y+3,400*value/maximum,5).fill(color);doc.y+=13;
+        }
+      }
+    }
     if (section.bars?.length) {
       const maximum=Math.max(...section.bars.map(row=>row.value),1);
       for (const row of section.bars) {

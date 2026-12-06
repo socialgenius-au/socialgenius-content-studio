@@ -21,6 +21,13 @@ export const templates = {
   executive:['summary','products','geography','opportunities','positioning','marketing','roadmap','gaps'],
   comprehensive:Object.keys(sections),
 };
+export const geoLevels=['country','state','city','suburb'];
+export function geographyOf(row) {
+  const recorded=Object.fromEntries(geoLevels.map(key=>[key,row[key] || '']));
+  // Older rows may only have a source origin. Recognize a country only when explicitly named.
+  if (!recorded.country && /^(Australia|New Zealand|India|Pakistan|Nepal|United States|United Kingdom|Canada)$/i.test(row.geo || '')) recorded.country=row.geo;
+  return recorded;
+}
 export const caseId='b172a110-2500-4815-ae10-202612060001';
 const sampleMonth=/^\d{4}-(0[1-9]|1[0-2])$/;
 export const within=(path,ancestor)=>ancestor.length<=path.length && ancestor.every((part,index)=>part===path[index]);
@@ -68,7 +75,9 @@ export function settings(input={}) {
   return {type,audience,format,path,period,comparison,sections:selected,
     title:tag(input.title) || [path.at(-1),types[type]].filter(Boolean).join(' · '),
     client:tag(input.client),classification:['Confidential','Internal','Client distribution'].includes(input.classification)?input.classification:'Confidential',
-    geography:tag(input.geography,150),sources:tags(input.sources,30),keywords:tags(input.keywords,250)};
+    geography:tag(input.geography,150),
+    places:Object.fromEntries(geoLevels.flatMap(key=>{const value=tag(input.places?.[key],150);return value?[[key,value]]:[];})),
+    sources:tags(input.sources,30),keywords:tags(input.keywords,250)};
 }
 const intentRules=[['Catering',/\bcatering|wedding|party packs?/i],['Wholesale',/\bwholesale|bulk\b/i],
   ['Delivery',/\bdelivery|deliver\b/i],['Takeaway',/\btakeaway|take away|pickup\b/i],
@@ -81,6 +90,7 @@ export function model(config,data) {
   const {taxonomy,keywords,observations}=data;
   const filter=row=>within(recordPath(row),config.path)
     && (!config.geography || normalize(row.geo || '')===normalize(config.geography))
+    && Object.entries(config.places || {}).every(([key,value])=>normalize(geographyOf(row)[key])===normalize(value))
     && (!config.sources.length || config.sources.includes(row.source))
     && (!config.keywords.length || config.keywords.map(normalize).includes(normalize(row.keyword || '')));
   const available=observations.filter(filter);
@@ -93,6 +103,17 @@ export function model(config,data) {
   }
   const demand=[...distinct.values()];
   const primary=demand.filter(row=>!config.period || row.period===config.period);
+  const locationGroups=new Map();
+  for(const row of primary) {
+    const key=JSON.stringify([normalize(row.keyword),row.source,row.period]);
+    if(!locationGroups.has(key)) locationGroups.set(key,[]);
+    locationGroups.get(key).push(row);
+  }
+  const places=[...locationGroups.values()].filter(group=>new Set(group.map(row=>row.geo)).size>=2)
+    .sort((a,b)=>b.length-a.length)[0] || [];
+  const coordinates=places.filter(row=>row.latitude!==undefined && row.longitude!==undefined)
+    .filter(row=>Math.abs(Number(row.latitude))<=90 && Math.abs(Number(row.longitude))<=180)
+    .map(row=>({label:row.geo,lat:Number(row.latitude),lon:Number(row.longitude),volume:row.volume,id:row.id}));
   const ranges=primary.filter(row=>!row.metric.exact);
   const exact=primary.filter(row=>row.metric.exact);
   const periodRows=rows.filter(row=>!config.period || row.period===config.period);
@@ -192,7 +213,7 @@ export function model(config,data) {
   ];
   const content={
     summary:{lines:findings.map(item=>item.text),refs:findings.flatMap(item=>item.refs),callout:opportunity.map(item=>item.text)},
-    hierarchy:{lines:descendants.slice(0,22).map(item=>'  '.repeat(Math.max(0,item.path.length-config.path.length))+item.label),
+    hierarchy:{nodes:descendants.slice(0,160),lines:descendants.slice(0,22).map(item=>'  '.repeat(Math.max(0,item.path.length-config.path.length))+item.label),
       callout:['The database uses a four-level taxonomy. Shared search terms are counted once within the chosen scope.',...sharedProducts.slice(0,8).map(product=>'Shared product name across industries · '+product)]},
     demand:{lines:[comparability,primary.length?'The chart shows individual reported values on a common linear scale.':'Verified demand data is unavailable for this scope.'],chart:metrics.slice(0,16)},
     products:{lines:[...metrics.slice(0,18).map(row=>row.keyword+' · '+row.volume+' searches/month · '+row.geo+' · '+row.period+
@@ -201,7 +222,9 @@ export function model(config,data) {
       'Advertising competition measures advertiser activity and is separate from market supply.'],refs:verifiedRefs},
     varieties:{lines:[...descendants.filter(item=>item.path.length===4).slice(0,20).map(item=>item.label),
       'Product and regional style classifications can overlap. No combined variety market share is calculated.',...(!primary.length?['Verify the demand for each priority variety before ranking it.']:[])],refs:verifiedRefs},
-    geography:{lines:[origins.length?'Verified search origins · '+origins.join(', '):'Verified geographic demand readings are unavailable.',
+    geography:{chart:places.slice(0,14).map(row=>({...row,keyword:row.keyword+' · '+row.geo})),
+      coordinates:coordinates.length>1?coordinates:[],
+      lines:[origins.length?'Verified search origins · '+origins.join(', '):'Verified geographic demand readings are unavailable.',
       destinations.length?'Query destinations · '+destinations.join(', '):'No explicit destination locations are recorded.',
       'Origin, query destination, business location, availability and sales location are distinct evidence fields.'],refs:evidenceIds(periodRows.filter(row=>row.destination || row.kind==='historical'))},
     intent:{lines:[...intentCounts.map(([key,count])=>key+' · '+count+' distinct terms'), 'Intent is a rule-based interpretation of terms. Advisory hypotheses must be validated with traffic and enquiries.'],
@@ -240,5 +263,12 @@ export function model(config,data) {
   if (config.audience==='client') content.summary.callout=opportunity.slice(0,2).map(item=>item.text);
   if (config.audience==='management') content.summary.callout=[gapLines[0] || 'Review scope coverage before allocating investment.',...opportunity.slice(0,2).map(item=>item.text)];
   return {summary,findings,opportunity,evidence,sections:config.sections.map(key=>({key,title:sections[key],...content[key]})),
-    gaps,quality:{missing,stale,unverified:prototype.length},scope:{period:config.period,comparison:config.comparison,geography:config.geography,sources:config.sources}};
+    gaps,readiness:{
+      available:config.sections.filter(key=>!['demand','products','trends','supply','matrix','geography'].includes(key) ||
+        (['demand','products'].includes(key)&&primary.length) || (key==='trends'&&compare.length) ||
+        (key==='supply'&&supplies.length) || (key==='matrix'&&matrix) || (key==='geography'&&origins.length)),
+      requiringEvidence:config.sections.filter(key=>(['demand','products'].includes(key)&&!primary.length) ||
+        (key==='trends'&&!compare.length) || (key==='supply'&&!supplies.length) ||
+        (key==='matrix'&&!matrix) || (key==='geography'&&!origins.length)),
+    },quality:{missing,stale,unverified:prototype.length},scope:{period:config.period,comparison:config.comparison,geography:config.geography,places:config.places,sources:config.sources}};
 }
