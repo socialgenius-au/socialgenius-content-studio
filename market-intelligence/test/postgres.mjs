@@ -63,6 +63,24 @@ try {
   assert.equal((await request('/api/setup',{},null,'https://example.test')).status,403);
   const admin=await setup();
   assert.equal((await api('setup')).data.available,false);
+  const pilotId='67ad6234-7c53-4cda-bcfd-a7be491a2144';
+  assert.equal((await api('reports/'+pilotId)).status,401);
+  const pilot=(await api('reports/'+pilotId+'?version=1',undefined,admin)).data;
+  assert.match(pilot.title,/Student Biryani Auburn/);
+  assert.equal(pilot.document.sections.length,18);
+  assert.equal(pilot.document.summary.businessesResearched,3);
+  assert.equal(pilot.document.summary.verified,13);
+  assert.equal(pilot.document.summary.keywordCount,0);
+  assert.equal(pilot.document.sections.find(section=>section.key==='competitors').table.rows.length,3);
+  assert.ok(pilot.document.findings.every(finding=>finding.refs.every(ref=>pilot.evidence.some(row=>row.id===ref))));
+  assert.equal(new Set(pilot.evidence.map(row=>row.id)).size,pilot.evidence.length);
+  assert.ok(pilot.evidence.every(row=>row.geo==='Auburn' && row.source_ref.startsWith('https://')));
+  const pilotPdf=await fetch(origin+'/api/reports/'+pilotId+'/export/pdf?version=1',{headers:{Cookie:admin}});
+  assert.equal(pilotPdf.status,200);
+  assert.equal(Buffer.from(await pilotPdf.arrayBuffer()).subarray(0,5).toString(),'%PDF-');
+  assert.equal((await api('reports/'+pilotId+'/version',{action:'refresh',expected:1},admin)).status,400);
+  console.log('PASS seeded Auburn report, 18 chapters, evidence traceability, private access and PDF');
+
   assert.equal((await api('admin/staff',{action:'invite',...staff},admin)).status,200);
   const second=(await api('login',staff)).cookie;
   assert.ok(second);
@@ -271,6 +289,7 @@ try {
   assert.equal((await api('reports/'+caseReport,undefined,admin)).data.version,1);
   assert.equal((await api('reports/'+generated.id,undefined,admin)).data.version,4);
   assert.equal((await api('positioning/strategy/'+strategic.id,undefined,admin)).data.id,strategic.id);
+  assert.equal((await api('reports/'+pilotId+'/history',undefined,admin)).data.versions.length,1);
   console.log('PASS application and database restart persistence');
   assert.equal((await api('admin/staff',{action:'disable',email:staff.email},admin)).status,200);
   assert.equal((await api('library',undefined,second)).status,401);

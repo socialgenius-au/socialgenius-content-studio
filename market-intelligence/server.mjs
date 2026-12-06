@@ -72,7 +72,8 @@ await write(async db => {
 });
 
 await write(initializePositioning);
-await write(initializeReports);
+const reviewedPilot=await write(initializeReports);
+console.info('Reviewed Auburn report stored in PostgreSQL',reviewedPilot);
 
 const derive = promisify(scrypt);
 const scryptOptions = { N: 131072, r: 8, p: 1, maxmem: 160 * 1024 ** 2 };

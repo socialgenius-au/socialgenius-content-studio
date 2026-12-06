@@ -47,7 +47,9 @@ const fields={
   heritage:[field('region','Regional tradition'),field('history','Documented heritage'),field('principle','Transferable principle')],
   benchmark:[field('aspect','Benchmark aspect'),field('method','Photo, in-person, or client assessment'),field('score','Observed score (1–5)','number'),field('image','Authorised image URL','url'),field('rights','Image rights or ownership')],
   culture:[field('theme','Cultural or emotional theme'),field('basis','What supports this interpretation')],
-  local:[field('business','Business'),field('surface','GBP, Maps, or local result'),field('finding','Observed visibility or issue')],
+  local:[field('business','Business'),field('surface','GBP, Maps, or local result'),field('finding','Observed visibility or issue'),
+    field('placeId','Confirmed Google Place ID'),field('address','Independently corroborated street address'),
+    field('identitySource','Independent address source','url')],
   performance:[field('metric','Metric'),field('value','Observed value','number'),field('unit','Unit'),field('period','Reporting period'),field('baseline','Baseline','number')],
 };
 export const kindFields=fields;
@@ -99,6 +101,16 @@ export function evidenceInput(body) {
   const geography=tag(body.geography),geoType=tag(body.geoType);
   if(geography&&!geoTypes.includes(geoType)) fail('Specify what the geographic location represents.');
   if(kind==='demand'&&geoType!=='Search origin')fail('Search demand must record the observed search origin.');
+  if(kind==='local' && details.placeId) {
+    const maps=safeURL(reference);
+    const url=maps && new URL(maps);
+    if(!/^[A-Za-z0-9_-]{10,300}$/.test(details.placeId) || !url || url.origin!=='https://www.google.com' ||
+      !['/maps/search','/maps/search/'].includes(url.pathname) || url.searchParams.get('api')!=='1' ||
+      !url.searchParams.get('query') || url.searchParams.get('query_place_id')!==details.placeId ||
+      !details.business || !details.address || !details.identitySource || !geography || geoType!=='Business location') {
+      fail('Record the business, independent address source, business locality, and a Google Maps Search URL with the matching query_place_id.');
+    }
+  }
   return {kind,policy,subject,source,reference,rights,observed,expires,state,details,geography,geoType,visibility:body.visibility==='private'?'private':'team'};
 }
 function aspectsOf(value,strict=false) {

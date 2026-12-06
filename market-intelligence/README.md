@@ -80,3 +80,25 @@ and excludes private commercial observations. Existing-business reports,
 provider collection, market leaders and independently verified coverage
 require additional evidence and integrations. The Biryani presentation
 photo is illustrative and appears only with its eligible benchmark evidence.
+
+## Auburn business intelligence pilot
+
+The first public-source business report is a dated snapshot for Student
+Biryani Auburn and two local comparator venues. Startup imports the
+reviewed source pack into the existing report and report-version tables once.
+Open `/market-report/?report=67ad6234-7c53-4cda-bcfd-a7be491a2144&version=1`
+with an administrator or an account assigned to the Biryani topic.
+The saved report keeps the original factual observations, links and limits.
+Prices and rating bands come from Uber Eats, and the included photo is a
+licensed food illustration. The sample has no verified local demand series
+or Google rating data. Refresh requires another source review.
+
+For staff-assisted work, record independently sourced competitor and public
+menu observations in Command Centre and send them for evidence review.
+Use **Local search and GBP** to capture a manually confirmed Place ID with
+an exact Google Maps Search URL, independent address reference and business
+locality. Only a verified ID should be entered. The URL and ID are checked for
+consistency; reviewer confirmation supplies the independent identity check.
+Use the existing research-file workflow for a genuine geographical Keyword
+Planner or Trends export. Keep the original file, origin and month. A saved
+case is not re-labelled when broader evidence is added.

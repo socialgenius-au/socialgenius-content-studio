@@ -1,9 +1,9 @@
 'use strict';
 
 const evidenceSections = [
-  [], ['summary'], ['demand', 'trends'], ['products', 'varieties', 'benchmark'], [],
-  ['supply', 'matrix'], [], ['geography'], ['preferences', 'intent'], [], [], [],
-  [], ['opportunities'], ['positioning'], ['marketing'], ['roadmap'], ['gaps', 'appendix'],
+  ['cover'], ['summary'], ['demand', 'trends'], ['products', 'varieties', 'benchmark'], ['business'],
+  ['supply', 'matrix'], ['competitors'], ['geography'], ['preferences', 'intent'], ['ratings'], ['experts'], ['heritage'],
+  ['discoverability'], ['opportunities'], ['positioning'], ['marketing'], ['roadmap'], ['gaps', 'appendix'],
 ];
 const unavailable = {
   4: 'Business-specific intelligence requires an exact, verified business listing.',
@@ -49,9 +49,19 @@ function drawReferences(refs, evidence) {
   const ids = new Set((refs || []).map(String));
   const relevant = evidence.filter(row => ids.has(String(row.id)));
   if (!relevant.length) return '';
-  return '<details><summary>Supporting observations</summary><ul>' + relevant.map(row =>
-    '<li>' + esc([row.id, row.keyword || row.subject, row.source, row.geo || row.geography, row.period, row.sourceFile || row.source_ref].filter(Boolean).join(' · ')) + '</li>'
-  ).join('') + '</ul></details>';
+  return '<details><summary>Supporting observations</summary><ul>' + relevant.map(row => {
+    const label = [row.id, row.keyword || row.subject, row.source, row.geo || row.geography, row.observed_on || row.period].filter(Boolean).join(' · ');
+    const reference = /^https:\/\//.test(row.source_ref || '') ?
+      ` <a href="${esc(row.source_ref)}" target="_blank" rel="noopener noreferrer">Source</a>` : '';
+    return '<li>' + esc(label) + (row.observation ? ' · ' + esc(row.observation) : '') + reference + '</li>';
+  }).join('') + '</ul></details>';
+}
+
+function drawBenchmark(table) {
+  if (!table) return '';
+  return '<div class="tablewrap"><table><thead><tr>' + table.columns.map(cell=>'<th>'+esc(cell)+'</th>').join('') +
+    '</tr></thead><tbody>' + table.rows.map(row=>'<tr>'+row.map(cell=>'<td>'+esc(cell)+'</td>').join('')+'</tr>').join('') +
+    '</tbody></table></div>';
 }
 
 function renderLibraryReport({configuration, document: report, evidence = []}) {
@@ -59,7 +69,7 @@ function renderLibraryReport({configuration, document: report, evidence = []}) {
   displayedReport = {configuration, document:report, evidence};
   const sections = new Map(report.sections.map(section => [section.key, section]));
   const label = report.summary.label;
-  const licensedIllustration = sections.get('benchmark')?.illustration === 'biryani-commons';
+  const licensedIllustration = (sections.get('benchmark') || sections.get('products'))?.illustration === 'biryani-commons';
   const image = {url:'/positioning-assets/biryani.jpg', alt:'Illustrative chicken biryani presentation',
     kind:'Illustrative photograph', credit:'Chinchu.c · Wikimedia Commons · CC BY-SA 4.0'};
   reportPayload = {scopeKey:key(), images: licensedIllustration ? {0:image, 3:image} : {}};
@@ -67,7 +77,11 @@ function renderLibraryReport({configuration, document: report, evidence = []}) {
   const scope = [label, configuration.geography, configuration.period].join(' · ');
   const localDemand = sections.get('demand')?.chart?.length;
   const coverage = report.summary.coverage;
-  const researchSummary = [
+  const researchSummary = configuration.businessPilot ? [
+    report.summary.businessesDiscovered + ' discovered · ' + report.summary.businessesResearched + ' researched Auburn venues',
+    report.summary.verified + ' verified public observations · ' + report.summary.reviewsSampled + ' featured comments sampled',
+    report.summary.sourceBackedFindings + ' source-backed findings',
+  ] : [
     report.summary.observations + ' observations matched this scope',
     report.summary.keywordCount + ' keywords with historical readings',
     coverage === null ? 'No keyword coverage target recorded' : coverage + '% of scoped keywords measured',
@@ -80,11 +94,13 @@ function renderLibraryReport({configuration, document: report, evidence = []}) {
     const sectionsHtml = keys.map(name => sections.get(name)).filter(Boolean).map(section => {
       const lines = section.lines || [];
       const heading = nameLabel(section);
-      return panel(esc(heading), drawChart(section.chart) +
+      return panel(esc(heading), drawChart(section.chart) + drawBenchmark(section.table) +
         (lines.length ? '<ul>' + lines.map(line => '<li>' + esc(replaceStatus(line)) + '</li>').join('') + '</ul>' : '<p>No matching observations available.</p>') +
         drawReferences(section.refs || section.chart?.map(row=>row.id), evidence));
     }).join('');
-    const preliminary = '<p class="note">Preliminary research · ' +
+    const preliminary = configuration.businessPilot ?
+      (index === 0 ? '<p class="note">Public-source snapshot · local search demand and Google review evidence remain unavailable.</p>' : '') :
+      '<p class="note">Preliminary research · ' +
       (localDemand ? 'Historical readings reflect the uploaded source and require independent verification before commercial use.' : 'Matching historical local search demand is unavailable.') + '</p>';
     chapter.innerHTML = `<div class="eyebrow">${String(index + 1).padStart(2,'0')} / ${esc(names[index])}</div>
       <p class="scope">${esc(scope)}</p>` +

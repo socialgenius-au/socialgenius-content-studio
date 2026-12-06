@@ -272,7 +272,7 @@ function showDocument(report) {
     ['Verified readings',s.verified],['Keyword coverage',percent(s.coverage)],['Archived prototype readings',s.unverified],
   ]);
   const editable=session.admin || (session.role==='creator' && report.owner===session.email);
-  $('refreshReport').hidden=!editable;
+  $('refreshReport').hidden=!editable || conf.businessPilot;
   $('duplicateReport').hidden=!session.admin && session.role!=='creator';
   $('downloadData').hidden=session.role==='client';
   $('history').hidden=session.role==='client';
@@ -324,7 +324,8 @@ function showDocument(report) {
       const regenerate=element('button','Regenerate from saved evidence');
       regenerate.type='button';
       field.append(input);
-      form.append(field,save,regenerate);
+      form.append(field,save);
+      if (!conf.businessPilot) form.append(regenerate);
       form.addEventListener('submit',event=>{event.preventDefault(); version('edit',{section:section.key,note:input.value});});
       regenerate.addEventListener('click',()=>version('section',{section:section.key}));
       details.append(element('summary','Edit section'),form);

@@ -1,3 +1,4 @@
+import {auburnBusinessReport,auburnPilotId,auburnTitle,auburnTopic,loadAuburnPilot} from './auburn-pilot.mjs';
 import {reviewSummary} from '../positioning/model.mjs';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
@@ -134,6 +135,17 @@ export async function initializeReports(db) {
     const result=await build(db,{admin:true},config);
     await writeVersion(db,{id:caseId,actor:null,config,result,version:prior===1?2:1,action:'Acceptance case study'});
   }
+  const pilot=await db.query('INSERT INTO intelligence_reports(id,title) VALUES($1,$2) ON CONFLICT DO NOTHING',[auburnPilotId,auburnTitle]);
+  if (pilot.rowCount) {
+    const data=await loadAuburnPilot();
+    const config={...settings({publicMarket:true,path:auburnTopic,geography:data.geography,period:data.observedOn.slice(0,7),
+      title:auburnTitle,format:'comprehensive'}),businessPilot:true};
+    const result=auburnBusinessReport(data,config);
+    config.sections=result.sections.map(section=>section.key);
+    await writeVersion(db,{id:auburnPilotId,actor:null,config,result,version:1,action:'Reviewed public sources'});
+  }
+  const savedPilot=await selectVersion(db,auburnPilotId,1);
+  return {id:savedPilot.id,version:savedPilot.version,observations:savedPilot.evidence.length};
 }
 
 export function addReportRoutes(app,{pool,transaction,write}) {
@@ -205,6 +217,9 @@ export function addReportRoutes(app,{pool,transaction,write}) {
     if (!['edit','section','refresh','duplicate'].includes(action)) fail('Choose a report action.');
     const result=await write(async db=>{
       const current=await authorized(db,req.staff,id,undefined,action!=='duplicate');
+      if (current.configuration.businessPilot && ['refresh','section'].includes(action)) {
+        fail('This public business report is a dated evidence snapshot. A new source review is required.');
+      }
       if (current.version!==expected) throw Object.assign(new Error('The report changed. Reopen the latest version.'),{status:409});
       const config={...current.configuration};
       if (typeof title==='string' && title.trim()) config.title=title.trim().slice(0,160);

@@ -68,6 +68,12 @@ export function createPdf(report) {
     }
     for (const line of section.lines || []) {reserve(75);paragraph(line);}
     chart(section.chart);
+    if (section.table) {
+      for (const row of section.table.rows) {
+        reserve(75);
+        paragraph(row.join(' · '));
+      }
+    }
     if(section.illustration==='biryani-commons') {
       reserve(210);
       const asset=fileURLToPath(new URL('../public/positioning-assets/biryani.jpg',import.meta.url));

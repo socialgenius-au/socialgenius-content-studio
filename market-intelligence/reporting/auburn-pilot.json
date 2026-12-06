@@ -1,0 +1,44 @@
+{
+  "observedOn": "2026-12-07",
+  "geography": "Auburn",
+  "postcode": "2144",
+  "channel": "Uber Eats",
+  "businesses": [
+    {
+      "name": "Student Biryani Auburn",
+      "address": "42 Auburn Road",
+      "menu": "https://www.ubereats.com/au/store/student-biryani-auburn/hLToCRUhQpi5j2-qwkQFUw",
+      "identity": "https://eatclub.com.au/venue/student-biryani-auburn",
+      "chicken": 17,
+      "chickenFormat": "Chicken biryani",
+      "family": 78,
+      "familyFormat": "Chicken family meal, advertised for five, with zarda, salad, raita and a drink",
+      "rating": 4.4,
+      "count": "15,000+"
+    },
+    {
+      "name": "Karachi Biryani & Karahi",
+      "address": "34 Auburn Road",
+      "menu": "https://www.ubereats.com/au/store/karachi-biryani-%26-karahi/lEg8llMUSXu3_HnGgpbAQg",
+      "identity": "https://www.findglocal.com/AU/Auburn/101732241744344/Karachi-Biryani-%26-Karahi",
+      "chicken": 17,
+      "chickenFormat": "Chicken biryani",
+      "family": 70,
+      "familyFormat": "Chicken biryani bucket, serving count unconfirmed",
+      "rating": 4.1,
+      "count": "4,000+"
+    },
+    {
+      "name": "NAYAAB Restaurant",
+      "address": "Shop 14, 75–77 Auburn Road",
+      "menu": "https://www.ubereats.com/au/store/nayaab-restaurant/7JGuekhARfaoQdKu7NOX9w",
+      "identity": "https://www.doordash.com/en-AU/store/nayaab-restaurant-auburn-30915439",
+      "chicken": 13,
+      "chickenFormat": "Single chicken biryani with raita",
+      "family": 59.99,
+      "familyFormat": "Chicken family pack, advertised for five, with raita, salad, salan and a drink",
+      "rating": 3.7,
+      "count": "1,000+"
+    }
+  ]
+}
