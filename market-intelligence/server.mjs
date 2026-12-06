@@ -1,6 +1,7 @@
 import express from 'express';
 import { rateLimit } from 'express-rate-limit';
 import pg from 'pg';
+import { addPositioningRoutes, initializePositioning } from './positioning/routes.mjs';
 import { addReportRoutes, initializeReports } from './reporting/routes.mjs';
 import { addResearchImportRoutes } from './reporting/imports.mjs';
 import { addProspectingRoutes } from './prospecting.mjs';
@@ -70,6 +71,7 @@ await write(async db => {
   await importRecords(db, seed.observations, null, true);
 });
 
+await write(initializePositioning);
 await write(initializeReports);
 
 const derive = promisify(scrypt);
@@ -169,6 +171,7 @@ app.use('/api',(req,res,next)=>{
 });
 app.get('/api/session',(req,res) => res.json(req.staff));
 addReportRoutes(app,{pool,transaction,write});
+addPositioningRoutes(app,{pool,transaction,write});
 addResearchImportRoutes(app,{pool,write});
 addProspectingRoutes(app,pool);
 app.post('/api/logout', async (req,res) => {

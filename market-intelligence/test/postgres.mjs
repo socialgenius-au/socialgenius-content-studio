@@ -223,6 +223,44 @@ try {
   assert.equal((await api('reports/'+generated.id+'/share',{version:2,email:guest.email,revoke:true},admin)).status,200);
   assert.equal((await api('reports/'+generated.id,undefined,guestCookie)).status,404);
   console.log('PASS reporting scope and geography filters, range and comparison accuracy, quarantine, immutable versions, PDF and client grant isolation');
+  const topicPath=['indian non-veg restaurants','rice dishes','biryani'];
+  assert.equal((await api('positioning/catalog')).status,401);
+  const biryaniPosition=await api('positioning/topic',{path:topicPath},admin);
+  assert.equal(biryaniPosition.data.tasks.length,18);
+  assert.equal(biryaniPosition.data.summary.verifiedTerms,0);
+  assert.ok(biryaniPosition.data.evidence.some(row=>row.kind==='benchmark'));
+  const review={path:topicPath,kind:'review',subject:'Permitted synthetic preference test',source:'Controlled survey test',
+    reference:'fixture reference',rights:'Owned synthetic test fixture',policy:'first_party',observed:'2026-12-06',
+    details:{sample:'test01',level:'product',aspects:'taste:positive, wait time:negative, taste:positive',sampleLimit:'Two test samples; not population evidence'}};
+  assert.equal((await api('positioning/evidence',review,second)).status,403);
+  const first=(await api('positioning/evidence',review,admin)).data.id;
+  assert.equal((await api('positioning/evidence',review,admin)).data.duplicate,true);
+  const otherReview={...review,details:{...review.details,sample:'test02',aspects:'wait time:negative'}};
+  const secondId=(await api('positioning/evidence',otherReview,admin)).data.id;
+  const task=biryaniPosition.data.tasks.find(item=>item.stage==='review');
+  const changes={status:'complete',evidenceId:first,expected:task.updated_at};
+  assert.equal((await api('positioning/tasks/'+task.id,changes,admin)).status,400);
+  for(const id of [first,secondId]) assert.equal((await api('positioning/evidence/'+id+'/verify',{state:'verified source-backed'},admin)).status,200);
+  assert.equal((await api('positioning/tasks/'+task.id,changes,admin)).status,200);
+  assert.equal((await api('positioning/tasks/'+task.id,changes,admin)).status,409);
+  const refresh=(await api('positioning/topic',{path:topicPath},admin)).data;
+  assert.ok(refresh.tasks.some(row=>row.title.includes('recurring product feedback about wait time')));
+  const profile=refresh.reviews.find(row=>row.level==='product');
+  assert.equal(profile.sampleSize,2);
+  assert.equal(profile.aspects.find(row=>row.aspect==='taste').share,50);
+  assert.equal(profile.aspects.find(row=>row.aspect==='wait time').negative,2);
+  assert.equal((await api('positioning/evidence',{...review,policy:'public_reference'},admin)).status,400);
+  const caseProfile=await api('reports/preview',{path:topicPath,sections:['benchmark','preferences','performance']},admin);
+  assert.ok(caseProfile.data.document.sections.find(row=>row.key==='preferences').refs.includes('P'+first));
+  const strategic=(await api('positioning/strategy',{path:topicPath,title:'Test positioning assessment',audience:'Local test customer',
+    offer:'Test offer',goal:'Measure qualified enquiries',owner:'Account owner',evidenceIds:[first]},admin)).data;
+  assert.equal(strategic.opportunities[0].evidenceId,first);
+  assert.equal((await api('positioning/strategy/'+strategic.id,undefined,second)).status,404);
+  assert.equal((await api('positioning/identity',{path:topicPath,name:'Biryani',attributes:'Rice dish',aliases:'Biriyani'},admin)).status,200);
+  const durable=(await api('positioning/topic',{path:topicPath},admin)).data;
+  assert.equal(durable.identity.canonical_name,'Biryani');
+  assert.equal((await api('positioning/catalog',undefined,guestCookie)).status,403);
+  console.log('PASS positioning scope, review denominators, evidence deduplication, verified task completion, strategy privacy and report traceability');
   const backup=(await api('backup',undefined,admin)).data;
   await stop();
   await pg.stop();
@@ -232,6 +270,7 @@ try {
   assert.equal((await api('prospecting/workbooks',undefined,admin)).data.length,2);
   assert.equal((await api('reports/'+caseReport,undefined,admin)).data.version,1);
   assert.equal((await api('reports/'+generated.id,undefined,admin)).data.version,4);
+  assert.equal((await api('positioning/strategy/'+strategic.id,undefined,admin)).data.id,strategic.id);
   console.log('PASS application and database restart persistence');
   assert.equal((await api('admin/staff',{action:'disable',email:staff.email},admin)).status,200);
   assert.equal((await api('library',undefined,second)).status,401);

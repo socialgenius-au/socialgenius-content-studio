@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Market &amp; Positioning Intelligence Centre | Social Genius</title>
+<link rel="stylesheet" href="/positioning.css"><script type="module" src="/positioning.js"></script></head>
+<body>
+<header class="sitebar"><a href="/positioning.html" aria-label="Command Centre"><img src="/social-genius-logo.png" alt="Social Genius — The Positioning People"></a>
+<nav aria-label="Main navigation"><a href="#command">Command Centre</a><a href="#research">Research Centre</a><a href="#strategy">Strategy Centre</a><a href="/prospecting.html">Prospecting</a><a href="/reports.html">Reports</a><a href="/#accountSettings">Administration</a></nav></header>
+<main>
+<section class="hero" id="command"><div class="hero-copy"><p class="brandline">SOCIAL GENIUS · THE POSITIONING PEOPLE</p><h1>Market &amp; Positioning<br>Intelligence Centre</h1><p>Before you spend more on content, get your positioning right.</p></div></section>
+<p id="status" role="status" aria-live="polite">Loading your research workspace…</p>
+<section id="signIn" class="panel" hidden><h2>Sign in to open Intelligence Centre</h2><a class="primary" href="/">Go to Research Centre sign-in</a></section>
+<div id="workspace" hidden>
+<div id="metrics" class="metrics"></div>
+<div class="dashboard">
+<section class="panel" aria-labelledby="discoveriesTitle"><h2 id="discoveriesTitle">Today's Discoveries</h2><div id="discoveries"></div></section>
+<section class="panel" aria-labelledby="resumeTitle"><h2 id="resumeTitle">Continue Your Research</h2><div id="resume"></div><a href="/reports.html#saved">Open recent reports</a></section>
+</div>
+<section class="panel" id="research">
+<div class="heading"><div><h2>Research Centre</h2><p>Explore your assigned industries and choose a topic to see evidence and research progress.</p></div><div class="actions"><a href="/">Keyword Research</a><a href="/reports.html#intake">Data imports</a></div></div>
+<div id="topics" class="taxonomy"></div><div id="industryCards" class="industry-grid"></div>
+<figure id="biryaniFeature" class="feature" hidden><img src="/positioning-assets/biryani.jpg" alt="An illustrative plate of chicken biryani" width="900" height="675" loading="lazy"><figcaption><h3>Biryani case study</h3><p>Follow the evidence from Australian keyword research to commercial decisions.</p><button id="openBiryani" type="button">View Biryani research</button><small>Illustrative photo by <a href="https://commons.wikimedia.org/wiki/File:Chicken_Biryani_in_plate.jpg">Chinchu.c</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>. Resized for display.</small></figcaption></figure>
+</section>
+<div id="topicWorkspace" hidden>
+<section class="topic-heading"><div><p id="breadcrumb"></p><h2 id="topicTitle"></h2></div><div class="actions"><button type="button" id="startJourney">Start research journey</button><a id="topicReport" class="secondary" href="/reports.html">Open Intelligence Reports</a></div></section>
+<nav aria-label="Topic modules" class="module-nav"><a href="#journey">Research journey</a><a href="#demand">Demand &amp; geography</a><a href="#preferences">Customer preference</a><a href="#authority">Influencers &amp; heritage</a><a href="#benchmark">Benchmarking</a><a href="#evidence">Evidence library</a><a href="#strategy">Strategy</a></nav>
+<section id="journey" class="panel"><div class="heading"><div><h2>Research journey</h2><p id="journeyProgress"></p></div><progress id="progressBar" value="0" max="1"></progress></div>
+<div id="tasks" class="tasks"></div><form id="taskCreate" class="compact"><label>Stage <select id="taskStage" name="stage"></select></label><label>Research task <input required maxlength="220" name="title"></label><button>Add task</button></form></section>
+<section id="demand" class="panel"><h2>Demand, keywords and geography</h2><div id="demandContent"></div></section>
+<div class="dashboard">
+<section id="preferences" class="panel"><h2>Customer preference</h2><p>Review themes are based on coded samples. Product and provider opinions are shown separately.</p><div id="reviewCharts"></div></section>
+<section id="authority" class="panel"><h2>Experts, influencers and heritage</h2><div id="authorityCards"></div></section>
+</div>
+<section id="benchmark" class="panel"><h2>Product benchmarking</h2><div id="benchmarkCards"></div></section>
+<section id="evidence" class="panel">
+<div class="heading"><div><h2>Evidence library</h2><p>Capture original observations with a source, research date and reuse permission.</p></div><label>Filter evidence <select id="evidenceFilter"></select></label></div>
+<details id="capture"><summary>Add research evidence</summary>
+<form id="evidenceForm">
+<div class="form-grid"><label>Evidence type <select id="kind" name="kind"></select></label>
+<label>Subject or observed question <input name="subject" required maxlength="160"></label>
+<label>Source <input name="source" required maxlength="160"></label>
+<label>Source URL or reference <input name="reference" required maxlength="350"></label>
+<label>Observation date <input type="date" name="observed" required></label>
+<label>Geography <input name="geography" maxlength="160"></label>
+<label>Geography means <select name="geoType"><option value="">Select if applicable</option><option>Search origin</option><option>Query destination</option><option>Business location</option><option>Product availability</option><option>Delivery area</option><option>Customer location</option><option>Sales location</option></select></label>
+<label>Evidence state <select name="state"><option>staff observation</option><option>research hypothesis</option><option>client-confirmed</option></select></label>
+<label>Source permission <select id="policy" name="policy"></select></label>
+<label>Permission basis <input name="rights" required maxlength="400"></label>
+<label>Permission expiry <input name="expires" type="date"></label>
+<label>Visibility <select name="visibility"><option value="team">Assigned team</option><option value="private">Private to me</option></select></label></div>
+<div id="kindFields" class="form-grid"></div><p id="evidenceHelp"></p><button>Save observation</button></form></details>
+<div id="evidenceCards" class="cards"></div></section>
+<section id="strategy" class="panel"><h2>Strategy Centre</h2><p>Connect observations to a private business assessment, practical tests, content briefs and a 90-day roadmap.</p>
+<form id="strategyForm"><div class="form-grid">
+<label>Strategy title <input name="title" required></label><label>Target customer <input name="audience" required></label>
+<label>Product or service offer <input name="offer" required></label><label>Business capability and constraints <input name="capability"></label>
+<label>Measurable success goal <input name="goal" required></label><label>Responsible person <input name="owner" required></label>
+<label>Supporting evidence <select name="refs" id="strategyRefs" multiple size="5"></select></label>
+</div><button>Create private strategy</button></form>
+<div id="savedStrategies"></div><div id="strategyResult"></div></section>
+<section id="topicAdmin" class="panel" hidden><h2>Topic administration</h2><p>Link equivalent products across categories by choosing the same canonical identity.</p>
+<form id="identityForm" class="compact"><label>Canonical name <input name="name" required></label><label>Aliases <input name="aliases"></label><label>Attributes <input name="attributes"></label><button>Link product identity</button></form>
+<div id="identity"></div><h3>Recent topic audit</h3><div id="audit"></div></section>
+</div></div></main>
+</body></html>

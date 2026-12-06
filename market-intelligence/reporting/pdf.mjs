@@ -68,6 +68,14 @@ export function createPdf(report) {
     }
     for (const line of section.lines || []) {reserve(75);paragraph(line);}
     chart(section.chart);
+    if(section.illustration==='biryani-commons') {
+      reserve(210);
+      const asset=fileURLToPath(new URL('../public/positioning-assets/biryani.jpg',import.meta.url));
+      const top=doc.y;
+      doc.image(asset,48,top,{fit:[225,155]});
+      doc.y=top+160;
+      paragraph('Illustrative presentation reference · Chinchu.c, Wikimedia Commons, CC BY-SA 4.0 (resized).');
+    }
     if (section.comparison?.length) {
       const maximum=Math.max(1,...section.comparison.flatMap(row=>[row.previous,row.current]));
       for(const row of section.comparison) {

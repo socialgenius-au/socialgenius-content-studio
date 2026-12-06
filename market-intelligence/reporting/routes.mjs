@@ -1,3 +1,4 @@
+import {reviewSummary} from '../positioning/model.mjs';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {accessFor,recordPath} from '../assignments.mjs';
@@ -25,7 +26,42 @@ async function build(db,actor,config) {
     fail('Choose a topic available to your account.');
   }
   if (!actor.admin && !data.access.allowed(config.path)) fail('Choose an assigned research topic.');
-  return model(config,data);
+  const result=model(config,data);
+  const evidence=(await db.query(`SELECT id::text,path,kind,subject,source,source_ref,observed_on,geography,details,state
+    FROM positioning_evidence WHERE visibility='team' AND state IN ('verified source-backed','client-confirmed')
+      AND expires_on IS NULL AND source_policy IN ('first_party','client_permission','licensed')
+      ORDER BY id DESC LIMIT 1000`)).rows.filter(row=>within(row.path,config.path)&&data.access.allowed(row.path)&&
+        (!config.geography||row.geography===config.geography||(!row.geography&&['benchmark','expert','heritage'].includes(row.kind)))&&(!config.period||new Date(row.observed_on).toISOString().slice(0,7)===config.period)&&
+        (!config.sources.length||config.sources.includes(row.source))&& !Object.keys(config.places || {}).length &&
+        (!config.keywords.length||config.keywords.some(term=>term.toLowerCase()===String(row.details.keyword||'').toLowerCase())));
+  const lookup={preferences:['review','rating','culture'],authority:['expert','influencer','heritage'],
+    benchmark:['benchmark'],performance:['performance'],supply:['competitor'],intent:['question','ai','seo','local']};
+  for(const section of result.sections) {
+    const items=evidence.filter(row=>lookup[section.key]?.includes(row.kind));
+    if(!items.length)continue;
+    if(section.key==='preferences'){
+      const sample=reviewSummary(items);
+      section.lines=sample.filter(group=>group.sampleSize).flatMap(group=>[
+        group.level+' feedback · '+group.sampleSize+' coded samples; results apply to this sample only.',
+        ...group.aspects.map(aspect=>aspect.aspect+' · '+aspect.mentions+'/'+group.sampleSize+' samples ('+aspect.share+'%) · '+aspect.positive+' positive and '+aspect.negative+' negative'),
+      ]);
+    } else section.lines=[];
+    for(const item of items.filter(row=>row.kind!=='review').slice(0,14)){
+      section.lines.push([item.subject,item.kind,item.source,item.geography,
+        [item.details.aspect,item.details.method,item.details.specialty,item.details.offer,item.details.metric,
+          typeof item.details.value==='number'?item.details.value:null,item.details.unit].filter(value=>value!==null&&value!==undefined&&value!=='').join(' · ')].filter(Boolean).join(' · '));
+    }
+    if(section.key==='benchmark'&&items.some(item=>item.details.image==='/positioning-assets/biryani.jpg'&&
+      item.source_ref==='https://commons.wikimedia.org/wiki/File:Chicken_Biryani_in_plate.jpg'))section.illustration='biryani-commons';
+    section.refs=[...(section.refs||[]),...items.map(row=>'P'+row.id).slice(0,20)];
+    if(result.readiness.requiringEvidence.includes(section.key)){
+      result.readiness.requiringEvidence=result.readiness.requiringEvidence.filter(key=>key!==section.key);
+      if(!result.readiness.available.includes(section.key))result.readiness.available.push(section.key);
+    }
+  }
+  result.evidence.push(...evidence.map(row=>({...row,id:'P'+row.id,
+    industry:row.path[0],category:row.path[1],product:row.path[2],variety:row.path[3],classification:'Reviewed positioning evidence'})));
+  return result;
 }
 
 async function writeVersion(db,{id,actor,config,result,version,action}) {
@@ -68,18 +104,21 @@ async function authorized(db,actor,id,version,edit=false) {
 
 export async function initializeReports(db) {
   for (const [key,included] of Object.entries(templates)) {
-    await db.query('INSERT INTO intelligence_templates VALUES($1,$2,$3) ON CONFLICT DO NOTHING',
+    await db.query('INSERT INTO intelligence_templates VALUES($1,$2,$3) ON CONFLICT (key) DO UPDATE SET sections=excluded.sections',
       [key,key==='executive'?'Executive Business Report':'Comprehensive Intelligence Report',included]);
   }
   const original=Buffer.from((await readFile(new URL('./original-forecast.b64',import.meta.url),'utf8')).trim(),'base64');
   await db.query(`INSERT INTO research_imports(fingerprint,filename,original,result)
     VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`,[hash(original),'Keyword Forecasts 2026-12-06 at 00_26_48.csv',original,{kind:'forecast',migration:'Original archived forecast'}]);
   const inserted=await db.query('INSERT INTO intelligence_reports(id,title) VALUES($1,$2) ON CONFLICT DO NOTHING',[caseId,'Biryani Market Intelligence']);
-  if (inserted.rowCount) {
+  const existing=await db.query('SELECT max(version) AS version FROM intelligence_versions WHERE report_id=$1',[caseId]);
+  const prior=existing.rows[0].version;
+  const migration=await db.query("INSERT INTO migrations VALUES ('positioning-case-report-v1') ON CONFLICT DO NOTHING");
+  if (inserted.rowCount || (prior===1 && migration.rowCount)) {
     const config=settings({path:['Indian Non-Veg Restaurants','Rice dishes','Biryani'],geography:'Australia',
       title:'Biryani Market Intelligence',type:'product',audience:'internal'});
     const result=await build(db,{admin:true},config);
-    await writeVersion(db,{id:caseId,actor:null,config,result,version:1,action:'Acceptance case study'});
+    await writeVersion(db,{id:caseId,actor:null,config,result,version:prior===1?2:1,action:'Acceptance case study'});
   }
 }
 

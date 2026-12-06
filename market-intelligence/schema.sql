@@ -137,3 +137,73 @@ SELECT id AS observation_id,
   coalesce(nullif(payload->>'reportedPeriod',''),period) AS forecast_period,
   coalesce(nullif(payload->'forecast'->>'Location',''),nullif(payload->>'geo','Unspecified')) AS geographic_scope
 FROM observations WHERE kind='forecast';
+
+CREATE TABLE IF NOT EXISTS positioning_evidence (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  path text[] NOT NULL REFERENCES taxonomy(path),
+  kind text NOT NULL,
+  subject text NOT NULL,
+  source text NOT NULL,
+  source_ref text NOT NULL,
+  source_policy text NOT NULL,
+  rights_note text NOT NULL,
+  observed_on date NOT NULL,
+  expires_on date,
+  geography text,
+  geography_type text,
+  visibility text NOT NULL CHECK (visibility IN ('team','private')),
+  state text NOT NULL CHECK (state IN ('staff observation','verified source-backed','client-confirmed','research hypothesis','conflicting evidence')),
+  details jsonb NOT NULL,
+  fingerprint text NOT NULL,
+  researcher text REFERENCES staff(email),
+  verified_by text REFERENCES staff(email),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (visibility,fingerprint,researcher)
+);
+CREATE INDEX IF NOT EXISTS positioning_evidence_topic ON positioning_evidence(path,kind,observed_on DESC);
+CREATE TABLE IF NOT EXISTS positioning_audit (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  actor text REFERENCES staff(email),
+  path text[] NOT NULL,
+  action text NOT NULL,
+  target text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS positioning_tasks (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  path text[] NOT NULL REFERENCES taxonomy(path),
+  stage text NOT NULL,
+  title text NOT NULL,
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','in progress','awaiting verification','complete','not applicable')),
+  evidence_id bigint REFERENCES positioning_evidence(id),
+  reason text,
+  assignee text REFERENCES staff(email),
+  updated_by text REFERENCES staff(email),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  due_on date,
+  UNIQUE(path,stage,title)
+);
+CREATE TABLE IF NOT EXISTS positioning_resume (
+  email text PRIMARY KEY REFERENCES staff(email),
+  task_id bigint NOT NULL REFERENCES positioning_tasks(id)
+);
+CREATE TABLE IF NOT EXISTS positioning_product_identity (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  canonical_name text NOT NULL,
+  canonical_key text NOT NULL UNIQUE,
+  aliases text[] NOT NULL DEFAULT '{}',
+  attributes text[] NOT NULL DEFAULT '{}'
+);
+CREATE TABLE IF NOT EXISTS positioning_product_links (
+  path text[] PRIMARY KEY REFERENCES taxonomy(path),
+  product_id bigint NOT NULL REFERENCES positioning_product_identity(id)
+);
+CREATE TABLE IF NOT EXISTS positioning_strategy (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  owner text NOT NULL REFERENCES staff(email),
+  path text[] NOT NULL REFERENCES taxonomy(path),
+  title text NOT NULL,
+  assessment jsonb NOT NULL,
+  evidence_ids bigint[] NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);

@@ -8,7 +8,8 @@ export const sections = {
   trends:'Market trends and seasonality', supply:'Competition and market supply',
   matrix:'Market opportunity matrix', opportunities:'Commercial opportunities',
   positioning:'Business positioning', marketing:'Marketing recommendations',
-  roadmap:'90-day roadmap', gaps:'Research gaps and next steps', appendix:'Evidence and methodology',
+  roadmap:'90-day roadmap', preferences:'Customer preferences and reputation', authority:'Experts, influencers and heritage',
+  benchmark:'Product benchmarking', performance:'How to measure progress', gaps:'Research gaps and next steps', appendix:'Evidence and methodology',
 };
 export const types = {
   industry:'Industry Intelligence Report', category:'Category Intelligence Report',
@@ -18,7 +19,7 @@ export const types = {
 };
 export const audiences = {internal:'Internal Research and Intelligence',client:'Client Business Report',management:'Management and Strategic Planning'};
 export const templates = {
-  executive:['summary','products','geography','opportunities','positioning','marketing','roadmap','gaps'],
+  executive:['summary','products','geography','opportunities','positioning','marketing','roadmap','performance','gaps'],
   comprehensive:Object.keys(sections),
 };
 export const geoLevels=['country','state','city','suburb'];
@@ -69,7 +70,7 @@ export function settings(input={}) {
   const format=Object.hasOwn(templates,input.format)?input.format:audience==='internal'?'comprehensive':'executive';
   const path=scopePath(input.path || []);
   const period=tag(input.period,40), comparison=tag(input.comparison,40);
-  const selected=Array.isArray(input.sections)?tags(input.sections,17).filter(key=>Object.hasOwn(sections,key)):templates[format];
+  const selected=Array.isArray(input.sections)?tags(input.sections,32).filter(key=>Object.hasOwn(sections,key)):templates[format];
   if (!selected.length) fail('Select at least one report section.');
   if (comparison && (!period || comparison===period)) fail('Choose a distinct comparison period.');
   return {type,audience,format,path,period,comparison,sections:selected,
@@ -254,6 +255,11 @@ export function model(config,data) {
       'Days 31–60 · Publish a product page and test one measurable intent-led campaign.',
       'Days 61–90 · Evaluate enquiries and order conversion before expanding.',
       'Monthly · Refresh comparable keyword evidence and review growth, coverage and risks.']},
+    preferences:{lines:['No report-eligible review samples are linked to this scope. Code permitted feedback and record sample limitations before inferring preferences.']},
+    authority:{lines:['Document credentials, capture dates, source permissions and transferable practices before using expert, influencer or heritage evidence.']},
+    benchmark:{lines:['Use an authorised benchmark reference and a defined assessment method. Visual evidence can support presentation observations; taste requires separate evidence.']},
+    performance:{lines:['Record the baseline period, reporting channel, definitions and data source before launching a test.',
+      'Review discoverability, enquiries, completed orders and customer feedback as separate measures.']},
     gaps:{lines:gapLines.length?gapLines:['No gaps surfaced by the current scope rules. Review evidence quality before drawing commercial conclusions.']},
     appendix:{lines:[comparability,'Historical readings are deduplicated by keyword, search origin, period and source. The newest saved revision is used.',
       'Coverage denominator is the count of distinct library keywords matching the selected topic and optional keywords. Archived prototypes and forecasts do not count.',

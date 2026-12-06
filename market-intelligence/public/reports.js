@@ -289,6 +289,15 @@ function showDocument(report) {
     if(section.nodes?.length) card.append(hierarchyTree(section.nodes,Math.min(...section.nodes.map(node=>node.path.length))));
     else card.append(...section.lines.map(line=>element('p',line)));
     if (section.chart?.length) card.append(drawChart(section.chart));
+    if(section.illustration==='biryani-commons') {
+      const figure=element('figure'),photo=document.createElement('img');
+      photo.src='/positioning-assets/biryani.jpg';photo.alt='Illustrative chicken biryani presentation';
+      photo.width=330;photo.style.maxWidth='100%';
+      const credit=element('figcaption','Illustrative photo · ');
+      const source=element('a','Chinchu.c, Wikimedia Commons (CC BY-SA 4.0, resized)');
+      source.href='https://commons.wikimedia.org/wiki/File:Chicken_Biryani_in_plate.jpg';
+      credit.append(source);figure.append(photo,credit);card.append(figure);
+    }
     if (section.matrix) card.append(matrixChart(section.matrix));
     if (section.comparison?.length) card.append(comparisonChart(section.comparison));
     if (section.coordinates?.length) card.append(coordinatePlot(section.coordinates));

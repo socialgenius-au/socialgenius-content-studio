@@ -41,3 +41,25 @@ Open **Intelligence Reports** to scope a report, inspect evidence readiness and 
 The reporting importer archives original CSV/TSV bytes, validates recognized headers and saves a quarantine log alongside accepted observation records. The original initial forecast is retained byte-for-byte. Administrator, creator, researcher, reviewer and restricted client-viewer roles use the existing staff login. Assign a client role to a separately created user account, then grant a specific saved client report version. Reporting data never becomes public.
 
 Reports save their original scope, section content and observation evidence against each version. Edits and refreshes produce new versions. An export refers to a version and is recorded in export history. The existing PostgreSQL acceptance smoke test covers report versioning, partial research, validation, charts' data and access controls.
+
+## Market & Positioning Intelligence Centre
+
+Use **Command Centre** to reach the new topic workspaces. The existing staff and
+topic assignments apply to evidence and journeys. Observations record the
+original source reference, policy basis, date and visibility. Evidence with an
+elapsed permission expiry is excluded from workspace and strategy reads.
+Private evidence and strategy assessments are available only to their authors.
+Source integrations are manual: record permitted excerpts as derived aspect codes,
+never names or copied review text. The optional review helper runs in the browser.
+
+An administrator or assigned reviewer can verify shared observations. Research
+tasks link relevant evidence and need a stated reason when inapplicable. The
+Biryani case journey is seeded without inventing results. Reports may include
+reviewed shared evidence that has an eligible source policy and no expiry;
+private or expiring source records are excluded. Strategy JSON is the handoff
+format for future Content Studio integration. Existing prospecting, reports and
+imports continue to use their existing routes.
+
+Illustrative photograph: [Chicken Biryani in plate](https://commons.wikimedia.org/wiki/File:Chicken_Biryani_in_plate.jpg)
+by Chinchu.c, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+The app uses a resized copy under the same license.
