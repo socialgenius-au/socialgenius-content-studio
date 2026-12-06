@@ -1,3 +1,4 @@
+import {mergeAutomatedResearch,readAutomatedResearch} from '../automated-research/routes.mjs';
 import {auburnBusinessReport,auburnPilotId,auburnTitle,auburnTopic,loadAuburnPilot} from './auburn-pilot.mjs';
 import {reviewSummary} from '../positioning/model.mjs';
 import {randomUUID} from 'node:crypto';
@@ -76,6 +77,7 @@ async function build(db,actor,config) {
   }
   result.evidence.push(...permittedEvidence.map(row=>({...row,id:'P'+row.id,
     industry:row.path[0],category:row.path[1],product:row.path[2],variety:row.path[3],classification:'Reviewed positioning evidence'})));
+  if(config.automatedResearch) mergeAutomatedResearch(result,await readAutomatedResearch(db,config),config);
   return result;
 }
 

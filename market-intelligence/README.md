@@ -102,3 +102,30 @@ consistency; reviewer confirmation supplies the independent identity check.
 Use the existing research-file workflow for a genuine geographical Keyword
 Planner or Trends export. Keep the original file, origin and month. A saved
 case is not re-labelled when broader evidence is added.
+
+## Automated public-source research
+
+Applying current-month criteria in the 18-chapter report starts research
+under the existing creator and topic permissions. Results are saved by scope
+in PostgreSQL and reused for seven days. A failed or empty run waits
+15 minutes before another external request. The acceptance service allows
+20 collection runs per Sydney day; each uses up to one OpenStreetMap Overpass
+request and two public publisher websites. There are no paid-provider calls.
+
+Directory candidates use named local search and applicable OpenStreetMap
+category tags. The radius is a discovery sample and does not establish exact
+suburb boundaries or complete coverage. Publisher evidence records an
+explicit locality/postcode match where the design exposes a suburb or CBD
+postcode. The collector respects robots restrictions, checks public DNS
+destinations at each hop and extracts limited publisher data. It retains
+source links and attribution. See Research & evidence for attempted sources,
+failures and staff alternatives. Exact Google identifiers, independent review
+samples and Sydney demand still use their separately authorised evidence
+workflows. Historical months use eligible saved imports.
+
+The optional acceptance smoke script drives the actual report form in Chromium
+using two fresh business scopes and reports provider outcomes. It uses the
+acceptance database, an ephemeral creator and a local-only server process.
+Run it only in acceptance with `SGMI_ACCEPTANCE_TEST=1` and
+`SGMI_BROWSER_PACKAGES` pointing to a directory containing Playwright and
+the Sparticuz Chromium package.

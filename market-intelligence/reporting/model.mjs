@@ -75,10 +75,13 @@ export function settings(input={}) {
   if (comparison && (!period || comparison===period)) fail('Choose a distinct comparison period.');
   const publicMarket=input.publicMarket===true;
   const geography=tag(input.geography,150);
-  if (publicMarket && (path.length<3 || !sampleMonth.test(period) || !/^(Greater Sydney|Western Sydney|South Western Sydney|Northern Sydney|Inner West|Eastern Suburbs|Southern Sydney|Canterbury–Bankstown|Northern Beaches|Sydney CBD|Auburn|Lakemba|Parramatta|Harris Park|Wentworthville|Toongabbie|Lidcombe)$/.test(geography))) {
+  if (publicMarket && (path.length<(input.automatedResearch===true?1:3) || !sampleMonth.test(period) || !/^(Greater Sydney|Western Sydney|South Western Sydney|Northern Sydney|Inner West|Eastern Suburbs|Southern Sydney|Canterbury–Bankstown|Northern Beaches|Sydney CBD|Auburn|Lakemba|Parramatta|Harris Park|Wentworthville|Toongabbie|Lidcombe)$/.test(geography))) {
     fail('Select a library product, a Sydney geography and an observation month.');
   }
   return {type,audience,format,path,period,comparison,sections:selected,publicMarket,
+    automatedResearch:publicMarket && input.automatedResearch===true,
+    researchBusiness:publicMarket?tag(input.researchBusiness,100):'',
+    researchWebsite:publicMarket?tag(input.researchWebsite,400):'',
     title:tag(input.title) || [path.at(-1),types[type]].filter(Boolean).join(' · '),
     client:tag(input.client),classification:['Confidential','Internal','Client distribution'].includes(input.classification)?input.classification:'Confidential',
     geography,

@@ -140,26 +140,40 @@ function invalidate() {
 }
 
 $('applyLibrary').addEventListener('click', async () => {
+  const business=$('mode').value==='Existing business'?$('biz').value.trim():'';
+  const website=business?$('bizweb').value.trim():'';
+  if ($('mode').value==='Existing business'&&!business) return libraryStatus('Enter the full business name.');
+  if (website&&!$('bizweb').checkValidity()) return libraryStatus('Enter a complete public website URL.');
   if (!$('topic').value || !$('period').value) return libraryStatus('Select a library topic and observation month.');
   invalidate();
   const generation = requestGeneration;
-  const configuration = {publicMarket:true, path:JSON.parse($('topic').value), geography:$('geo').value,
-    period:$('period').value, format:'comprehensive', title:$('topic').selectedOptions[0].dataset.label + ' Market Intelligence'};
+  const configuration = {publicMarket:true, automatedResearch:true,researchBusiness:business,researchWebsite:website,path:JSON.parse($('topic').value), geography:$('geo').value,
+    period:$('period').value, format:'comprehensive', title:(business||$('topic').selectedOptions[0].dataset.label) + ' Market Intelligence'};
   apply();
-  libraryStatus('Retrieving research for ' + configuration.geography + '…');
+  libraryStatus('Checking saved evidence and researching public sources for ' + configuration.geography + '…');
   try {
+    let collection=await libraryRequest('reports/collect', configuration);
+    for(let retry=0; collection.status==='running' && retry<3 && generation===requestGeneration;retry++){
+      await new Promise(resolve=>setTimeout(resolve,6000));
+      if(generation!==requestGeneration)return;
+      collection=await libraryRequest('reports/collect', configuration);
+    }
     const result = await libraryRequest('reports/preview', configuration);
     if (generation !== requestGeneration) return;
     renderLibraryReport(result);
     activeConfiguration = configuration;
     $('saveReport').disabled = false;
-    libraryStatus('Preliminary report loaded. Check section-level evidence before sharing.');
+    libraryStatus(collection.status==='completed'?(collection.observations?'Research complete · '+collection.observations+' source records collected. Review evidence coverage.':
+      'Research attempted. No qualifying observations returned. See Research & evidence for source outcomes.'):
+      collection.status==='reused'?'Existing research reused · '+collection.observations+' source records. Review evidence coverage.':
+      collection.message || (collection.status==='limit'?'Daily public-source quota reached. Showing available evidence.':'Showing available evidence. Public-source research is still in progress.'));
   } catch (error) {
     if (generation === requestGeneration) libraryStatus(error.message);
   }
 });
 
 controls.addEventListener('change', () => {
+  $('bizwebLabel').hidden=$('mode').value!=='Existing business';
   invalidate();
   syncTopic();
   reportPayload = null;
@@ -169,6 +183,8 @@ controls.addEventListener('change', () => {
 $('clearLibrary').addEventListener('click', () => {
   $('topic').selectedIndex = $('geo').selectedIndex = 0;
   $('period').value = '';
+  $('mode').selectedIndex=0;
+  $('biz').value=$('bizweb').value='';
   selectScopeValue('industry','');
   selectScopeValue('product','');
   controls.dispatchEvent(new Event('change'));
@@ -239,7 +255,7 @@ async function initializeLibrary() {
     const catalog = await libraryRequest('reports/catalog');
     if (catalog.client) return libraryStatus('Open your assigned report from Saved reports.');
     const labels = new Map(catalog.taxonomy.map(node => [JSON.stringify(node.path), node.label]));
-    for (const node of catalog.taxonomy.filter(node => node.path.length >= 3)) {
+    for (const node of catalog.taxonomy) {
       const label = node.path.map((_, index) => labels.get(JSON.stringify(node.path.slice(0,index+1)))).join(' / ');
       const option = new Option(label,JSON.stringify(node.path));
       option.dataset.label = node.label;
@@ -250,4 +266,5 @@ async function initializeLibrary() {
     libraryStatus(error.message);
   }
 }
+$('bizwebLabel').hidden=$('mode').value!=='Existing business';
 initializeLibrary();

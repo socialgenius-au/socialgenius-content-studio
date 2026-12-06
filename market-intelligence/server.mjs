@@ -1,3 +1,4 @@
+import {addAutomatedResearchRoutes,initializeAutomatedResearch} from './automated-research/routes.mjs';
 import express from 'express';
 import { rateLimit } from 'express-rate-limit';
 import pg from 'pg';
@@ -72,6 +73,12 @@ await write(async db => {
 });
 
 await write(initializePositioning);
+await write(async db=>{
+  await initializeAutomatedResearch(db);
+  for(const path of [['Dental Services','General dentistry','Dental check-up'],
+    ['Beauty and Wellness','Hair salons','Hairdressing'],['Fitness','Training','Personal training'],
+    ['Real Estate','Property services','Property management']])await addScope(db,path);
+});
 const reviewedPilot=await write(initializeReports);
 console.info('Reviewed Auburn report stored in PostgreSQL',reviewedPilot);
 
@@ -171,6 +178,7 @@ app.use('/api',(req,res,next)=>{
   next();
 });
 app.get('/api/session',(req,res) => res.json(req.staff));
+addAutomatedResearchRoutes(app,{write});
 addReportRoutes(app,{pool,transaction,write});
 addPositioningRoutes(app,{pool,transaction,write});
 addResearchImportRoutes(app,{pool,write});
@@ -317,5 +325,5 @@ app.use((error,req,res,next) => {
   if (status === 500) console.error(error.code || error.name, error.message);
   res.status(status).json({error: status === 500 ? 'The request could not be completed.' : error.message});
 });
-const server = app.listen(Number(process.env.PORT || 3000),'0.0.0.0');
+const server = app.listen(Number(process.env.PORT || 3000),local?'127.0.0.1':'0.0.0.0');
 for (const signal of ['SIGTERM','SIGINT']) process.once(signal, () => server.close(() => pool.end()));
