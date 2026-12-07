@@ -49,13 +49,18 @@ try {
   const config={path,topicLabels:labels,automatedResearch:true,publicMarket:true,
     geography:'Auburn',period:month(),format:'comprehensive',researchDepth:'snapshot',title:'Auburn NSW 2144 · Butcher acquisition acceptance'};
   console.info('ACQUISITION criteria',JSON.stringify(config));
-  const websiteConfig={...config,path:['general takeaways','lebanese restaurants'],researchBusiness:'Auburn Kebab House'};
-  const website='https://auburnkebabhouse.com.au/';
-  const siteProbe=readPublicWebsite(website).then(data=>{
-    const records=websiteRecords(data,websiteConfig,makePlan(websiteConfig));
-    console.info('ACQUISITION website probe',JSON.stringify({method:'GET',website,status:200,structuredRecords:data.items.length,
-      extracted:records.map(({subject,observation,source_ref})=>({subject,observation,source_ref}))}));
-  }).catch(error=>console.info('ACQUISITION website probe',JSON.stringify({method:'GET',website,error:error.message})));
+  const websiteConfig={...config,researchBusiness:'99 Butchery',researchWebsite:'https://www.99butchery.com.au/',
+    title:'99 Butchery · Publisher website evidence'};
+  const siteProbe=(async()=>{
+    try {
+      const data=await readPublicWebsite(websiteConfig.researchWebsite);
+      const records=websiteRecords(data,websiteConfig,makePlan(websiteConfig));
+      console.info('ACQUISITION publisher probe',JSON.stringify({method:'GET',website:websiteConfig.researchWebsite,status:200,
+        structuredRecords:data.items.length,extracted:records}));
+    } catch(error) {
+      console.info('ACQUISITION publisher probe',JSON.stringify({method:'GET',website:websiteConfig.researchWebsite,error:error.message}));
+    }
+  })();
   const headers={Origin:origin};
   const invoke=(route,data)=>context.request.post(origin+'/api/reports'+route,{headers,data,timeout:65000});
   const start=await invoke('/collect',config);
@@ -101,6 +106,27 @@ try {
       await page.close();
     }
     console.info('ACQUISITION displayed and reused',JSON.stringify({cached,reports}));
+  }
+  const websiteRun=await invoke('/collect',websiteConfig);
+  const websiteRunResult=await websiteRun.json();
+  console.info('ACQUISITION publisher collector',JSON.stringify({status:websiteRun.status(),result:websiteRunResult}));
+  if(websiteRun.ok()){
+    const check=await invoke('/preview',websiteConfig);
+    const document=await check.json();
+    const identities=document.evidence?.filter(row=>row.kind==='identity')||[];
+    console.info('ACQUISITION publisher report evidence',JSON.stringify(identities));
+    if(identities.length){
+      const saved=await invoke('',websiteConfig);
+      assert.equal(saved.status(),201);
+      const record=await saved.json();
+      await pool.query('UPDATE intelligence_reports SET owner=NULL WHERE id=$1 AND owner=$2',[record.id,email]);
+      await pool.query('UPDATE intelligence_versions SET actor=NULL WHERE report_id=$1 AND actor=$2',[record.id,email]);
+      const page=await context.newPage();
+      await page.goto(origin+'/market-report/?report='+record.id+'&version=1');
+      await page.locator('#c4').waitFor({state:'attached'});
+      for(const item of identities)assert.ok((await page.locator('#c4').textContent()).includes(item.subject));
+      console.info('ACQUISITION publisher report displayed',JSON.stringify({id:record.id,storedEvidence:record.evidence.length,displayed:identities.length}));
+    }
   }
 } finally {
   await browser?.close();

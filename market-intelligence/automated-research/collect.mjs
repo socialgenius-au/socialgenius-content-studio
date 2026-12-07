@@ -93,11 +93,13 @@ export function websiteRecords(page,config,plan,labelHint='') {
   if(unique.size===0&&target&&plan.postcode&&page.visible) {
     const businessHeading=[page.title,...page.headings].some(title=>(' '+searchTerms(title)+' ').includes(' '+target+' '));
     const locality=searchTerms(config.geography);
-    const address=new RegExp('(?:^| )'+locality+' (?:nsw|new south wales) '+plan.postcode+'(?: |$)');
+    const address=new RegExp('(?:^| )'+locality+' (?:nsw |new south wales )?'+plan.postcode+'(?: |$)');
     if(businessHeading&&address.test(searchTerms(page.visible))) {
+      const street=new RegExp('\\b(\\d+[A-Za-z]?(?:[–-]\\d+)?\\s+(?:[A-Za-z]+\\s+){1,5}(?:Street|St|Road|Rd|Avenue|Ave|Lane|Ln|Parade|Pde))[, ]+'+
+        config.geography+'[, ]+(?:(?:NSW|New South Wales)[, ]+)?'+plan.postcode+'\\b','i').exec(page.visible);
       return [{kind:'identity',subject:compact(labelHint||config.researchBusiness),source:'Publisher website · title and address text',
-        source_ref:page.url,observation:'Matching trading name and locality text · '+config.geography+' NSW '+plan.postcode,
-        limitation:'Separate on-page matching signals. Exact street address, ownership and Google Place ID require independent corroboration.'}];
+        source_ref:page.url,observation:street?'Publisher-listed address · '+street[0]:'Matching trading name and locality text · '+config.geography+' NSW '+plan.postcode,
+        limitation:'Publisher address evidence. Independent ownership, current trading and Google Place ID require corroboration.'}];
     }
   }
   if(unique.size!==1)return [];
@@ -201,11 +203,18 @@ export async function collectResearch(config) {
     ...candidates.filter(row=>row.website)];
   const approvedSites=[...new Map(websites.map(row=>[row.website,row])).values()].slice(0,plan.websiteLimit);
   const results=await Promise.allSettled(approvedSites.map(async row=>
-    websiteRecords(await readPublicWebsite(row.website),config,plan,row.label)));
+    {const page=await readPublicWebsite(row.website);
+      return {items:page.items.length,records:websiteRecords(page,config,plan,row.label)};
+    }));
   const records=candidates.map(row=>({kind:'candidate',subject:row.label,source:row.source,source_ref:row.source_ref,
     observation:[row.category,row.location,row.exact?'exact name candidate':'directory candidate'].filter(Boolean).join(' · '),limitation:row.limitation}));
   for(const [i,result] of results.entries()){
-    if(result.status==='fulfilled'&&result.value.length)records.push(...result.value);
+    const trace={provider:'Publisher website',method:'GET',endpoint:approvedSites[i].website,httpStatus:result.status==='fulfilled'?200:null,
+      rawCount:result.status==='fulfilled'?result.value.items:0,
+      accepted:result.status==='fulfilled'?result.value.records.length:0,
+      error:result.status==='rejected'?result.reason.message:undefined};
+    providerTrace.push(trace);
+    if(result.status==='fulfilled'&&result.value.records.length)records.push(...result.value.records);
     else issues.push(new URL(approvedSites[i].website).hostname+': '+(result.status==='rejected'?result.reason.message:
       'No unambiguous, geographically matching business markup.'));
   }
