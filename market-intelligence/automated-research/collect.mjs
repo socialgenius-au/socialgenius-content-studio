@@ -193,7 +193,8 @@ export async function collectResearch(config) {
           'Address is outside selected locality':'Duplicate, excluded product, invalid identifier or sample limit';
         return {id:item.id,name:compact(t.name),reason};
       }).slice(0,20);
-      break;
+      if(candidates.length)break;
+      issues.push(new URL(endpoint).hostname+': no eligible directory candidates; trying alternate source.');
     } catch(error) {
       trace.error=error.message==='fetch failed'?(error.cause?.code||'network request failed'):error.message;
       issues.push(new URL(endpoint).hostname+': '+trace.error);
