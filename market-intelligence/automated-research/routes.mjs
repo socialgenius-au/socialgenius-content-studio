@@ -6,7 +6,7 @@ import {collectResearch} from './collect.mjs';
 
 const currentMonth=()=>month();
 const collectionVersion='public-web-v3';
-const digest=config=>hash(JSON.stringify([config.path,config.geography,config.period,config.researchBusiness.toLowerCase(),config.researchWebsite,...(config.researchDepth==='detailed'?[]:[config.researchDepth])]));
+const digest=config=>hash(JSON.stringify([config.path,config.geography,config.period,config.researchBusiness.toLowerCase(),config.researchWebsite,...(config.researchDepth&&config.researchDepth!=='detailed'?[config.researchDepth]:[]),...(config.geography==='Greater Sydney'?['city-envelope-v1']:[])]));
 const canResearch=staff=>staff.admin||staff.role==='creator';
 
 export function initializeAutomatedResearch(db) {
@@ -112,7 +112,7 @@ export function mergeAutomatedResearch(result,scan,config) {
   display('discoverability','Public web presence',identities,'A branch-specific public website could not be corroborated automatically.');
   display('ratings','Publisher-reported reputation',ratings,'Permitted customer-rating evidence is unavailable.');
   const geography=ensure('geography','Discovery geography');
-  geography.lines.push('Directory discovery used the selected Sydney reference point. Exact suburb attribution requires address evidence.');
+  geography.lines.push(config.geography==='Greater Sydney'?'City-wide directory discovery uses a metropolitan envelope and can include surrounding locations. Check each address before attributing it to Sydney.':'Directory discovery used the selected Sydney reference point. Exact suburb attribution requires address evidence.');
   if(offers.length) {
     const refs=offers.map(row=>row.id).slice(0,5);
     const action='Check current prices and conditions for the observed offers before using them in comparisons or campaign copy.';

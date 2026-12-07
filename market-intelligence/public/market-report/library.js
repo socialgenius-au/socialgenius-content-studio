@@ -16,6 +16,24 @@ const unavailable = {
 const pageQuery = new URLSearchParams(location.search);
 const libraryStatus = message => { $('libraryStatus').textContent = message; };
 const topicFields=['industry','category','product','variation'];
+const sydneyAreas={
+  'Western Sydney':[['Auburn','Auburn NSW 2144'],['Lidcombe'],['Parramatta'],['Harris Park'],['Wentworthville'],['Toongabbie']],
+  'South Western Sydney':[],'Northern Sydney':[],'Inner West':[],'Eastern Suburbs':[],'Southern Sydney':[],
+  'Canterbury–Bankstown':[['Lakemba']],'Northern Beaches':[],'Sydney CBD':[],
+};
+function syncGeography() {
+  const area=$('geoArea').value;
+  const suburb=$('geoSuburb').value;
+  const entries=sydneyAreas[area]||[];
+  $('geoSuburb').replaceChildren(new Option(area?'All suburbs in '+area:'All Sydney suburbs',''),
+    ...entries.map(([value,label])=>new Option(label||value,value)));
+  $('geoSuburb').value=entries.some(([value])=>value===suburb)?suburb:'';
+  $('geoSuburb').disabled=!entries.length;
+  $('geo').value=$('geoSuburb').value||area||$('geoCity').value;
+}
+for(const area of Object.keys(sydneyAreas))$('geoArea').append(new Option(area,area));
+syncGeography();
+
 let taxonomy=[];
 const topicKey=value=>value.normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase();
 
@@ -187,6 +205,7 @@ $('applyLibrary').addEventListener('click', async () => {
 
 for(const field of topicFields) $(field).addEventListener('input',suggestTopics);
 controls.addEventListener('change', () => {
+  syncGeography();
   $('bizwebLabel').hidden=$('mode').value!=='Existing business';
   invalidate();
   suggestTopics();
@@ -195,7 +214,8 @@ controls.addEventListener('change', () => {
   libraryStatus('Criteria changed. Apply the selection to retrieve research.');
 });
 $('clearLibrary').addEventListener('click', () => {
-  $('geo').selectedIndex = 0;
+  $('geoArea').value=$('geoSuburb').value='';
+  syncGeography();
   $('depth').value='Detailed';
   $('period').value = '';
   $('mode').selectedIndex=0;

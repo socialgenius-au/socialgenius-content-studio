@@ -49,7 +49,11 @@ try {
   assert.equal(await page.locator('#biz').isVisible(),false);
   assert.equal(await page.locator('#bizweb').isVisible(),false);
   for(const [i,id] of ['industry','category','product'].entries())await page.locator('#'+id).fill(labels[i]);
-  await page.locator('#geo').selectOption('Auburn');
+  assert.equal(await page.locator('#geo').inputValue(),'Greater Sydney');
+  await page.locator('#geoArea').selectOption('Western Sydney');
+  assert.equal(await page.locator('#geo').inputValue(),'Western Sydney');
+  await page.locator('#geoSuburb').selectOption('Auburn');
+  assert.equal(await page.locator('#geo').inputValue(),'Auburn');
   await page.locator('#period').fill('2026-12');
   await page.locator('#depth').selectOption('Comprehensive');
   const collectedResponse=page.waitForResponse(response=>response.url().endsWith('/api/reports/collect'));

@@ -12,6 +12,8 @@ const centre={
   Wentworthville:[-33.807,150.974,1500,'2145'],Toongabbie:[-33.787,150.953,2100,'2146'],
   Lidcombe:[-33.864,151.047,2300,'2141'],
 };
+// Broad metropolitan discovery envelope, including outer Sydney and surrounds.
+const greaterSydneyBounds='(-34.42,149.97,-32.98,151.68)';
 const categories=[
   [/butcher|halal meat|meat shop/,'shop','butcher'],
   [/biryani|momos|restaurant|dosa|takeaway|cafe|food|catering|hospitality/,'amenity','restaurant|fast_food|cafe'],
@@ -34,13 +36,14 @@ export function makePlan(config) {
   const [pattern,tag,values]=categories.find(([candidate])=>candidate.test(config.path.join(' ')))??[];
   const business=searchTerms(config.researchBusiness);
   const topic=searchTerms(config.path.at(-1));
-  const around='(around:'+radius+','+lat+','+lon+')';
+  const cityWide=config.geography==='Greater Sydney';
+  const searchArea=cityWide?greaterSydneyBounds:'(around:'+radius+','+lat+','+lon+')';
   const namePattern=(business||topic).split(' ').filter(Boolean).join('.*');
-  const named=namePattern?'nwr["name"~'+JSON.stringify(namePattern)+',i]'+around+';':'';
-  const related=tag?'nwr["name"]["'+tag+'"~"^('+values+')$"]'+around+';':'';
+  const named=namePattern?'nwr["name"~'+JSON.stringify(namePattern)+',i]'+searchArea+';':'';
+  const related=tag?'nwr["name"]["'+tag+'"~"^('+values+')$"]'+searchArea+';':'';
   const limits={snapshot:[12,4,1],detailed:[40,12,2],comprehensive:[60,24,2]};
   const [directoryLimit,candidateLimit,websiteLimit]=limits[config.researchDepth]||limits.detailed;
-  return {postcode,radius,candidateLimit,websiteLimit,matchedCategory:pattern?.source||null,
+  return {postcode,radius,cityWide,candidateLimit,websiteLimit,matchedCategory:pattern?.source||null,
     query:'[out:json][timeout:8];('+named+related+');out tags '+directoryLimit+';'};
 }
 
@@ -181,7 +184,7 @@ export async function collectResearch(config) {
       'No unambiguous, geographically matching business markup.'));
   }
   return {records,issues,queries:[
-    'OpenStreetMap Overpass · business/topic name and eligible category tags within '+plan.radius/1000+' km of the selected reference point',
+    plan.cityWide?'OpenStreetMap Overpass · capped sample across the Greater Sydney metropolitan discovery envelope. It includes surrounds and is not an official boundary or a complete census.':'OpenStreetMap Overpass · business/topic name and eligible category tags within '+plan.radius/1000+' km of the selected reference point',
     ...approvedSites.map(row=>'Publisher structured data · '+new URL(row.website).hostname),
   ]};
 }
