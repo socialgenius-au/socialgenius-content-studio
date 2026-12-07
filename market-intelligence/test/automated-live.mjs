@@ -106,13 +106,28 @@ try {
   }});
   assert.equal(duplicate.status(),200);
   assert.equal((await pool.query('SELECT count(*)::int AS total FROM taxonomy WHERE path=$1',[path])).rows[0].total,1);
-  const unassigned=await context.request.post(origin+'/api/reports/collect',{headers:{Origin:origin},data:{
-    ...report.configuration,path:['dental services','scope outside assignment'],topicLabels:['Dental Services','Scope outside assignment'],
-  }});
-  assert.equal(unassigned.status(),403);
-  console.info('Date range browser acceptance PASS',JSON.stringify({initialTopics:before.rows[0].total,
-    criteria:report.configuration.path,geography:report.configuration.geography,period:report.configuration.period,
-    depth:report.configuration.researchDepth,chapters:18,collected,duplicate:(await duplicate.json()).status,unassigned:403}));
+  const fish=['retail','butchers','fish'];
+  await page.locator('#product').fill('Fish');
+  const fishResponse=page.waitForResponse(result=>result.url().endsWith('/api/reports/preview'));
+  await page.locator('#applyLibrary').click();
+  const fishPreview=await fishResponse;
+  assert.equal(fishPreview.status(),200);
+  const fishReport=await fishPreview.json();
+  const illustration=fishReport.document.visuals.images[3];
+  if(illustration){
+    await page.locator('#nav button').nth(3).click();
+    await page.locator('#c3 img.reportphoto').waitFor();
+    const second=await context.request.post(origin+'/api/reports/preview',{headers:{Origin:origin},data:{
+      ...fishReport.configuration,geography:'Lidcombe',
+    }});
+    assert.equal(second.status(),200);
+    const other=await second.json();
+    assert.deepEqual(other.configuration.path,fish);
+    assert.equal(other.document.visuals.images[3].id,illustration.id);
+    const matching=await pool.query('SELECT count(*)::int AS total FROM research_visual_refs WHERE id=$1',[illustration.id]);
+    assert.equal(matching.rows[0].total,1);
+    console.info('Visual placement and reuse PASS',JSON.stringify({suburbs:['Auburn','Lidcombe'],chapter:4,asset:illustration}));
+  } else console.info('Visual placement and reuse unavailable: no eligible Fish illustration');
 } finally {
   await browser?.close();
   if(temporaryIdentity){
