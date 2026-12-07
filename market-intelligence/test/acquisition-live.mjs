@@ -110,7 +110,10 @@ try {
       reports.push({id:report.id,storedEvidence:persisted.rows[0].count,displayedCandidates:automated.filter(item=>item.kind==='candidate').length});
       await page.close();
     }
-    console.info('ACQUISITION displayed and reused',JSON.stringify({cached,chicken,reports,verifiedAddresses:automated.filter(row=>row.verification==='source_address_and_category').length}));
+    const verified=automated.filter(row=>row.verification==='source_address_and_category');
+    const uniqueAddresses=new Set(verified.map(row=>row.observation.split(' · ')[1]?.toLowerCase()));
+    console.info('ACQUISITION displayed and reused',JSON.stringify({cached,chicken,reports,verifiedAddresses:uniqueAddresses.size}));
+    assert.ok(uniqueAddresses.size>=5,'Expected at least five distinct butcher addresses in Auburn NSW 2144');
   }
 } finally {
   await browser?.close();

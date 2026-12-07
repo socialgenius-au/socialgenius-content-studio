@@ -7,7 +7,7 @@ import {collectResearch} from './collect.mjs';
 
 const currentMonth=()=>month();
 const collectionVersion='public-web-v4';
-const digest=config=>hash(JSON.stringify([config.path,config.geography,config.period,config.researchBusiness.toLowerCase(),config.researchWebsite,...(config.researchDepth&&config.researchDepth!=='detailed'?[config.researchDepth]:[]),...(config.geography==='Greater Sydney'?['city-envelope-v1']:[]),...(isButcherScope(config.path)?['butcher-inspection-v3']:[])]));
+const digest=config=>hash(JSON.stringify([config.path,config.geography,config.period,config.researchBusiness.toLowerCase(),config.researchWebsite,...(config.researchDepth&&config.researchDepth!=='detailed'?[config.researchDepth]:[]),...(config.geography==='Greater Sydney'?['city-envelope-v1']:[]),...(isButcherScope(config.path)?['butcher-inspection-v4']:[])]));
 const canResearch=staff=>staff.admin||staff.role==='creator';
 
 export function initializeAutomatedResearch(db) {
