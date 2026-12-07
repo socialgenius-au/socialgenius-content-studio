@@ -28,3 +28,19 @@ async function load(){
   }catch(error){$('status').textContent=error.message;}
 }
 load();
+
+async function directoryActivity(){
+  try{
+    const response=await fetch('/api/research-acquisition');
+    if(!response.ok)return;
+    const {runs,paidApiCost,googlePlaces}=await response.json();
+    $('directory').replaceChildren(value('p','Paid API expenditure for these runs · $'+paidApiCost+' · '+googlePlaces),
+      ...runs.map(run=>{
+        const entry=document.createElement('details');
+        entry.append(value('summary',new Date(run.finished_at).toLocaleString('en-AU',{timeZone:'Australia/Sydney'})+
+          ' · '+run.stored+' observations stored'),value('pre',JSON.stringify(run.providers,null,2)));
+        return entry;
+      }));
+  }catch{ $('directory').textContent='Directory acquisition activity could not be loaded.'; }
+}
+directoryActivity();

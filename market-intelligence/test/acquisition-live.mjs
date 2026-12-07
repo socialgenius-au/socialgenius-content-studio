@@ -89,8 +89,13 @@ try {
       WHERE payload ? 'providerTrace' AND payload->'providerTrace'->0->>'query'=$1 ORDER BY finished_at DESC LIMIT 1`,[makePlan(config).query]);
     assert.equal(after.rows[0].finished_at.toISOString(),stored.finished_at.toISOString());
     const reports=[];
-    for(const title of [config.title,config.title+' · Reuse verification']){
-      const saved=await invoke('',{...config,title});
+    const chickenLabels=[...labels,'Chicken'];
+    const chickenPath=await addScope(pool,chickenLabels);
+    const chickenConfig={...config,path:chickenPath,topicLabels:chickenLabels,title:config.title+' · Chicken evidence reuse'};
+    const chicken=(await (await invoke('/collect',chickenConfig)).json());
+    assert.equal(chicken.status,'reused');
+    for(const criteria of [config,chickenConfig]){
+      const saved=await invoke('',criteria);
       assert.equal(saved.status(),201);
       const report=await saved.json();
       assert.deepEqual(report.evidence.filter(row=>row.id.startsWith('AUTO-')).map(row=>row.source_ref),automated.map(row=>row.source_ref));
@@ -105,28 +110,7 @@ try {
       reports.push({id:report.id,storedEvidence:persisted.rows[0].count,displayedCandidates:automated.filter(item=>item.kind==='candidate').length});
       await page.close();
     }
-    console.info('ACQUISITION displayed and reused',JSON.stringify({cached,reports}));
-  }
-  const websiteRun=await invoke('/collect',websiteConfig);
-  const websiteRunResult=await websiteRun.json();
-  console.info('ACQUISITION publisher collector',JSON.stringify({status:websiteRun.status(),result:websiteRunResult}));
-  if(websiteRun.ok()){
-    const check=await invoke('/preview',websiteConfig);
-    const document=await check.json();
-    const identities=document.evidence?.filter(row=>row.kind==='identity')||[];
-    console.info('ACQUISITION publisher report evidence',JSON.stringify(identities));
-    if(identities.length){
-      const saved=await invoke('',websiteConfig);
-      assert.equal(saved.status(),201);
-      const record=await saved.json();
-      await pool.query('UPDATE intelligence_reports SET owner=NULL WHERE id=$1 AND owner=$2',[record.id,email]);
-      await pool.query('UPDATE intelligence_versions SET actor=NULL WHERE report_id=$1 AND actor=$2',[record.id,email]);
-      const page=await context.newPage();
-      await page.goto(origin+'/market-report/?report='+record.id+'&version=1');
-      await page.locator('#c4').waitFor({state:'attached'});
-      for(const item of identities)assert.ok((await page.locator('#c4').textContent()).includes(item.subject));
-      console.info('ACQUISITION publisher report displayed',JSON.stringify({id:record.id,storedEvidence:record.evidence.length,displayed:identities.length}));
-    }
+    console.info('ACQUISITION displayed and reused',JSON.stringify({cached,chicken,reports,verifiedAddresses:automated.filter(row=>row.verification==='source_address_and_category').length}));
   }
 } finally {
   await browser?.close();

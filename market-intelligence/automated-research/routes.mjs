@@ -7,7 +7,7 @@ import {collectResearch} from './collect.mjs';
 
 const currentMonth=()=>month();
 const collectionVersion='public-web-v4';
-const digest=config=>hash(JSON.stringify([config.path,config.geography,config.period,config.researchBusiness.toLowerCase(),config.researchWebsite,...(config.researchDepth&&config.researchDepth!=='detailed'?[config.researchDepth]:[]),...(config.geography==='Greater Sydney'?['city-envelope-v1']:[]),...(isButcherScope(config.path)?['butcher-bbox-v2']:[])]));
+const digest=config=>hash(JSON.stringify([config.path,config.geography,config.period,config.researchBusiness.toLowerCase(),config.researchWebsite,...(config.researchDepth&&config.researchDepth!=='detailed'?[config.researchDepth]:[]),...(config.geography==='Greater Sydney'?['city-envelope-v1']:[]),...(isButcherScope(config.path)?['butcher-inspection-v3']:[])]));
 const canResearch=staff=>staff.admin||staff.role==='creator';
 
 export function initializeAutomatedResearch(db) {
@@ -23,11 +23,25 @@ export function initializeAutomatedResearch(db) {
   );`);
 }
 
-export async function readAutomatedResearch(db,config) {
-  if(!config.automatedResearch||config.period!==currentMonth())return null;
+async function recentScan(db,config) {
   const row=(await db.query(`SELECT payload,finished_at FROM automated_research_runs
     WHERE scope_key=$1 AND finished_at>=now()-interval '7 days'`,[digest(config)])).rows[0];
   return row?.payload ? {...row.payload,finishedAt:row.finished_at} : null;
+}
+async function reusedIndustry(db,config) {
+  if(!isButcherScope(config.path)||config.path.length<3||config.researchBusiness||config.researchWebsite)return null;
+  for(const researchDepth of [config.researchDepth,'snapshot','detailed','comprehensive']){
+    const scan=await recentScan(db,{...config,researchDepth,path:config.path.slice(0,2)});
+    const records=scan?.records.filter(row=>row.kind==='candidate')||[];
+    if(records.length)return {...scan,records,reusedIndustry:true,
+      issues:['Reused eligible butcher directory records. Product availability, pricing and demand remain separate evidence.']};
+  }
+  return null;
+}
+export async function readAutomatedResearch(db,config) {
+  if(!config.automatedResearch||config.period!==currentMonth())return null;
+  const exact=await recentScan(db,config);
+  return exact?.records.length?exact:(await reusedIndustry(db,config))||exact;
 }
 
 export function addAutomatedResearchRoutes(app,{write,pool}) {
@@ -38,6 +52,14 @@ export function addAutomatedResearchRoutes(app,{write,pool}) {
       pool.query('SELECT attempted_at,details FROM research_visual_searches ORDER BY attempted_at DESC LIMIT 100'),
     ]);
     res.json({assets:assets.rows,searches:searches.rows,binaryStorageBytes:0,paidApiCost:0});
+  });
+  app.get('/api/research-acquisition',async(req,res)=>{
+    if(!req.staff.admin)return res.status(403).json({error:'Administrator access required.'});
+    const {rows}=await pool.query(`SELECT finished_at,payload->'providerTrace' AS providers,
+      jsonb_array_length(payload->'records') AS stored
+      FROM automated_research_runs WHERE payload ? 'providerTrace'
+      ORDER BY finished_at DESC LIMIT 40`);
+    res.json({runs:rows,paidApiCost:0,googlePlaces:'No authorised service connection with a verified monetary ceiling'});
   });
   app.post('/api/visual-intelligence/review',async(req,res)=>{
     if(!req.staff.admin)return res.status(403).json({error:'Administrator access required.'});
@@ -63,6 +85,8 @@ export function addAutomatedResearchRoutes(app,{write,pool}) {
       if(topicCreated)await addScope(db,labels);
       if(config.period!==currentMonth())return {status:'historical',topicCreated,
         message:'Showing matching saved research for the selected month. Live discovery can record current observations only.'};
+      const industry=await reusedIndustry(db,config);
+      if(industry)return {status:'reused',topicCreated,observations:industry.records.length};
       const {rows:[cached]}=await db.query(`SELECT payload,
         finished_at>now()-CASE WHEN jsonb_array_length(coalesce(payload->'records','[]'::jsonb))>0
           THEN interval '7 days' ELSE interval '15 minutes' END AS fresh,
@@ -114,7 +138,7 @@ export function mergeAutomatedResearch(result,scan,config) {
   const recordedOn=new Intl.DateTimeFormat('en-CA',{timeZone:'Australia/Sydney',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(scan.finishedAt));
   const rows=scan.records.map((row,index)=>({...row,id:'AUTO-'+(index+1),observed_on:recordedOn,geo:config.geography,
     period:config.period,industry:config.path[0],category:config.path[1],product:config.path[2],variety:config.path[3],
-    classification:row.kind==='candidate'?'Directory candidate':'Publisher-reported observation'}));
+    classification:row.verification==='source_address_and_category'?'Source-backed address and category':row.kind==='candidate'?'Directory candidate':'Publisher-reported observation'}));
   result.evidence.push(...rows);
   const candidates=rows.filter(row=>row.kind==='candidate'), identities=rows.filter(row=>row.kind==='identity'), offers=rows.filter(row=>row.kind==='offer');
   const ratings=rows.filter(row=>row.kind==='rating');
@@ -162,6 +186,7 @@ export function mergeAutomatedResearch(result,scan,config) {
       'HTTP '+(item.httpStatus??'unavailable'),item.rawCount+' received',
       item.accepted===undefined?null:item.accepted+' passed candidate checks',item.error].filter(Boolean).join(' · ')));
   }
+  if(scan.reusedIndustry)appendix.lines.push('Directory records reused from the matching industry scope.');
   appendix.refs=[...(appendix.refs||[]),...rows.map(row=>row.id)];
   result.summary.observations+=rows.length;
   result.summary.automated={candidates:candidates.length,publisherRecords:reportable.length,offers:offers.length};

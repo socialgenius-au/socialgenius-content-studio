@@ -1,3 +1,4 @@
+import {overtureAuburn,overtureSource} from './overture.mjs';
 import {containsPork,isButcherScope,normalize} from '../research.mjs';
 import {readPublicWebsite,websiteURL} from './public-web.mjs';
 
@@ -217,6 +218,31 @@ export async function collectResearch(config) {
     if(result.status==='fulfilled'&&result.value.records.length)records.push(...result.value.records);
     else issues.push(new URL(approvedSites[i].website).hostname+': '+(result.status==='rejected'?result.reason.message:
       'No unambiguous, geographically matching business markup.'));
+  }
+  if(process.env.SGMI_OVERTURE_INSPECTION==='1'&&config.geography==='Auburn'&&isButcherScope(config.path)&&!config.researchBusiness){
+    const trace={provider:'Overture Maps inspection tiles',method:'HTTP range GET',endpoint:overtureSource,httpStatus:null,rawCount:0};
+    providerTrace.push(trace);
+    try{
+      const rows=await overtureAuburn(trace);
+      trace.httpStatus=206;
+      trace.rawSample=rows.slice(0,15).map(({subject,street,locality,postcode,verification,source_id,category})=>({subject,street,locality,postcode,verification,source_id,category}));
+      trace.accepted=rows.filter(row=>row.verification==='source_address_and_category').length;
+      trace.unverified=rows.length-trace.accepted;
+      const key=value=>searchTerms(value).replace(/\bhalal\b|\bmeats?\b|\bbutchery\b|\bbutchers?\b/g,'').replace(/\s+/g,' ').trim();
+      const merged=new Map();
+      for(const row of [...rows.filter(row=>row.verification==='source_address_and_category'),...records,...rows]){
+        const identity=key(row.subject)||searchTerms(row.subject);
+        const previous=merged.get(identity);
+        if(!previous)merged.set(identity,row);
+        else if(previous.source_ref!==row.source_ref||previous.source_id!==row.source_id){
+          previous.additionalSources=[...(previous.additionalSources||[]),{source:row.source,ref:row.source_ref,id:row.source_id||null}];
+        }
+      }
+      records.splice(0,records.length,...[...merged.values()].slice(0,plan.candidateLimit));
+    }catch(error){
+      trace.error=error.message;
+      issues.push('Overture Maps · '+error.message);
+    }
   }
   return {records,issues,providerTrace,queries:[
     plan.cityWide?'OpenStreetMap Overpass · capped sample across the Greater Sydney metropolitan discovery envelope. It includes surrounds and is not an official boundary or a complete census.':'OpenStreetMap Overpass · bounded locality query for business names and category tags',
