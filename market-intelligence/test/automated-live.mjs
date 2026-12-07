@@ -56,6 +56,22 @@ try {
   assert.equal(await page.locator('#geo').inputValue(),'Auburn');
   await page.locator('#period').fill('2026-12');
   await page.locator('#depth').selectOption('Comprehensive');
+  for(const product of ['Chicken','Lamb','Goat','Fish','Beef']){
+    assert.equal(await page.locator('#productTopics option[value="'+product+'"]').count(),1);
+  }
+  assert.equal(await page.locator('#productTopics option[value="Pork"]').count(),0);
+  await page.locator('#product').fill('Chicken');
+  for(const cut of ['Chicken breast','Boneless chicken','Bone-in chicken']){
+    assert.equal(await page.locator('#variationTopics option[value="'+cut+'"]').count(),1);
+  }
+  await page.locator('#product').fill('');
+  const categoryResponse=page.waitForResponse(response=>response.url().endsWith('/api/reports/preview'));
+  await page.locator('#applyLibrary').click();
+  const categoryPreview=await categoryResponse;
+  assert.equal(categoryPreview.status(),200);
+  assert.deepEqual((await categoryPreview.json()).configuration.path,['retail','butchers']);
+  await page.waitForFunction(()=>!document.getElementById('saveReport').disabled);
+  await page.locator('#product').fill(labels[2]);
   const collectedResponse=page.waitForResponse(response=>response.url().endsWith('/api/reports/collect'));
   const previewResponse=page.waitForResponse(response=>response.url().endsWith('/api/reports/preview'));
   await page.locator('#applyLibrary').click();
@@ -84,7 +100,7 @@ try {
     ...report.configuration,path:['dental services','scope outside assignment'],topicLabels:['Dental Services','Scope outside assignment'],
   }});
   assert.equal(unassigned.status(),403);
-  console.info('Halal butcher criteria browser acceptance PASS',JSON.stringify({initialTopics:before.rows[0].total,
+  console.info('Butcher products browser acceptance PASS',JSON.stringify({initialTopics:before.rows[0].total,
     criteria:report.configuration.path,geography:report.configuration.geography,period:report.configuration.period,
     depth:report.configuration.researchDepth,chapters:18,collected,duplicate:(await duplicate.json()).status,unassigned:403}));
 } finally {

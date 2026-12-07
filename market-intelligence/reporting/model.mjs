@@ -1,3 +1,4 @@
+import {containsPork,isButcherScope} from '../research.mjs';
 import { fail, month, normalize } from '../research.mjs';
 import { recordPath, scopePath } from '../assignments.mjs';
 
@@ -75,6 +76,7 @@ export function settings(input={}) {
   if (comparison && (!period || comparison===period)) fail('Choose a distinct comparison period.');
   const publicMarket=input.publicMarket===true;
   const geography=tag(input.geography,150);
+  if(publicMarket&&isButcherScope(path)&&path.slice(2).some(containsPork))fail('Pork is excluded from butcher research.');
   if (publicMarket && (path.length<(input.automatedResearch===true?1:3) || !sampleMonth.test(period) || !/^(Greater Sydney|Western Sydney|South Western Sydney|Northern Sydney|Inner West|Eastern Suburbs|Southern Sydney|Canterbury–Bankstown|Northern Beaches|Sydney CBD|Auburn|Lakemba|Parramatta|Harris Park|Wentworthville|Toongabbie|Lidcombe)$/.test(geography))) {
     fail('Select a library product, a Sydney geography and an observation month.');
   }
@@ -98,7 +100,10 @@ const intentOf=row=>row.destination && row.destination!=='Unspecified'?'Local':
 
 export function model(config,data) {
   const {taxonomy,keywords,observations}=data;
+  const butcher=config.publicMarket&&isButcherScope(config.path);
+  const porkPath=path=>butcher&&path.slice(2).some(containsPork);
   const filter=row=>within(recordPath(row),config.path)
+    && !porkPath(recordPath(row)) && !(butcher&&containsPork(row.keyword))
     && (!config.geography || normalize(row.geo || '')===normalize(config.geography))
     && Object.entries(config.places || {}).every(([key,value])=>normalize(geographyOf(row)[key])===normalize(value))
     && (!config.sources.length || config.sources.includes(row.source))
@@ -131,7 +136,7 @@ export function model(config,data) {
   const exact=primary.filter(row=>row.metric.exact);
   const periodRows=rows.filter(row=>!config.period || row.period===config.period);
   const prototype=periodRows.filter(row=>row.kind==='prototype');
-  const expected=unique(keywords.filter(item=>within(item.path,config.path)).map(item=>item.key))
+  const expected=unique(keywords.filter(item=>within(item.path,config.path)&&!porkPath(item.path)&&!(butcher&&containsPork(item.key))).map(item=>item.key))
     .filter(key=>!config.keywords.length || config.keywords.map(normalize).includes(key));
   const measured=new Set(primary.map(row=>normalize(row.keyword)));
   const gaps=expected.filter(key=>!measured.has(key));
@@ -159,7 +164,7 @@ export function model(config,data) {
         geo:row.geo,source:row.source,currentId:row.id,previousId:baseline.id});
     }
   }
-  const descendants=taxonomy.filter(item=>within(item.path,config.path));
+  const descendants=taxonomy.filter(item=>within(item.path,config.path)&&!porkPath(item.path));
   const productPaths=new Map();
   for (const item of taxonomy.filter(item=>item.path.length===3)) {
     const product=item.path[2];

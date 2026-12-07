@@ -1,4 +1,4 @@
-import {normalize} from '../research.mjs';
+import {containsPork,isButcherScope,normalize} from '../research.mjs';
 import {readPublicWebsite,websiteURL} from './public-web.mjs';
 
 const centre={
@@ -59,7 +59,7 @@ export function directoryRecords(elements,config,plan) {
   const names=elements.flatMap(item=>{
     const t=item.tags??{};
     const label=compact(t.name);
-    if(!label||!Number.isSafeInteger(item.id)||!['node','way','relation'].includes(item.type) ||
+    if((isButcherScope(config.path)&&containsPork(label))||!label||!Number.isSafeInteger(item.id)||!['node','way','relation'].includes(item.type) ||
       t.disused||t.abandoned||t.demolished) return [];
     const key=searchTerms(label)+'|'+searchTerms(t['addr:street'])+'|'+String(t['addr:housenumber']??'');
     if(seen.has(key))return [];
@@ -112,13 +112,19 @@ export function websiteRecords(page,config,plan,labelHint='') {
       observation:score+'/5 across '+count+' publisher-reported ratings',
       limitation:'Publisher-declared aggregate · provider and underlying sample unverified · no individual reviews analysed.'});
   }
-  const topic=searchTerms(config.path.at(-1));
+  const butcher=isButcherScope(config.path);
+  const topic=butcher?(config.path[3]||config.path[2]||''):config.path.at(-1);
+  const topicWords=searchTerms(topic).split(' ').filter(Boolean);
+  if(butcher&&config.path[3]){
+    const parent=searchTerms(config.path[2]);
+    if(!searchTerms(topic).includes(parent))topicWords.push(...parent.split(' '));
+  }
   const names=new Set();
   for(const product of page.items) {
     const types=[product['@type']].flat();
     const title=compact(product.name);
     if(!types.some(type=>['Product','Service','MenuItem'].includes(type))||!title||
-      !searchTerms(title).includes(topic)||names.has(searchTerms(title)))continue;
+      (butcher?(containsPork(title)||!topicWords.every(word=>(' '+searchTerms(title)+' ').includes(' '+word+' '))):!searchTerms(title).includes(searchTerms(topic)))||names.has(searchTerms(title)))continue;
     names.add(searchTerms(title));
     const offers=[product.offers].flat().filter(Boolean);
     const prices=offers.flatMap(offer=>{

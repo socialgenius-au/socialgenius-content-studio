@@ -122,3 +122,6 @@ export async function importRecords(db, rows, email, preserve = false) {
   }
   return { inserted, duplicates: rows.length - inserted };
 }
+
+export const isButcherScope=path=>/\bbutchers?\b/i.test(path[1]||'');
+export const containsPork=value=>/\bpork\b/i.test(String(value??''));

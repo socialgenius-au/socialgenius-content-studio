@@ -1,12 +1,12 @@
 import {rateLimit} from 'express-rate-limit';
 import {accessFor,scopePath} from '../assignments.mjs';
-import {addScope,hash,month} from '../research.mjs';
+import {addScope,hash,isButcherScope,month} from '../research.mjs';
 import {settings} from '../reporting/model.mjs';
 import {collectResearch} from './collect.mjs';
 
 const currentMonth=()=>month();
 const collectionVersion='public-web-v3';
-const digest=config=>hash(JSON.stringify([config.path,config.geography,config.period,config.researchBusiness.toLowerCase(),config.researchWebsite,...(config.researchDepth&&config.researchDepth!=='detailed'?[config.researchDepth]:[]),...(config.geography==='Greater Sydney'?['city-envelope-v1']:[])]));
+const digest=config=>hash(JSON.stringify([config.path,config.geography,config.period,config.researchBusiness.toLowerCase(),config.researchWebsite,...(config.researchDepth&&config.researchDepth!=='detailed'?[config.researchDepth]:[]),...(config.geography==='Greater Sydney'?['city-envelope-v1']:[]),...(isButcherScope(config.path)?['butcher-choices-v1']:[])]));
 const canResearch=staff=>staff.admin||staff.role==='creator';
 
 export function initializeAutomatedResearch(db) {
@@ -82,6 +82,11 @@ export function mergeAutomatedResearch(result,scan,config) {
     return section;
   };
   const fallback='Staff alternatives: use Command Centre for independently corroborated identities, current prices and permitted review observations. Use Research imports for original Sydney-targeted Keyword Planner or Trends exports.';
+  if(isButcherScope(config.path)&&config.path[2]){
+    const [, , product,cut]=config.path;
+    const term=cut&&!cut.includes(product)?product+' '+cut:cut||product;
+    ensure('demand','Local search demand').lines.push('Suggested search term for a geographically targeted demand export · '+term+' · '+config.geography);
+  }
   if(!scan){
     ensure('gaps','Research gaps and alternatives').lines.push(fallback);
     return;

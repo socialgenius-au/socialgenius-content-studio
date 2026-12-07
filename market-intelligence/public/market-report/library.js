@@ -37,11 +37,30 @@ syncGeography();
 let taxonomy=[];
 const topicKey=value=>value.normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase();
 
+const butcherProducts={
+  Chicken:['Chicken breast','Boneless chicken','Bone-in chicken','Chicken thigh','Chicken drumsticks','Chicken wings','Whole chicken','Chicken mince'],
+  Lamb:['Lamb chops','Lamb shoulder','Lamb leg','Lamb shanks','Lamb mince','Diced lamb'],
+  Goat:['Bone-in goat','Boneless goat','Goat leg','Goat shoulder','Diced goat','Goat mince'],
+  Fish:['Whole fish','Fish fillets','Fish steaks','Skinless fish fillets'],
+  Beef:['Beef mince','Beef steak','Diced beef','Beef brisket','Beef ribs','Beef chuck','Beef rump'],
+  Turkey:['Turkey breast','Turkey mince','Whole turkey'],
+  Duck:['Duck breast','Duck legs','Whole duck'],
+};
+const butcherCategory=()=>/\bbutchers?\b/.test(topicKey($('category').value));
+const porkLabel=value=>/\bpork\b/.test(topicKey(value));
+
 function suggestTopics() {
   for(const [index,field] of topicFields.entries()){
     const parents=topicFields.slice(0,index).map(id=>topicKey($(id).value));
     const matches=taxonomy.filter(node=>node.path.length===index+1 && parents.every((parent,i)=>parent===node.path[i]));
-    $(field+'Topics').replaceChildren(...matches.map(node=>new Option(node.label,node.label)));
+    let labels=matches.map(node=>node.label);
+    if(butcherCategory() && index>=2){
+      const suggestions=index===2?Object.keys(butcherProducts):
+        Object.entries(butcherProducts).find(([name])=>topicKey(name)===parents[2])?.[1]||[];
+      labels=[...labels,...suggestions].filter(label=>!porkLabel(label));
+    }
+    const unique=new Map(labels.map(label=>[topicKey(label),label]));
+    $(field+'Topics').replaceChildren(...Array.from(unique.values(),label=>new Option(label,label)));
   }
 }
 
@@ -168,6 +187,7 @@ $('applyLibrary').addEventListener('click', async () => {
   if(!labels.length||labels.some(label=>!label)||!$('period').value) {
     return libraryStatus('Enter an industry and observation month. Fill each parent field before adding a more specific topic.');
   }
+  if(butcherCategory()&&labels.slice(2).some(porkLabel))return libraryStatus('Pork is excluded from butcher research.');
   const path=labels.map(topicKey);
   invalidate();
   const generation = requestGeneration;
