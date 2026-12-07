@@ -38,7 +38,7 @@ export function makePlan(config) {
   const named=namePattern?'nwr["name"~'+JSON.stringify(namePattern)+',i]'+around+';':'';
   const related=tag?'nwr["name"]["'+tag+'"~"^('+values+')$"]'+around+';':'';
   return {postcode,radius,matchedCategory:pattern?.source||null,
-    query:'[out:json][timeout:8];('+named+related+');out center 40;'};
+    query:'[out:json][timeout:8];('+named+related+');out tags 40;'};
 }
 
 function inScope(locality,postcode,region,expectedPostcode) {
@@ -129,9 +129,10 @@ export function websiteRecords(page,config,plan,labelHint='') {
 }
 
 async function osm(plan,endpoint) {
-  const response=await fetch(endpoint,{method:'POST',redirect:'error',signal:AbortSignal.timeout(8500),
-    headers:{'Content-Type':'application/x-www-form-urlencoded','User-Agent':'SocialGeniusResearch/1.0 (+https://market-intelligence-acceptance.up.railway.app/)'},
-    body:new URLSearchParams({data:plan.query})});
+  const url=new URL(endpoint);
+  url.searchParams.set('data',plan.query);
+  const response=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(8500),
+    headers:{Accept:'application/json','User-Agent':'SocialGeniusResearch/1.0 (+https://market-intelligence-acceptance.up.railway.app/)'}});
   if(!response.ok){await response.body?.cancel();throw Error('Overpass HTTP '+response.status);}
   let size=0;
   const chunks=[];
@@ -140,7 +141,12 @@ async function osm(plan,endpoint) {
     if(size>300_000)throw Error('Overpass response exceeded byte limit.');
     chunks.push(Buffer.from(part));
   }
-  const data=JSON.parse(Buffer.concat(chunks));
+  const raw=Buffer.concat(chunks).toString();
+  let data;
+  try {data=JSON.parse(raw);} catch {
+    const reason=raw.match(/(?:parse error|query timed out|runtime error|rate limit)/i)?.[0];
+    throw Error('Overpass returned a non-JSON response'+(reason?' ('+reason.toLowerCase()+')':''));
+  }
   if (!Array.isArray(data.elements)||data.remark) throw Error('Overpass returned an incomplete query response.');
   return data.elements;
 }

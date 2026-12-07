@@ -5,7 +5,7 @@ import {settings} from '../reporting/model.mjs';
 import {collectResearch} from './collect.mjs';
 
 const currentMonth=()=>month();
-const collectionVersion='public-web-v2';
+const collectionVersion='public-web-v3';
 const digest=config=>hash(JSON.stringify([config.path,config.geography,config.period,config.researchBusiness.toLowerCase(),config.researchWebsite]));
 const canResearch=staff=>staff.admin||staff.role==='creator';
 

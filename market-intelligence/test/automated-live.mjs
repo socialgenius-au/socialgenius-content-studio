@@ -22,7 +22,7 @@ const salt=randomBytes(16).toString('hex');
 const passwordHash=salt+':'+scryptSync(password,salt,64,{N:131072,r:8,p:1,maxmem:160*1024**2}).toString('hex');
 const cases=[
   {name:'Batika Restaurant',site:'https://www.batika.com.au/',labels:['Nepalese Takeaways','Nepali restaurants']},
-  {name:'Auburn Road Dental Surgery',site:'https://www.auburnroaddental.com.au/',labels:['Dental Services','Dental practices']},
+  {name:'Auburn Dental Care',site:'https://auburndentalcare.com.au/',labels:['Dental Services','Dental practices']},
 ];
 const child=spawn(process.execPath,['server.mjs'],{cwd:new URL('../',import.meta.url),stdio:'inherit',
   env:{...process.env,LOCAL_HTTP:'1',PORT:'54921'}});
