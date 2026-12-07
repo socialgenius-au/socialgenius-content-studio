@@ -72,6 +72,10 @@ try {
   assert.deepEqual((await categoryPreview.json()).configuration.path,['retail','butchers']);
   await page.waitForFunction(()=>!document.getElementById('saveReport').disabled);
   await page.locator('#product').fill(labels[2]);
+  await page.locator('#periodMode').selectOption('60');
+  assert.equal(await page.locator('#periodStart').isVisible(),false);
+  await page.locator('#periodMode').selectOption('custom');
+  await page.locator('#periodStart').fill('2024-07');
   const collectedResponse=page.waitForResponse(response=>response.url().endsWith('/api/reports/collect'));
   const previewResponse=page.waitForResponse(response=>response.url().endsWith('/api/reports/preview'));
   await page.locator('#applyLibrary').click();
@@ -87,6 +91,8 @@ try {
   assert.equal(report.configuration.researchDepth,'comprehensive');
   assert.equal(report.configuration.geography,'Auburn');
   assert.equal(report.configuration.period,'2026-12');
+  assert.equal(report.configuration.periodStart,'2024-07');
+  assert.equal(report.document.sections.find(section=>section.key==='demand').table.rows.length,30);
   assert.equal(report.configuration.researchBusiness,'');
   const after=await pool.query('SELECT count(*)::int AS total FROM taxonomy WHERE path=$1',[path]);
   assert.equal(after.rows[0].total,1);
@@ -100,7 +106,7 @@ try {
     ...report.configuration,path:['dental services','scope outside assignment'],topicLabels:['Dental Services','Scope outside assignment'],
   }});
   assert.equal(unassigned.status(),403);
-  console.info('Butcher products browser acceptance PASS',JSON.stringify({initialTopics:before.rows[0].total,
+  console.info('Date range browser acceptance PASS',JSON.stringify({initialTopics:before.rows[0].total,
     criteria:report.configuration.path,geography:report.configuration.geography,period:report.configuration.period,
     depth:report.configuration.researchDepth,chapters:18,collected,duplicate:(await duplicate.json()).status,unassigned:403}));
 } finally {

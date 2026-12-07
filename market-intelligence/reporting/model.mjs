@@ -64,6 +64,22 @@ export function forecastFields(row) {
 export function kindOf(row) {
   return row.kind==='commercial'?(row.units!==undefined||row.revenue!==undefined?'sales':'competitor'):row.kind;
 }
+function monthIndex(value) {
+  const [year,month]=value.split('-').map(Number);
+  return year*12+month-1;
+}
+export function withinReportPeriod(config,value) {
+  if(config.periodStart)return sampleMonth.test(value||'')&&value>=config.periodStart&&value<=config.period;
+  return !config.period||value===config.period;
+}
+function reportMonths(config) {
+  if(!config.periodStart)return [];
+  return Array.from({length:monthIndex(config.period)-monthIndex(config.periodStart)+1},(_,offset)=>{
+    const index=monthIndex(config.periodStart)+offset;
+    return String(Math.floor(index/12)).padStart(4,'0')+'-'+String(index%12+1).padStart(2,'0');
+  });
+}
+
 export function settings(input={}) {
   if (!input || typeof input!=='object') fail('Invalid report configuration.');
   const type=Object.hasOwn(types,input.type)?input.type:'product';
@@ -71,6 +87,11 @@ export function settings(input={}) {
   const format=Object.hasOwn(templates,input.format)?input.format:audience==='internal'?'comprehensive':'executive';
   const path=scopePath(input.path || []);
   const period=tag(input.period,40), comparison=tag(input.comparison,40);
+  const periodStart=tag(input.periodStart,40);
+  if(periodStart&&(!sampleMonth.test(periodStart)||!sampleMonth.test(period)||periodStart>period||
+    period>month()||monthIndex(period)-monthIndex(periodStart)>=60||comparison)){
+    fail('Select an inclusive range of up to 60 months ending no later than the current month.');
+  }
   const selected=Array.isArray(input.sections)?tags(input.sections,32).filter(key=>Object.hasOwn(sections,key)):templates[format];
   if (!selected.length) fail('Select at least one report section.');
   if (comparison && (!period || comparison===period)) fail('Choose a distinct comparison period.');
@@ -80,7 +101,7 @@ export function settings(input={}) {
   if (publicMarket && (path.length<(input.automatedResearch===true?1:3) || !sampleMonth.test(period) || !/^(Greater Sydney|Western Sydney|South Western Sydney|Northern Sydney|Inner West|Eastern Suburbs|Southern Sydney|Canterbury–Bankstown|Northern Beaches|Sydney CBD|Auburn|Lakemba|Parramatta|Harris Park|Wentworthville|Toongabbie|Lidcombe)$/.test(geography))) {
     fail('Select a library product, a Sydney geography and an observation month.');
   }
-  return {type,audience,format,path,period,comparison,sections:selected,publicMarket,
+  return {type,audience,format,path,period,periodStart,comparison,sections:selected,publicMarket,
     researchDepth:['snapshot','detailed','comprehensive'].includes(input.researchDepth)?input.researchDepth:'detailed',
     automatedResearch:publicMarket && input.automatedResearch===true,
     researchBusiness:publicMarket?tag(input.researchBusiness,100):'',
@@ -112,7 +133,7 @@ export function model(config,data) {
     (['historical','trends'].includes(row.kind) && !row.units && !row.revenue &&
       (!row.country || normalize(row.country)==='australia') &&
       (!row.state || ['nsw','new south wales'].includes(normalize(row.state))))));
-  const rows=available.filter(row=>!config.period || row.period===config.period || row.period===config.comparison);
+  const rows=available.filter(row=>withinReportPeriod(config,row.period) || row.period===config.comparison);
   const historical=rows.filter(row=>row.kind==='historical' && row.keyword && row.geo && row.geo!=='Unspecified' && volume(row.volume));
   const distinct=new Map();
   for (const row of historical) {
@@ -120,7 +141,7 @@ export function model(config,data) {
     if (!distinct.has(key)) distinct.set(key,{...row,metric:volume(row.volume)});
   }
   const demand=[...distinct.values()];
-  const primary=demand.filter(row=>!config.period || row.period===config.period);
+  const primary=demand.filter(row=>withinReportPeriod(config,row.period));
   const locationGroups=new Map();
   for(const row of primary) {
     const key=JSON.stringify([normalize(row.keyword),row.source,row.period]);
@@ -134,7 +155,7 @@ export function model(config,data) {
     .map(row=>({label:row.geo,lat:Number(row.latitude),lon:Number(row.longitude),volume:row.volume,id:row.id}));
   const ranges=primary.filter(row=>!row.metric.exact);
   const exact=primary.filter(row=>row.metric.exact);
-  const periodRows=rows.filter(row=>!config.period || row.period===config.period);
+  const periodRows=rows.filter(row=>withinReportPeriod(config,row.period));
   const prototype=periodRows.filter(row=>row.kind==='prototype');
   const expected=unique(keywords.filter(item=>within(item.path,config.path)&&!porkPath(item.path)&&!(butcher&&containsPork(item.key))).map(item=>item.key))
     .filter(key=>!config.keywords.length || config.keywords.map(normalize).includes(key));
@@ -229,12 +250,19 @@ export function model(config,data) {
     ...(!origins.length?['Capture the source geography separately from location words used in queries.']:[]),
     ...(prototype.length?['Verify prototype ranges against the original Keyword Planner export.']:[]),
   ];
+  const months=reportMonths(config);
+  const monthlyCounts=new Map();
+  for(const reading of primary)monthlyCounts.set(reading.period,(monthlyCounts.get(reading.period)||0)+1);
+  const monthlyTrendMonths=new Set(periodRows.filter(row=>row.kind==='trends'&&/^\d{1,3}$/.test(row.score)&&Number(row.score)<=100).map(row=>row.period));
+  const monthlyCoverage=months.length?{columns:['Month','Historical demand readings','Trends evidence'],
+    rows:months.map(value=>[value,monthlyCounts.has(value)?String(monthlyCounts.get(value)):'No matching data',
+      monthlyTrendMonths.has(value)?'Available':'No matching data'])}:null;
   const relativeInterest=periodRows.filter(row=>row.kind==='trends' && /^\d{1,3}$/.test(row.score) && Number(row.score)<=100);
   const content={
     summary:{lines:findings.map(item=>item.text),refs:findings.flatMap(item=>item.refs),callout:opportunity.map(item=>item.text)},
     hierarchy:{nodes:descendants.slice(0,160),lines:descendants.slice(0,22).map(item=>'  '.repeat(Math.max(0,item.path.length-config.path.length))+item.label),
       callout:['The database uses a four-level taxonomy. Shared search terms are counted once within the chosen scope.',...sharedProducts.slice(0,8).map(product=>'Shared product name across industries · '+product)]},
-    demand:{lines:[comparability,primary.length?'The chart shows individual reported values on a common linear scale.':'Verified demand data is unavailable for this scope.'],chart:metrics.slice(0,16)},
+    demand:{lines:[comparability,primary.length?'The chart shows individual reported values on a common linear scale.':'Verified demand data is unavailable for this scope.'],chart:metrics.slice(0,config.periodStart?100:16),...(monthlyCoverage?{table:monthlyCoverage}:{})},
     products:{lines:[...metrics.slice(0,18).map(row=>row.keyword+' · '+row.volume+' searches/month · '+row.geo+' · '+row.period+
       (row.competition?' · Ads competition '+row.competition:'')+(row.low||row.high?' · Ads bids '+[row.low,row.high].filter(Boolean).join(' to '):'')).concat(
       metrics.length?[]:['Historical product demand and bids are unverified for this selection.']),
@@ -249,7 +277,7 @@ export function model(config,data) {
     intent:{lines:[...intentCounts.map(([key,count])=>key+' · '+count+' distinct terms'), 'Intent is a rule-based interpretation of terms. Advisory hypotheses must be validated with traffic and enquiries.'],
       bars:intentCounts.map(([label,value])=>({label,value})),units:'distinct observed keyword phrases',
       callout:['Discover → Compare → Order: connect product information, local proof and ordering options.'],refs:evidenceIds([...primary,...prototype])},
-    trends:{lines:[...relativeInterest.slice(0,24).map(row=>[row.keyword,row.period,row.geo,row.source,row.score+' / 100 relative interest'].join(' · ')),...compare.slice(0,20).map(row=>row.keyword+' · '+row.previous+' → '+row.current+(row.change===null?' · baseline zero':' · '+row.change.toFixed(1)+'%')),
+    trends:{lines:[...relativeInterest.slice(0,config.periodStart?120:24).map(row=>[row.keyword,row.period,row.geo,row.source,row.score+' / 100 relative interest'].join(' · ')),...compare.slice(0,20).map(row=>row.keyword+' · '+row.previous+' → '+row.current+(row.change===null?' · baseline zero':' · '+row.change.toFixed(1)+'%')),
       ...metrics.filter(row=>row.change || row.yoy).slice(0,12).map(row=>row.keyword+' · source-reported 3-month '+(row.change || 'unavailable')+' · YoY '+(row.yoy || 'unavailable')),
       'Forecasts are separate from historical observations. No seasonality is inferred without multi-year comparable readings.'],comparison:compare.slice(0,14),refs:[...evidenceIds(relativeInterest),...compare.flatMap(row=>[row.previousId,row.currentId])]},
     supply:{lines:supplies.length?supplies.slice(0,14).map(row=>[row.geo,row.period,row.vendors?'Recorded sellers '+row.vendors:'',row.units?'Units '+row.units:'',row.revenue?'Revenue AUD '+row.revenue:'',row.evidence || row.source].filter(Boolean).join(' · ')):
@@ -294,5 +322,5 @@ export function model(config,data) {
       requiringEvidence:config.sections.filter(key=>(['demand','products'].includes(key)&&!primary.length) ||
         (key==='trends'&&!compare.length) || (key==='supply'&&!supplies.length) ||
         (key==='matrix'&&!matrix) || (key==='geography'&&!origins.length)),
-    },quality:{missing,stale,unverified:prototype.length},scope:{period:config.period,comparison:config.comparison,geography:config.geography,places:config.places,sources:config.sources}};
+    },quality:{missing,stale,unverified:prototype.length},scope:{period:config.period,periodStart:config.periodStart,comparison:config.comparison,geography:config.geography,places:config.places,sources:config.sources}};
 }

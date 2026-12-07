@@ -34,6 +34,24 @@ function syncGeography() {
 for(const area of Object.keys(sydneyAreas))$('geoArea').append(new Option(area,area));
 syncGeography();
 
+const sydneyMonth=new Intl.DateTimeFormat('sv-SE',{timeZone:'Australia/Sydney',year:'numeric',month:'2-digit'}).format(new Date());
+function syncPeriod() {
+  const mode=$('periodMode').value;
+  $('periodStartLabel').hidden=mode!=='custom';
+  $('periodEndLabel').hidden=mode!=='custom'&&mode!=='month';
+  $('periodEndText').textContent=mode==='custom'?'End month':'Observation month';
+  $('period').max=$('periodStart').max=sydneyMonth;
+}
+function getPeriod() {
+  const mode=$('periodMode').value;
+  if(mode==='month')return {period:$('period').value};
+  if(mode==='custom')return {period:$('period').value,periodStart:$('periodStart').value};
+  const [year,month]=sydneyMonth.split('-').map(Number);
+  const start=new Date(Date.UTC(year,month-Number(mode),1)).toISOString().slice(0,7);
+  return {period:sydneyMonth,periodStart:start};
+}
+syncPeriod();
+
 let taxonomy=[];
 const topicKey=value=>value.normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase();
 
@@ -82,12 +100,12 @@ function drawChart(rows) {
   if (!rows?.length) return '';
   const maximum = Math.max(1, ...rows.map(({metric}) => metric.max));
   const formatter = new Intl.NumberFormat('en-AU');
-  return '<div class="tablewrap"><table><thead><tr><th>Keyword</th><th>Reported searches/month</th><th>Source</th></tr></thead><tbody>' +
+  return '<div class="tablewrap"><table><thead><tr><th>Keyword</th><th>Month</th><th>Reported searches/month</th><th>Source</th></tr></thead><tbody>' +
     rows.map(row => {
       const {min,max,exact} = row.metric;
       const title = exact ? formatter.format(min) : formatter.format(min) + '–' + formatter.format(max);
       const label = row.keyword + ' · ' + title + ' · ' + row.geo + ' · ' + row.period;
-      return `<tr><td>${esc(row.keyword)}</td><td>${esc(title)} <meter value="${max}" min="0" max="${maximum}" aria-label="${esc(label)}"></meter></td><td>${esc(row.source || 'Unspecified')}</td></tr>`;
+      return `<tr><td>${esc(row.keyword)}</td><td>${esc(row.period||'')}</td><td>${esc(title)} <meter value="${max}" min="0" max="${maximum}" aria-label="${esc(label)}"></meter></td><td>${esc(row.source || 'Unspecified')}</td></tr>`;
     }).join('') + '</tbody></table></div><p>Bar length uses the upper bound for a reported range. Keywords may overlap.</p>';
 }
 
@@ -120,7 +138,7 @@ function renderLibraryReport({configuration, document: report, evidence = []}) {
     kind:'Illustrative photograph', credit:'Chinchu.c · Wikimedia Commons · CC BY-SA 4.0'};
   reportPayload = {scopeKey:key(), images: licensedIllustration ? {0:image, 3:image} : {}};
   apply();
-  const scope = [label, configuration.geography, configuration.period, configuration.automatedResearch && Array.from($('depth').options).find(option=>option.value.toLowerCase()===configuration.researchDepth)?.textContent].filter(Boolean).join(' · ');
+  const scope = [label, configuration.geography, configuration.periodStart ? configuration.periodStart+' to '+configuration.period : configuration.period, configuration.automatedResearch && Array.from($('depth').options).find(option=>option.value.toLowerCase()===configuration.researchDepth)?.textContent].filter(Boolean).join(' · ');
   const localDemand = sections.get('demand')?.chart?.length;
   const coverage = report.summary.coverage;
   const researchSummary = configuration.businessPilot ? [
@@ -184,15 +202,19 @@ $('applyLibrary').addEventListener('click', async () => {
   if (website&&!$('bizweb').checkValidity()) return libraryStatus('Enter a complete public website URL.');
   const labels=topicFields.map(id=>$(id).value.trim());
   while(labels.length&&!labels.at(-1))labels.pop();
-  if(!labels.length||labels.some(label=>!label)||!$('period').value) {
+  const selectedPeriod=getPeriod();
+  if(!labels.length||labels.some(label=>!label)) {
     return libraryStatus('Enter an industry and observation month. Fill each parent field before adding a more specific topic.');
+  }
+  if(!selectedPeriod.period || ($('periodMode').value==='custom'&&!selectedPeriod.periodStart)){
+    return libraryStatus('Select the required month or both start and end months.');
   }
   if(butcherCategory()&&labels.slice(2).some(porkLabel))return libraryStatus('Pork is excluded from butcher research.');
   const path=labels.map(topicKey);
   invalidate();
   const generation = requestGeneration;
   const configuration = {publicMarket:true, automatedResearch:true,researchBusiness:business,researchWebsite:website,path, topicLabels:labels, researchDepth:$('depth').value.toLowerCase(), geography:$('geo').value,
-    period:$('period').value, format:'comprehensive', title:(business||labels.at(-1)) + ' Market Intelligence'};
+    ...selectedPeriod, format:'comprehensive', title:(business||labels.at(-1)) + ' Market Intelligence'};
   apply();
   libraryStatus('Checking saved evidence and researching public sources for ' + configuration.geography + '…');
   try {
@@ -226,6 +248,7 @@ $('applyLibrary').addEventListener('click', async () => {
 for(const field of topicFields) $(field).addEventListener('input',suggestTopics);
 controls.addEventListener('change', () => {
   syncGeography();
+  syncPeriod();
   $('bizwebLabel').hidden=$('mode').value!=='Existing business';
   invalidate();
   suggestTopics();
@@ -237,7 +260,8 @@ $('clearLibrary').addEventListener('click', () => {
   $('geoArea').value=$('geoSuburb').value='';
   syncGeography();
   $('depth').value='Detailed';
-  $('period').value = '';
+  $('periodMode').value='month';
+  $('period').value=$('periodStart').value='';
   $('mode').selectedIndex=0;
   $('biz').value=$('bizweb').value='';
   for(const field of topicFields)$(field).value='';

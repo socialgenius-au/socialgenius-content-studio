@@ -267,7 +267,7 @@ function showDocument(report) {
   const conf=report.configuration;
   text('reportTitle',report.title);
   text('reportMeta','Version '+report.version+' · '+date(report.createdAt)+' · '+conf.classification);
-  text('reportScope',[conf.geography || Object.values(conf.places || {}).join(', ') || 'All recorded origins',conf.period || 'All available periods',conf.client].filter(Boolean).join(' · '));
+  text('reportScope',[conf.geography || Object.values(conf.places || {}).join(', ') || 'All recorded origins',(conf.periodStart ? conf.periodStart+' to '+conf.period : conf.period) || 'All available periods',conf.client].filter(Boolean).join(' · '));
   renderMetrics('reportKpis',[
     ['Verified readings',s.verified],['Keyword coverage',percent(s.coverage)],['Archived prototype readings',s.unverified],
   ]);

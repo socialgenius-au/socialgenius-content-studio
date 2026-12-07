@@ -30,7 +30,7 @@ export function createPdf(report) {
   doc.fillColor('#fff7e4').fontSize(38).text(asText(report.title),48,259,{width,lineGap:6});
   doc.moveDown();
   doc.font('ReportBody').fontSize(14).fillColor('#e5c36b');
-  text([config.client,config.geography || Object.values(config.places || {}).join(', ') || 'Selected research markets',config.period || 'All available research periods'].filter(Boolean).join('  /  '));
+  text([config.client,config.geography || Object.values(config.places || {}).join(', ') || 'Selected research markets',(config.periodStart ? config.periodStart+' to '+config.period : config.period) || 'All available research periods'].filter(Boolean).join('  /  '));
   doc.fontSize(11).fillColor('#d6c8ac').text(config.classification+'  |  Version '+report.version+'  |  '+new Date(report.createdAt).toISOString().slice(0,10),48,740,{width});
   if (reportBody.sections.length>4) {
     body();

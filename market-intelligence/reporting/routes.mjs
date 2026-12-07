@@ -5,7 +5,7 @@ import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {accessFor,recordPath} from '../assignments.mjs';
 import {fail,hash} from '../research.mjs';
-import {audiences,caseId,geographyOf,model,sections,settings,templates,types,within} from './model.mjs';
+import {audiences,caseId,geographyOf,model,sections,settings,templates,types,within,withinReportPeriod} from './model.mjs';
 import {createPdf} from './pdf.mjs';
 
 const unauthorized=()=>Object.assign(new Error('Report access is restricted.'),{status:403});
@@ -33,7 +33,7 @@ async function build(db,actor,config) {
     FROM positioning_evidence WHERE visibility='team' AND state IN ('verified source-backed','client-confirmed')
       AND expires_on IS NULL AND source_policy IN ('first_party','client_permission','licensed')
       ORDER BY id DESC LIMIT 1000`)).rows.filter(row=>within(row.path,config.path)&&data.access.allowed(row.path)&&
-        (!config.geography||row.geography===config.geography||(!row.geography&&['benchmark','expert','heritage'].includes(row.kind)))&&(!config.period||new Date(row.observed_on).toISOString().slice(0,7)===config.period)&&
+        (!config.geography||row.geography===config.geography||(!row.geography&&['benchmark','expert','heritage'].includes(row.kind)))&&withinReportPeriod(config,new Date(row.observed_on).toISOString().slice(0,7))&&
         (!config.sources.length||config.sources.includes(row.source))&& !Object.keys(config.places || {}).length &&
         (!config.keywords.length||config.keywords.some(term=>term.toLowerCase()===String(row.details.keyword||'').toLowerCase())));
   const permittedEvidence=config.publicMarket?evidence.filter(row=>row.state==='verified source-backed' &&
