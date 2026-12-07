@@ -1,4 +1,3 @@
-import {acquireVisuals} from './visuals.mjs';
 import {rateLimit} from 'express-rate-limit';
 import {accessFor,scopePath} from '../assignments.mjs';
 import {addScope,hash,isButcherScope,month} from '../research.mjs';
@@ -6,7 +5,7 @@ import {settings} from '../reporting/model.mjs';
 import {collectResearch} from './collect.mjs';
 
 const currentMonth=()=>month();
-const collectionVersion='public-web-v4';
+const collectionVersion='public-web-v5';
 const digest=config=>hash(JSON.stringify([config.path,config.geography,config.period,config.researchBusiness.toLowerCase(),config.researchWebsite,...(config.researchDepth&&config.researchDepth!=='detailed'?[config.researchDepth]:[]),...(config.geography==='Greater Sydney'?['city-envelope-v1']:[]),...(isButcherScope(config.path)?['butcher-inspection-v4']:[])]));
 const canResearch=staff=>staff.admin||staff.role==='creator';
 
@@ -105,13 +104,9 @@ export function addAutomatedResearchRoutes(app,{write,pool}) {
       return {status:'started',topicCreated,started:claim.started};
     });
     if(job.status==='invalid')return res.status(400).json({error:'Choose an existing topic.'});
-    const visualWork=job.status==='running'?Promise.resolve():acquireVisuals(write,config.path).catch(error=>console.warn('Visual acquisition failed',error.message));
-    if(job.status!=='started'){
-      await visualWork;
-      return res.json(job);
-    }
+    if(job.status!=='started')return res.json(job);
     let payload;
-    try {[payload]=await Promise.all([collectResearch(config),visualWork]);}
+    try {payload=await collectResearch(config);}
     catch {payload={records:[],issues:['Collection paused after an unexpected provider response.'],queries:[]};}
     const saved=await write(db=>db.query(`UPDATE automated_research_runs SET payload=$1,finished_at=now()
       WHERE scope_key=$2 AND started_at=$3::timestamptz`,[{...payload,collectionVersion},key,job.started]));
