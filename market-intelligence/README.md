@@ -129,3 +129,9 @@ acceptance database, an ephemeral creator and a local-only server process.
 Run it only in acceptance with `SGMI_ACCEPTANCE_TEST=1` and
 `SGMI_BROWSER_PACKAGES` pointing to a directory containing Playwright and
 the Sparticuz Chromium package.
+
+The report criteria support searchable Industry, Business Category, Product
+and Product Variation fields. Typing a new topic and applying criteria
+registers it under the creator's assigned scope. Administrators can register
+any scope. Duplicate normalized paths reuse the existing topic. The research
+depth changes discovery limits and remains part of the saved configuration.

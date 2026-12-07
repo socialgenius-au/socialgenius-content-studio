@@ -13,6 +13,7 @@ const centre={
   Lidcombe:[-33.864,151.047,2300,'2141'],
 };
 const categories=[
+  [/butcher|halal meat|meat shop/,'shop','butcher'],
   [/biryani|momos|restaurant|dosa|takeaway|cafe|food|catering|hospitality/,'amenity','restaurant|fast_food|cafe'],
   [/beauty|salon|skincare|facial|hairdresser|hair service/,'shop','beauty|hairdresser|cosmetics'],
   [/fitness|personal training|gym/,'leisure','fitness_centre|sports_centre'],
@@ -37,8 +38,10 @@ export function makePlan(config) {
   const namePattern=(business||topic).split(' ').filter(Boolean).join('.*');
   const named=namePattern?'nwr["name"~'+JSON.stringify(namePattern)+',i]'+around+';':'';
   const related=tag?'nwr["name"]["'+tag+'"~"^('+values+')$"]'+around+';':'';
-  return {postcode,radius,matchedCategory:pattern?.source||null,
-    query:'[out:json][timeout:8];('+named+related+');out tags 40;'};
+  const limits={snapshot:[12,4,1],detailed:[40,12,2],comprehensive:[60,24,2]};
+  const [directoryLimit,candidateLimit,websiteLimit]=limits[config.researchDepth]||limits.detailed;
+  return {postcode,radius,candidateLimit,websiteLimit,matchedCategory:pattern?.source||null,
+    query:'[out:json][timeout:8];('+named+related+');out tags '+directoryLimit+';'};
 }
 
 function inScope(locality,postcode,region,expectedPostcode) {
@@ -67,9 +70,9 @@ export function directoryRecords(elements,config,plan) {
       website:websiteURL(t.website||t['contact:website'])?.href||null,
       exact:!!exact&&searchTerms(label)===exact,localityMatch,
       source:'OpenStreetMap',source_ref:'https://www.openstreetmap.org/'+item.type+'/'+item.id,
-      limitation:osmLicence+' · directory candidate; listing accuracy, current trading and product fit unconfirmed'}];
+      limitation:osmLicence+' · directory candidate; listing accuracy, current trading and product fit unconfirmed'+(category==='butcher'?' · halal status requires separate evidence':'')}];
   });
-  return names.sort((a,b)=>Number(b.exact)-Number(a.exact)||Number(b.localityMatch)-Number(a.localityMatch)).slice(0,12);
+  return names.sort((a,b)=>Number(b.exact)-Number(a.exact)||Number(b.localityMatch)-Number(a.localityMatch)).slice(0,plan.candidateLimit);
 }
 
 export function websiteRecords(page,config,plan,labelHint='') {
@@ -167,7 +170,7 @@ export async function collectResearch(config) {
   const site=websiteURL(config.researchWebsite)?.href;
   const websites=[...(site?[{website:site,label:config.researchBusiness}]:[]),
     ...candidates.filter(row=>row.website)];
-  const approvedSites=[...new Map(websites.map(row=>[row.website,row])).values()].slice(0,2);
+  const approvedSites=[...new Map(websites.map(row=>[row.website,row])).values()].slice(0,plan.websiteLimit);
   const results=await Promise.allSettled(approvedSites.map(async row=>
     websiteRecords(await readPublicWebsite(row.website),config,plan,row.label)));
   const records=candidates.map(row=>({kind:'candidate',subject:row.label,source:row.source,source_ref:row.source_ref,

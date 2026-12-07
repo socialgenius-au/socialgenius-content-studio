@@ -1,12 +1,12 @@
 import {rateLimit} from 'express-rate-limit';
-import {accessFor} from '../assignments.mjs';
-import {hash,month} from '../research.mjs';
+import {accessFor,scopePath} from '../assignments.mjs';
+import {addScope,hash,month} from '../research.mjs';
 import {settings} from '../reporting/model.mjs';
 import {collectResearch} from './collect.mjs';
 
 const currentMonth=()=>month();
 const collectionVersion='public-web-v3';
-const digest=config=>hash(JSON.stringify([config.path,config.geography,config.period,config.researchBusiness.toLowerCase(),config.researchWebsite]));
+const digest=config=>hash(JSON.stringify([config.path,config.geography,config.period,config.researchBusiness.toLowerCase(),config.researchWebsite,...(config.researchDepth==='detailed'?[]:[config.researchDepth])]));
 const canResearch=staff=>staff.admin||staff.role==='creator';
 
 export function initializeAutomatedResearch(db) {
@@ -34,28 +34,35 @@ export function addAutomatedResearchRoutes(app,{write}) {
     message:{error:'Wait one minute before starting more research.'}}),async(req,res)=>{
     if(!canResearch(req.staff))return res.status(403).json({error:'Report creator permission required.'});
     const config=settings({...req.body,publicMarket:true,automatedResearch:true});
-    if(config.period!==currentMonth())return res.json({status:'historical',message:'Live discovery records current observations only. Matching saved research and historical imports are still available.'});
+    const labels=req.body.topicLabels;
+    if(labels!==undefined && JSON.stringify(scopePath(labels))!==JSON.stringify(config.path)){
+      return res.status(400).json({error:'Topic labels must match the requested research scope.'});
+    }
     const key=digest(config);
     const job=await write(async db=>{
       (await accessFor(db,req.staff)).require(config.path);
       const exists=await db.query('SELECT 1 FROM taxonomy WHERE path=$1',[config.path]);
-      if(!exists.rowCount)return {status:'invalid'};
+      if(!exists.rowCount&&!labels)return {status:'invalid'};
+      const topicCreated=!exists.rowCount;
+      if(topicCreated)await addScope(db,labels);
+      if(config.period!==currentMonth())return {status:'historical',topicCreated,
+        message:'Showing matching saved research for the selected month. Live discovery can record current observations only.'};
       const {rows:[cached]}=await db.query(`SELECT payload,
         finished_at>now()-CASE WHEN jsonb_array_length(coalesce(payload->'records','[]'::jsonb))>0
           THEN interval '7 days' ELSE interval '15 minutes' END AS fresh,
         finished_at IS NULL AND started_at>now()-interval '45 seconds' AS busy
         FROM automated_research_runs WHERE scope_key=$1`,[key]);
-      if(cached?.fresh&&(cached.payload.records.length||cached.payload.collectionVersion===collectionVersion))return {status:'reused',observations:cached.payload.records.length};
-      if(cached?.busy)return {status:'running'};
+      if(cached?.fresh&&(cached.payload.records.length||cached.payload.collectionVersion===collectionVersion))return {status:'reused',topicCreated,observations:cached.payload.records.length};
+      if(cached?.busy)return {status:'running',topicCreated};
       const usage=await db.query(`INSERT INTO automated_research_requests(day,requests)
         VALUES ((now() AT TIME ZONE 'Australia/Sydney')::date,1)
         ON CONFLICT(day) DO UPDATE SET requests=automated_research_requests.requests+1
         WHERE automated_research_requests.requests<20 RETURNING requests`);
-      if(!usage.rowCount)return {status:'limit'};
+      if(!usage.rowCount)return {status:'limit',topicCreated};
       const {rows:[claim]}=await db.query(`INSERT INTO automated_research_runs(scope_key,started_at)
         VALUES ($1,clock_timestamp()) ON CONFLICT(scope_key) DO UPDATE
         SET started_at=excluded.started_at,finished_at=NULL,payload=NULL RETURNING started_at::text AS started`,[key]);
-      return {status:'started',started:claim.started};
+      return {status:'started',topicCreated,started:claim.started};
     });
     if(job.status==='invalid')return res.status(400).json({error:'Choose an existing topic.'});
     if(job.status!=='started')return res.json(job);
@@ -64,7 +71,7 @@ export function addAutomatedResearchRoutes(app,{write}) {
     catch {payload={records:[],issues:['Collection paused after an unexpected provider response.'],queries:[]};}
     const saved=await write(db=>db.query(`UPDATE automated_research_runs SET payload=$1,finished_at=now()
       WHERE scope_key=$2 AND started_at=$3::timestamptz`,[{...payload,collectionVersion},key,job.started]));
-    return res.json({status:saved.rowCount?'completed':'superseded',observations:payload.records.length});
+    return res.json({status:saved.rowCount?'completed':'superseded',topicCreated:job.topicCreated,observations:payload.records.length});
   });
 }
 

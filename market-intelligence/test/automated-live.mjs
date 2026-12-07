@@ -20,10 +20,7 @@ const email='automated-test-'+randomBytes(8).toString('hex')+'@example.test';
 const password=randomBytes(28).toString('hex');
 const salt=randomBytes(16).toString('hex');
 const passwordHash=salt+':'+scryptSync(password,salt,64,{N:131072,r:8,p:1,maxmem:160*1024**2}).toString('hex');
-const cases=[
-  {name:'Batika Restaurant',site:'https://www.batika.com.au/',labels:['Nepalese Takeaways','Nepali restaurants']},
-  {name:'Auburn Dental Care',site:'https://auburndentalcare.com.au/',labels:['Dental Services','Dental practices']},
-];
+const labels=['Retail','Butchers','Halal Meat'];
 const child=spawn(process.execPath,['server.mjs'],{cwd:new URL('../',import.meta.url),stdio:'inherit',
   env:{...process.env,LOCAL_HTTP:'1',PORT:'54921'}});
 let browser,temporaryIdentity=false;
@@ -36,40 +33,56 @@ try {
   }
   await pool.query('INSERT INTO staff(email,password_hash,report_role) VALUES($1,$2,$3)',[email,passwordHash,'creator']);
   temporaryIdentity=true;
-  for(const example of cases){
-    example.path=await addScope(pool,example.labels);
-    await pool.query('INSERT INTO research_assignments(path,email) VALUES($1,$2)',[example.path,email]);
-  }
+  const retail=await addScope(pool,[labels[0]]);
+  const assignment=await pool.query('INSERT INTO research_assignments(path,email) VALUES($1,$2) ON CONFLICT DO NOTHING',[retail,email]);
+  if(!assignment.rowCount)throw Error('A permanent Retail assignment already exists. Smoke test did not alter it.');
+  const path=labels.map(label=>label.toLowerCase());
+  const before=await pool.query('SELECT count(*)::int AS total FROM taxonomy WHERE path=$1',[path]);
   browser=await chromium.launch({executablePath:await binary.executablePath(),
     args:binary.args.filter(flag=>flag!=='--disable-web-security')});
   const context=await browser.newContext();
   const auth=await context.request.post(origin+'/api/login',{headers:{Origin:origin},data:{email,password}});
   assert.equal(auth.status(),200);
   const page=await context.newPage();
-  let incomplete=0;
-  for(const example of cases){
-    await page.goto(origin+'/market-report/');
-    await page.locator('#topic').locator('option').filter({hasText:example.labels.at(-1)}).first().waitFor({state:'attached'});
-    await page.locator('#mode').selectOption('Existing business');
-    await page.locator('#topic').selectOption(JSON.stringify(example.path));
-    await page.locator('#biz').fill(example.name);
-    await page.locator('#bizweb').fill(example.site);
-    await page.locator('#geo').selectOption('Auburn');
-    await page.locator('#period').fill(month());
-    const saved=page.waitForResponse(response=>response.url().endsWith('/api/reports/collect'));
-    await page.locator('#applyLibrary').click();
-    const collected=await (await saved).json();
-    await page.locator('#saveReport').waitFor({state:'visible'});
-    await page.waitForFunction(()=>!document.getElementById('saveReport').disabled);
-    assert.equal(await page.locator('.chapter').count(),18);
-    const summary=await page.locator('#c1').textContent();
-    const sourceNotes=await page.locator('#c17').textContent();
-    const sourceRecords=await page.locator('#c17 a[href^="https:"]').count();
-    console.info('Automated customer UI acceptance',JSON.stringify({name:example.name,collection:collected,
-      sourceRecords,summary:summary.slice(0,650),sourceNotes:sourceNotes.slice(0,1250)}));
-    if(collected.status!=='completed'||!collected.observations||!sourceRecords)incomplete++;
-  }
-  if(incomplete)console.info('Automated customer UI cases without fresh qualifying observations:',incomplete);
+  await page.goto(origin+'/market-report/');
+  await page.waitForFunction(()=>document.querySelector('#industryTopics option[value="Retail"]'));
+  assert.equal(await page.locator('#biz').isVisible(),false);
+  assert.equal(await page.locator('#bizweb').isVisible(),false);
+  for(const [i,id] of ['industry','category','product'].entries())await page.locator('#'+id).fill(labels[i]);
+  await page.locator('#geo').selectOption('Auburn');
+  await page.locator('#period').fill('2026-12');
+  await page.locator('#depth').selectOption('Comprehensive');
+  const collectedResponse=page.waitForResponse(response=>response.url().endsWith('/api/reports/collect'));
+  const previewResponse=page.waitForResponse(response=>response.url().endsWith('/api/reports/preview'));
+  await page.locator('#applyLibrary').click();
+  const response=await collectedResponse;
+  const collected=await response.json();
+  assert.equal(response.status(),200,JSON.stringify(collected));
+  const preview=await previewResponse;
+  const report=await preview.json();
+  assert.equal(preview.status(),200,JSON.stringify(report));
+  await page.waitForFunction(()=>!document.getElementById('saveReport').disabled);
+  assert.equal(await page.locator('.chapter').count(),18);
+  assert.deepEqual(report.configuration.path,path);
+  assert.equal(report.configuration.researchDepth,'comprehensive');
+  assert.equal(report.configuration.geography,'Auburn');
+  assert.equal(report.configuration.period,'2026-12');
+  assert.equal(report.configuration.researchBusiness,'');
+  const after=await pool.query('SELECT count(*)::int AS total FROM taxonomy WHERE path=$1',[path]);
+  assert.equal(after.rows[0].total,1);
+  if(before.rows[0].total===0)assert.equal(collected.topicCreated,true);
+  const duplicate=await context.request.post(origin+'/api/reports/collect',{headers:{Origin:origin},data:{
+    ...report.configuration,topicLabels:labels,
+  }});
+  assert.equal(duplicate.status(),200);
+  assert.equal((await pool.query('SELECT count(*)::int AS total FROM taxonomy WHERE path=$1',[path])).rows[0].total,1);
+  const unassigned=await context.request.post(origin+'/api/reports/collect',{headers:{Origin:origin},data:{
+    ...report.configuration,path:['dental services','scope outside assignment'],topicLabels:['Dental Services','Scope outside assignment'],
+  }});
+  assert.equal(unassigned.status(),403);
+  console.info('Halal butcher criteria browser acceptance PASS',JSON.stringify({initialTopics:before.rows[0].total,
+    criteria:report.configuration.path,geography:report.configuration.geography,period:report.configuration.period,
+    depth:report.configuration.researchDepth,chapters:18,collected,duplicate:(await duplicate.json()).status,unassigned:403}));
 } finally {
   await browser?.close();
   if(temporaryIdentity){

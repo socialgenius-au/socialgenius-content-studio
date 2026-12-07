@@ -15,13 +15,22 @@ const unavailable = {
 };
 const pageQuery = new URLSearchParams(location.search);
 const libraryStatus = message => { $('libraryStatus').textContent = message; };
-const selectScopeValue = (id, value, label = value) => {
-  $(id).replaceChildren(new Option(label, value));
-};
+const topicFields=['industry','category','product','variation'];
+let taxonomy=[];
+const topicKey=value=>value.normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase();
+
+function suggestTopics() {
+  for(const [index,field] of topicFields.entries()){
+    const parents=topicFields.slice(0,index).map(id=>topicKey($(id).value));
+    const matches=taxonomy.filter(node=>node.path.length===index+1 && parents.every((parent,i)=>parent===node.path[i]));
+    $(field+'Topics').replaceChildren(...matches.map(node=>new Option(node.label,node.label)));
+  }
+}
+
 let requestGeneration = 0;
 let activeConfiguration;
 let displayedReport;
-const controls = $('topic').closest('details');
+const controls = $('industry').closest('details');
 
 async function libraryRequest(path, body) {
   const response = await fetch('/api/' + path, body ? {
@@ -74,7 +83,7 @@ function renderLibraryReport({configuration, document: report, evidence = []}) {
     kind:'Illustrative photograph', credit:'Chinchu.c · Wikimedia Commons · CC BY-SA 4.0'};
   reportPayload = {scopeKey:key(), images: licensedIllustration ? {0:image, 3:image} : {}};
   apply();
-  const scope = [label, configuration.geography, configuration.period].join(' · ');
+  const scope = [label, configuration.geography, configuration.period, configuration.automatedResearch && Array.from($('depth').options).find(option=>option.value.toLowerCase()===configuration.researchDepth)?.textContent].filter(Boolean).join(' · ');
   const localDemand = sections.get('demand')?.chart?.length;
   const coverage = report.summary.coverage;
   const researchSummary = configuration.businessPilot ? [
@@ -124,14 +133,6 @@ function replaceStatus(line) {
     .replace(/verified geographic demand/gi,'matching geographic demand');
 }
 
-function syncTopic() {
-  const option = $('topic').selectedOptions[0];
-  if (!option.value) return;
-  const path = JSON.parse(option.value);
-  selectScopeValue('industry', path[0]);
-  selectScopeValue('product', option.dataset.label);
-}
-
 function invalidate() {
   requestGeneration++;
   activeConfiguration = null;
@@ -144,11 +145,16 @@ $('applyLibrary').addEventListener('click', async () => {
   const website=business?$('bizweb').value.trim():'';
   if ($('mode').value==='Existing business'&&!business) return libraryStatus('Enter the full business name.');
   if (website&&!$('bizweb').checkValidity()) return libraryStatus('Enter a complete public website URL.');
-  if (!$('topic').value || !$('period').value) return libraryStatus('Select a library topic and observation month.');
+  const labels=topicFields.map(id=>$(id).value.trim());
+  while(labels.length&&!labels.at(-1))labels.pop();
+  if(!labels.length||labels.some(label=>!label)||!$('period').value) {
+    return libraryStatus('Enter an industry and observation month. Fill each parent field before adding a more specific topic.');
+  }
+  const path=labels.map(topicKey);
   invalidate();
   const generation = requestGeneration;
-  const configuration = {publicMarket:true, automatedResearch:true,researchBusiness:business,researchWebsite:website,path:JSON.parse($('topic').value), geography:$('geo').value,
-    period:$('period').value, format:'comprehensive', title:(business||$('topic').selectedOptions[0].dataset.label) + ' Market Intelligence'};
+  const configuration = {publicMarket:true, automatedResearch:true,researchBusiness:business,researchWebsite:website,path, topicLabels:labels, researchDepth:$('depth').value.toLowerCase(), geography:$('geo').value,
+    period:$('period').value, format:'comprehensive', title:(business||labels.at(-1)) + ' Market Intelligence'};
   apply();
   libraryStatus('Checking saved evidence and researching public sources for ' + configuration.geography + '…');
   try {
@@ -157,6 +163,13 @@ $('applyLibrary').addEventListener('click', async () => {
       await new Promise(resolve=>setTimeout(resolve,6000));
       if(generation!==requestGeneration)return;
       collection=await libraryRequest('reports/collect', configuration);
+    }
+    if(collection.topicCreated && !taxonomy.some(node=>JSON.stringify(node.path)===JSON.stringify(path))){
+      for(const [i,label] of labels.entries()){
+        const branch=path.slice(0,i+1);
+        if(!taxonomy.some(node=>JSON.stringify(node.path)===JSON.stringify(branch)))taxonomy.push({path:branch,label});
+      }
+      suggestTopics();
     }
     const result = await libraryRequest('reports/preview', configuration);
     if (generation !== requestGeneration) return;
@@ -172,21 +185,22 @@ $('applyLibrary').addEventListener('click', async () => {
   }
 });
 
+for(const field of topicFields) $(field).addEventListener('input',suggestTopics);
 controls.addEventListener('change', () => {
   $('bizwebLabel').hidden=$('mode').value!=='Existing business';
   invalidate();
-  syncTopic();
+  suggestTopics();
   reportPayload = null;
   apply();
   libraryStatus('Criteria changed. Apply the selection to retrieve research.');
 });
 $('clearLibrary').addEventListener('click', () => {
-  $('topic').selectedIndex = $('geo').selectedIndex = 0;
+  $('geo').selectedIndex = 0;
+  $('depth').value='Detailed';
   $('period').value = '';
   $('mode').selectedIndex=0;
   $('biz').value=$('bizweb').value='';
-  selectScopeValue('industry','');
-  selectScopeValue('product','');
+  for(const field of topicFields)$(field).value='';
   controls.dispatchEvent(new Event('change'));
 });
 $('saveReport').addEventListener('click', async () => {
@@ -239,7 +253,7 @@ async function initializeLibrary() {
       const id = pageQuery.get('report');
       const query = pageQuery.has('version') ? '?version=' + encodeURIComponent(pageQuery.get('version')) : '';
       const result = await libraryRequest('reports/' + encodeURIComponent(id) + query);
-      selectScopeValue('product',result.document.summary.label);
+      $('product').value=result.document.summary.label;
       $('geo').value = result.configuration.geography;
       $('period').value = result.configuration.period;
       renderLibraryReport(result);
@@ -254,14 +268,9 @@ async function initializeLibrary() {
   try {
     const catalog = await libraryRequest('reports/catalog');
     if (catalog.client) return libraryStatus('Open your assigned report from Saved reports.');
-    const labels = new Map(catalog.taxonomy.map(node => [JSON.stringify(node.path), node.label]));
-    for (const node of catalog.taxonomy) {
-      const label = node.path.map((_, index) => labels.get(JSON.stringify(node.path.slice(0,index+1)))).join(' / ');
-      const option = new Option(label,JSON.stringify(node.path));
-      option.dataset.label = node.label;
-      $('topic').append(option);
-    }
-    libraryStatus('Select a product, geography and observation month.');
+    taxonomy=catalog.taxonomy;
+    suggestTopics();
+    libraryStatus('Select an existing topic or type a new one. Applying criteria saves new topics within your permissions.');
   } catch (error) {
     libraryStatus(error.message);
   }

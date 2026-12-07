@@ -79,6 +79,7 @@ export function settings(input={}) {
     fail('Select a library product, a Sydney geography and an observation month.');
   }
   return {type,audience,format,path,period,comparison,sections:selected,publicMarket,
+    researchDepth:['snapshot','detailed','comprehensive'].includes(input.researchDepth)?input.researchDepth:'detailed',
     automatedResearch:publicMarket && input.automatedResearch===true,
     researchBusiness:publicMarket?tag(input.researchBusiness,100):'',
     researchWebsite:publicMarket?tag(input.researchWebsite,400):'',
