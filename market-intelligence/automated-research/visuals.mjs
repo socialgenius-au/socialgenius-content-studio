@@ -4,7 +4,7 @@ import {isButcherScope} from '../research.mjs';
 const commons='https://commons.wikimedia.org';
 const media='https://upload.wikimedia.org';
 const text=value=>String(value??'').replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim().slice(0,250);
-const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const digest=value=>createHash('sha256').update(JSON.stringify([2,value])).digest('hex');
 const licensePattern=/^https:\/\/creativecommons\.org\/(?:licenses\/(?:by|by-sa)\/(?:3\.0|4\.0)|publicdomain\/zero\/1\.0)\/?$/;
 
 export function visualPlan(path) {
@@ -21,19 +21,29 @@ export function visualPlan(path) {
   }]:[])];
 }
 
+function canonicalHash(value){
+  if(/^[a-f0-9]{40}$/i.test(value||''))return value.toLowerCase();
+  if(!/^[a-z0-9]{1,31}$/i.test(value||''))return null;
+  let number=0n;
+  for(const char of value.toLowerCase())number=number*36n+BigInt(parseInt(char,36));
+  const hex=number.toString(16);
+  return hex.length<=40?hex.padStart(40,'0'):null;
+}
+
 export function eligibleVisual(page,plan) {
   const image=page.imageinfo?.[0];
+  const sha1=canonicalHash(image?.sha1);
   const label=text(page.title?.replace(/^File:/,'').replace(/\.[a-z0-9]+$/i,'').replace(/_/g,' '));
   const words=new Set(label.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean));
   if(!image||!plan.terms.every(term=>words.has(term))||words.has('pork')||
     !['image/jpeg','image/png'].includes(image.mime)||image.width<640||image.height<320||
-    !Number.isInteger(image.width)||!Number.isInteger(image.height)||!/^[a-z\d]{31}$/.test(image.sha1||''))return null;
+    !Number.isInteger(image.width)||!Number.isInteger(image.height)||!sha1)return null;
   const credit=text(image.extmetadata?.Artist?.value);
   const licence=text(image.extmetadata?.LicenseShortName?.value);
-  const licenseUrl=text(image.extmetadata?.LicenseUrl?.value).replace(/^http:/,'https:');
+  const licenseUrl=text(image.extmetadata?.LicenseUrl?.value).replace(/^http:/,'https:').replace(/^\/\//,'https://');
   if(!credit||/^unknown$/i.test(credit)||!licence||!licensePattern.test(licenseUrl)||
     !image.thumburl?.startsWith(media+'/wikipedia/commons/')||!image.descriptionurl?.startsWith(commons+'/wiki/File:'))return null;
-  return {id:'commons:'+image.sha1,sourceId:page.pageid,sha1:image.sha1,url:image.thumburl,
+  return {id:'commons:'+sha1,sourceId:page.pageid,sha1,url:image.thumburl,
     sourceUrl:image.descriptionurl,licence,licenseUrl,credit,alt:label,width:image.width,height:image.height,
     provider:'Wikimedia Commons',kind:'Illustrative photograph',businessId:null,googlePlaceId:null,
     geography:null,binaryStorage:false,reportUsage:true,contentStudioUsage:false};
