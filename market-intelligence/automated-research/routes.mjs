@@ -6,8 +6,8 @@ import {settings} from '../reporting/model.mjs';
 import {collectResearch} from './collect.mjs';
 
 const currentMonth=()=>month();
-const collectionVersion='public-web-v3';
-const digest=config=>hash(JSON.stringify([config.path,config.geography,config.period,config.researchBusiness.toLowerCase(),config.researchWebsite,...(config.researchDepth&&config.researchDepth!=='detailed'?[config.researchDepth]:[]),...(config.geography==='Greater Sydney'?['city-envelope-v1']:[]),...(isButcherScope(config.path)?['butcher-choices-v1']:[])]));
+const collectionVersion='public-web-v4';
+const digest=config=>hash(JSON.stringify([config.path,config.geography,config.period,config.researchBusiness.toLowerCase(),config.researchWebsite,...(config.researchDepth&&config.researchDepth!=='detailed'?[config.researchDepth]:[]),...(config.geography==='Greater Sydney'?['city-envelope-v1']:[]),...(isButcherScope(config.path)?['butcher-bbox-v2']:[])]));
 const canResearch=staff=>staff.admin||staff.role==='creator';
 
 export function initializeAutomatedResearch(db) {
@@ -157,6 +157,11 @@ export function mergeAutomatedResearch(result,scan,config) {
   gaps.lines.push(...scan.queries,...scan.issues,fallback);
   const appendix=ensure('appendix','Source activity and permissions');
   appendix.lines.push('OpenStreetMap directory records retain © OpenStreetMap contributors and ODbL attribution. Publisher markup is reduced to structured descriptions, price and location observations. No review text or full webpage is stored.');
+  if(scan.providerTrace?.length){
+    appendix.lines.push(...scan.providerTrace.map(item=>[item.provider,item.endpoint,
+      'HTTP '+(item.httpStatus??'unavailable'),item.rawCount+' received',
+      item.accepted===undefined?null:item.accepted+' passed candidate checks',item.error].filter(Boolean).join(' · ')));
+  }
   appendix.refs=[...(appendix.refs||[]),...rows.map(row=>row.id)];
   result.summary.observations+=rows.length;
   result.summary.automated={candidates:candidates.length,publisherRecords:reportable.length,offers:offers.length};

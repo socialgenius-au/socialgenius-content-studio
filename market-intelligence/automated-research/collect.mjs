@@ -26,7 +26,7 @@ const categories=[
 ];
 const searchTerms=value=>normalize(String(value??'')).replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 const compact=value=>typeof value==='string'?value.trim().replace(/\s+/g,' ').slice(0,180):'';
-const discoveryEndpoints=['https://overpass.private.coffee/api/interpreter','https://overpass-api.de/api/interpreter'];
+const discoveryEndpoints=['https://overpass.private.coffee/api/interpreter','https://maps.vk.com/osm/tools/overpass/api/interpreter'];
 const osmLicence='© OpenStreetMap contributors · ODbL';
 
 export function makePlan(config) {
@@ -37,14 +37,15 @@ export function makePlan(config) {
   const business=searchTerms(config.researchBusiness);
   const topic=searchTerms(config.path.at(-1));
   const cityWide=config.geography==='Greater Sydney';
-  const searchArea=cityWide?greaterSydneyBounds:'(around:'+radius+','+lat+','+lon+')';
+  const dLat=radius/111200, dLon=dLat/Math.cos(lat*Math.PI/180);
+  const box=cityWide?greaterSydneyBounds:'('+[lat-dLat,lon-dLon,lat+dLat,lon+dLon].map(v=>v.toFixed(5)).join(',')+')';
   const namePattern=(business||topic).split(' ').filter(Boolean).join('.*');
-  const named=namePattern?'nwr["name"~'+JSON.stringify(namePattern)+',i]'+searchArea+';':'';
-  const related=tag?'nwr["name"]["'+tag+'"~"^('+values+')$"]'+searchArea+';':'';
-  const limits={snapshot:[12,4,1],detailed:[40,12,2],comprehensive:[60,24,2]};
+  const named=namePattern&&(business||!tag)?'nwr'+box+'["name"~'+JSON.stringify(namePattern)+',i];':'';
+  const related=tag?values.split('|').map(value=>'nwr'+box+'["'+tag+'"="'+value+'"]["name"];').join(''):'';
+  const limits={snapshot:[15,5,1],detailed:[40,12,2],comprehensive:[60,24,2]};
   const [directoryLimit,candidateLimit,websiteLimit]=limits[config.researchDepth]||limits.detailed;
   return {postcode,radius,cityWide,candidateLimit,websiteLimit,matchedCategory:pattern?.source||null,
-    query:'[out:json][timeout:8];('+named+related+');out tags '+directoryLimit+';'};
+    query:'[out:json][timeout:12];('+named+related+');out center qt '+directoryLimit+';'};
 }
 
 function inScope(locality,postcode,region,expectedPostcode) {
@@ -140,11 +141,12 @@ export function websiteRecords(page,config,plan,labelHint='') {
   return derived;
 }
 
-async function osm(plan,endpoint) {
+export async function osm(plan,endpoint,trace) {
   const url=new URL(endpoint);
   url.searchParams.set('data',plan.query);
-  const response=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(8500),
+  const response=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(15000),
     headers:{Accept:'application/json','User-Agent':'SocialGeniusResearch/1.0 (+https://market-intelligence-acceptance.up.railway.app/)'}});
+  trace.httpStatus=response.status;
   if(!response.ok){await response.body?.cancel();throw Error('Overpass HTTP '+response.status);}
   let size=0;
   const chunks=[];
@@ -160,20 +162,38 @@ async function osm(plan,endpoint) {
     throw Error('Overpass returned a non-JSON response'+(reason?' ('+reason.toLowerCase()+')':''));
   }
   if (!Array.isArray(data.elements)||data.remark) throw Error('Overpass returned an incomplete query response.');
+  trace.rawCount=data.elements.length;
   return data.elements;
 }
 
 export async function collectResearch(config) {
   const plan=makePlan(config);
-  if(!plan)return {records:[],issues:['The selected geography has no discovery coordinates.'],queries:[]};
+  if(!plan)return {records:[],issues:['The selected geography has no discovery coordinates.'],queries:[],providerTrace:[]};
   let candidates=[];
-  const issues=[];
+  const issues=[], providerTrace=[];
   for(const endpoint of discoveryEndpoints){
+    const trace={provider:'Overpass',method:'GET',endpoint,query:plan.query,httpStatus:null,rawCount:0};
+    providerTrace.push(trace);
     try {
-      candidates=directoryRecords(await osm(plan,endpoint),config,plan);
+      const raw=await osm(plan,endpoint,trace);
+      candidates=directoryRecords(raw,config,plan);
+      const selected=new Set(candidates.map(row=>row.source_ref));
+      trace.rawSample=raw.slice(0,15).map(item=>({type:item.type,id:item.id,name:compact(item.tags?.name),
+        street:compact(item.tags?.['addr:street']),number:compact(item.tags?.['addr:housenumber']),
+        locality:compact(item.tags?.['addr:suburb']||item.tags?.['addr:city']),postcode:compact(item.tags?.['addr:postcode'])}));
+      trace.accepted=candidates.length;
+      trace.rejected=raw.filter(item=>!selected.has('https://www.openstreetmap.org/'+item.type+'/'+item.id)).map(item=>{
+        const t=item.tags||{};
+        const reason=!compact(t.name)?'Missing business name':t.disused||t.abandoned||t.demolished?'Inactive listing':
+          ((plan.postcode&&t['addr:postcode']&&t['addr:postcode']!==plan.postcode)||
+           (plan.postcode&&(t['addr:suburb']||t['addr:city'])&&searchTerms(t['addr:suburb']||t['addr:city'])!==searchTerms(config.geography)&&config.geography!=='Sydney CBD'))?
+          'Address is outside selected locality':'Duplicate, excluded product, invalid identifier or sample limit';
+        return {id:item.id,name:compact(t.name),reason};
+      }).slice(0,20);
       break;
     } catch(error) {
-      issues.push(new URL(endpoint).hostname+': '+(error.message==='fetch failed'?(error.cause?.code||'network request failed'):error.message));
+      trace.error=error.message==='fetch failed'?(error.cause?.code||'network request failed'):error.message;
+      issues.push(new URL(endpoint).hostname+': '+trace.error);
     }
   }
   const site=websiteURL(config.researchWebsite)?.href;
@@ -189,8 +209,8 @@ export async function collectResearch(config) {
     else issues.push(new URL(approvedSites[i].website).hostname+': '+(result.status==='rejected'?result.reason.message:
       'No unambiguous, geographically matching business markup.'));
   }
-  return {records,issues,queries:[
-    plan.cityWide?'OpenStreetMap Overpass · capped sample across the Greater Sydney metropolitan discovery envelope. It includes surrounds and is not an official boundary or a complete census.':'OpenStreetMap Overpass · business/topic name and eligible category tags within '+plan.radius/1000+' km of the selected reference point',
+  return {records,issues,providerTrace,queries:[
+    plan.cityWide?'OpenStreetMap Overpass · capped sample across the Greater Sydney metropolitan discovery envelope. It includes surrounds and is not an official boundary or a complete census.':'OpenStreetMap Overpass · bounded locality query for business names and category tags',
     ...approvedSites.map(row=>'Publisher structured data · '+new URL(row.website).hostname),
   ]};
 }
