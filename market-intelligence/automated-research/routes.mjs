@@ -1,3 +1,4 @@
+import {acquireVisuals} from './visuals.mjs';
 import {rateLimit} from 'express-rate-limit';
 import {accessFor,scopePath} from '../assignments.mjs';
 import {addScope,hash,isButcherScope,month} from '../research.mjs';
@@ -29,7 +30,22 @@ export async function readAutomatedResearch(db,config) {
   return row?.payload ? {...row.payload,finishedAt:row.finished_at} : null;
 }
 
-export function addAutomatedResearchRoutes(app,{write}) {
+export function addAutomatedResearchRoutes(app,{write,pool}) {
+  app.get('/api/visual-intelligence',async(req,res)=>{
+    if(!req.staff.admin)return res.status(403).json({error:'Administrator access required.'});
+    const [assets,searches]=await Promise.all([
+      pool.query(`SELECT r.*,ARRAY(SELECT array_to_string(scope,' / ') FROM research_visual_topics t WHERE t.id=r.id) AS topics FROM research_visual_refs r ORDER BY acquired_at DESC LIMIT 100`),
+      pool.query('SELECT attempted_at,details FROM research_visual_searches ORDER BY attempted_at DESC LIMIT 100'),
+    ]);
+    res.json({assets:assets.rows,searches:searches.rows,binaryStorageBytes:0,paidApiCost:0});
+  });
+  app.post('/api/visual-intelligence/review',async(req,res)=>{
+    if(!req.staff.admin)return res.status(403).json({error:'Administrator access required.'});
+    const {id,rejected}=req.body;
+    if(typeof id!=='string'||typeof rejected!=='boolean')return res.status(400).json({error:'Select an asset and review action.'});
+    const changed=await write(db=>db.query('UPDATE research_visual_refs SET rejected=$2 WHERE id=$1',[id,rejected]));
+    res.status(changed.rowCount?200:404).json({updated:!!changed.rowCount});
+  });
   app.post('/api/reports/collect',rateLimit({windowMs:60_000,limit:4,standardHeaders:'draft-7',legacyHeaders:false,
     message:{error:'Wait one minute before starting more research.'}}),async(req,res)=>{
     if(!canResearch(req.staff))return res.status(403).json({error:'Report creator permission required.'});
@@ -65,9 +81,13 @@ export function addAutomatedResearchRoutes(app,{write}) {
       return {status:'started',topicCreated,started:claim.started};
     });
     if(job.status==='invalid')return res.status(400).json({error:'Choose an existing topic.'});
-    if(job.status!=='started')return res.json(job);
+    const visualWork=job.status==='running'?Promise.resolve():acquireVisuals(write,config.path).catch(error=>console.warn('Visual acquisition failed',error.message));
+    if(job.status!=='started'){
+      await visualWork;
+      return res.json(job);
+    }
     let payload;
-    try {payload=await collectResearch(config);}
+    try {[payload]=await Promise.all([collectResearch(config),visualWork]);}
     catch {payload={records:[],issues:['Collection paused after an unexpected provider response.'],queries:[]};}
     const saved=await write(db=>db.query(`UPDATE automated_research_runs SET payload=$1,finished_at=now()
       WHERE scope_key=$2 AND started_at=$3::timestamptz`,[{...payload,collectionVersion},key,job.started]));

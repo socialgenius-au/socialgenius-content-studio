@@ -136,7 +136,7 @@ function renderLibraryReport({configuration, document: report, evidence = []}) {
   const licensedIllustration = (sections.get('benchmark') || sections.get('products'))?.illustration === 'biryani-commons';
   const image = {url:'/positioning-assets/biryani.jpg', alt:'Illustrative chicken biryani presentation',
     kind:'Illustrative photograph', credit:'Chinchu.c · Wikimedia Commons · CC BY-SA 4.0'};
-  reportPayload = {scopeKey:key(), images: licensedIllustration ? {0:image, 3:image} : {}};
+  reportPayload = {scopeKey:key(), images: {...(licensedIllustration ? {0:image, 3:image}:{}),...report.visuals?.images}};
   apply();
   const scope = [label, configuration.geography, configuration.periodStart ? configuration.periodStart+' to '+configuration.period : configuration.period, configuration.automatedResearch && Array.from($('depth').options).find(option=>option.value.toLowerCase()===configuration.researchDepth)?.textContent].filter(Boolean).join(' · ');
   const localDemand = sections.get('demand')?.chart?.length;
@@ -171,6 +171,10 @@ function renderLibraryReport({configuration, document: report, evidence = []}) {
       (index === 0 ? `<div class="hero">${illustration}<h1>${esc(configuration.title)}</h1><p>${esc(scope)}</p></div>` : `<h2>${esc(names[index])}</h2>${illustration}`) +
       preliminary +
       (index === 0 || index === 1 || index === 17 ? '<ul>' + researchSummary.map(item => '<li>' + esc(item) + '</li>').join('') + '</ul>' : '') +
+      (index===17 && report.visuals ? panel('Visual coverage',drawBenchmark({
+        columns:['Image category','Discovery query','Eligible references'],
+        rows:report.visuals.coverage.map(item=>[item.kind,item.query,String(item.count)]),
+      })+'<p>Illustrations are unassociated with the selected business. Actual business and competitor imagery has not been verified.</p>') : '') +
       (sectionsHtml || (unavailable[index] ? `<p>${esc(unavailable[index])}</p>` : ''));
     if (calculator) chapter.append(calculator);
     chapter.append(navigation);

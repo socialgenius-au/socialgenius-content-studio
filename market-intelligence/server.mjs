@@ -1,3 +1,4 @@
+import {initializeVisuals} from './automated-research/visuals.mjs';
 import {addAutomatedResearchRoutes,initializeAutomatedResearch} from './automated-research/routes.mjs';
 import express from 'express';
 import { rateLimit } from 'express-rate-limit';
@@ -75,6 +76,7 @@ await write(async db => {
 await write(initializePositioning);
 await write(async db=>{
   await initializeAutomatedResearch(db);
+  await initializeVisuals(db);
   for(const path of [['Dental Services','General dentistry','Dental check-up'],
     ['Beauty and Wellness','Hair salons','Hairdressing'],['Fitness','Training','Personal training'],
     ['Real Estate','Property services','Property management']])await addScope(db,path);
@@ -113,7 +115,7 @@ app.use((req,res,next) => {
     'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'same-origin',
-    'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+    'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://upload.wikimedia.org; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
   });
   if (!local) res.set('Strict-Transport-Security','max-age=31536000');
   next();
@@ -178,7 +180,7 @@ app.use('/api',(req,res,next)=>{
   next();
 });
 app.get('/api/session',(req,res) => res.json(req.staff));
-addAutomatedResearchRoutes(app,{write});
+addAutomatedResearchRoutes(app,{write,pool});
 addReportRoutes(app,{pool,transaction,write});
 addPositioningRoutes(app,{pool,transaction,write});
 addResearchImportRoutes(app,{pool,write});

@@ -68,6 +68,14 @@ export function createPdf(report) {
     }
     for (const line of section.lines || []) {reserve(75);paragraph(line);}
     chart(section.chart);
+    const chapter={cover:0,summary:0,products:3,supply:5}[section.key];
+    const visual=reportBody.visuals?.images?.[chapter];
+    if(visual?.sourceUrl){
+      reserve(75);
+      paragraph('Illustrative photo · '+visual.alt+' · '+visual.credit+' · '+visual.licence);
+      text('Open source photograph',{link:visual.sourceUrl,underline:true});
+      text('Licence terms',{link:visual.licenseUrl,underline:true});
+    }
     if (section.table) {
       for (const row of section.table.rows) {
         reserve(75);

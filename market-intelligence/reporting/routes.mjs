@@ -1,3 +1,4 @@
+import {reportVisuals,removeRejectedVisuals} from '../automated-research/visuals.mjs';
 import {mergeAutomatedResearch,readAutomatedResearch} from '../automated-research/routes.mjs';
 import {auburnBusinessReport,auburnPilotId,auburnTitle,auburnTopic,loadAuburnPilot} from './auburn-pilot.mjs';
 import {reviewSummary} from '../positioning/model.mjs';
@@ -78,6 +79,7 @@ async function build(db,actor,config) {
   result.evidence.push(...permittedEvidence.map(row=>({...row,id:'P'+row.id,
     industry:row.path[0],category:row.path[1],product:row.path[2],variety:row.path[3],classification:'Reviewed positioning evidence'})));
   if(config.automatedResearch) mergeAutomatedResearch(result,await readAutomatedResearch(db,config),config);
+  if(config.automatedResearch)result.visuals=await reportVisuals(db,config.path);
   return result;
 }
 
@@ -95,6 +97,7 @@ async function selectVersion(db,id,requested) {
     WHERE r.id=$1 AND ($2::integer IS NULL OR v.version=$2) ORDER BY v.version DESC LIMIT 1`,[id,requested ?? null]);
   if (!row) throw notFound();
   row.title=row.configuration.title;
+  await removeRejectedVisuals(db,row.document);
   return row;
 }
 

@@ -85,6 +85,10 @@ try {
   const preview=await previewResponse;
   const report=await preview.json();
   assert.equal(preview.status(),200,JSON.stringify(report));
+  assert.equal(report.document.visuals.coverage.length,6);
+  assert.ok(Object.values(report.document.visuals.images).every(image=>image.kind==='Illustrative photograph'&&!image.businessId));
+  console.info('Butcher visual pilot',JSON.stringify({visuals:report.document.visuals,reportScope:report.configuration.path}));
+
   await page.waitForFunction(()=>!document.getElementById('saveReport').disabled);
   assert.equal(await page.locator('.chapter').count(),18);
   assert.deepEqual(report.configuration.path,path);
