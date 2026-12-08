@@ -103,13 +103,14 @@ function LocalCreative({doc,onApply}:{doc:PostDocument;onApply:(page:PostPage)=>
  const [product,setProduct]=useState('Bridal makeup')
  const [objective,setObjective]=useState('Sophistication')
  const [treatment,setTreatment]=useState(treatments[0])
- const [photo,setPhoto]=useState<ImageElement|null>(null)
+ const [photo,setPhoto]=useState<ImageElement|null>(()=>doc.pages[0]?.elements.find((e):e is ImageElement=>e.type==='image'&&e.source.kind==='asset')??null)
+ const [draft,setDraft]=useState<PostPage[]>([])
  const [rounds,setRounds]=useState<{label:string;pages:PostPage[]}[]>([])
  const [compare,setCompare]=useState(false)
  const [busy,setBusy]=useState(false)
  const [error,setError]=useState('')
  function generate(){
-  if(!photo||!product.trim()||rounds.length>=3)return
+  if(!photo||!product.trim())return []
   const base=treatments.indexOf(treatment), oi=creativeObjectives.indexOf(objective)
   const alternatives=[base, (base+ (base===0?4:1))%treatments.length,(base+ (base===0?11:3))%treatments.length]
   const pages=alternatives.map((ti,i)=>{
@@ -132,21 +133,22 @@ function LocalCreative({doc,onApply}:{doc:PostDocument;onApply:(page:PostPage)=>
     text('CTA','Enquire today',ty+.345,.028,'#171717',700)
    ],treatments[ti]+' · '+objective)
   })
-  setRounds(old=>[...old,{label:objective+' / '+treatment,pages}]);setCompare(false)
+  return pages
  }
- return <section style={{display:'grid',gap:8,padding:8}}>
- <strong>Creative Intelligence · no AI API</strong>
+ useEffect(()=>{if(!photo||busy||rounds.length>=3)return;const pages=generate();setDraft(pages);setCompare(false);if(pages[0])onApply(pages[0])},[photo,objective,treatment,industry,product,doc.format.width,doc.format.height,busy])
+ return <section style={{display:'grid',gap:8,padding:8,minWidth:0}}>
+ <strong>Creative Intelligence · no AI API</strong><small>Change either setting to preview three designs. Keep a selection to save its three alternatives for comparison ({rounds.length}/3).</small>
  <label>Industry<input value={industry} onChange={e=>setIndustry(e.target.value)}/></label>
  <label>Product or service<input value={product} maxLength={80} onChange={e=>setProduct(e.target.value)}/></label>
  <label>Original photograph<input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy||rounds.length>0} onChange={async e=>{const f=e.target.files?.[0];if(!f)return;setBusy(true);setError('');try{if(f.size>20*1024*1024)throw Error('Image exceeds 20 MB');const asset=(await uploadApi.upload(f)).data as Asset;setPhoto(makeImage({source:{kind:'asset',assetId:asset.id,url:storedUrlFor(asset)}}))}catch(err){setError(err instanceof Error?err.message:'Upload failed')}finally{setBusy(false)}}}/></label>
  <button type="button" disabled={rounds.length>0} onClick={()=>{const p=doc.pages[0]?.elements.find((e):e is ImageElement=>e.type==='image'&&e.source.kind==='asset');if(p)setPhoto(p);else setError('Add a photograph to the canvas first.')}}>Use canvas photograph</button>
- <label>Communication objective<select value={objective} onChange={e=>setObjective(e.target.value)}>{creativeObjectives.map(o=><option key={o}>{o}</option>)}</select></label>
- <label>Visual treatment<select value={treatment} onChange={e=>setTreatment(e.target.value)}>{treatments.map(t=><option key={t}>{t}</option>)}</select></label>
- <button type="button" disabled={!photo||busy||rounds.length>=3} onClick={generate}>Generate selection {Math.min(3,rounds.length+1)} · 3 designs</button>
+ <label>Communication objective<select disabled={rounds.length>=3} value={objective} onChange={e=>setObjective(e.target.value)}>{creativeObjectives.map(o=><option key={o}>{o}</option>)}</select></label>
+ <label>Visual treatment<select disabled={rounds.length>=3} value={treatment} onChange={e=>setTreatment(e.target.value)}>{treatments.map(t=><option key={t}>{t}</option>)}</select></label>
+ <button type="button" disabled={!draft.length||busy||rounds.length>=3} onClick={()=>{setRounds(old=>[...old,{label:objective+' / '+treatment,pages:draft}]);if(rounds.length===2)setCompare(true)}}>Keep selection {Math.min(3,rounds.length+1)} · 3 designs</button>
  {error&&<p role="alert">{error}</p>}
  {rounds.length===3&&<button type="button" onClick={()=>setCompare(v=>!v)}>{compare?'Show latest three':'Compare all nine'}</button>}
- {(compare?rounds:rounds.slice(-1)).map((r,j)=><div key={j}><strong>{r.label}</strong><div style={{display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:4}}>{r.pages.map((p,i)=><button key={p.id} type="button" onClick={()=>onApply(p)} style={{minWidth:0,padding:2}}><SlideView doc={{...doc,pages:[p]}} pageId={p.id} style={{width:'100%'}}/><small>{i===0?'Selected style':'Alternative '+i}</small></button>)}</div></div>)}
- <button type="button" onClick={()=>{setRounds([]);setCompare(false);setPhoto(null)}}>Start new session</button>
+ {(compare?rounds:rounds.length===3?rounds.slice(-1):draft.length?[{label:objective+' / '+treatment,pages:draft}]:[]).map((r,j)=><div key={j}><strong>{r.label}</strong><div style={{display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:4}}>{r.pages.map((p,i)=><button key={p.id} type="button" onClick={()=>onApply(p)} style={{minWidth:0,padding:2}}><SlideView doc={{...doc,pages:[p]}} pageId={p.id} style={{width:'100%'}}/><small>{i===0?'Selected style':'Alternative '+i}</small></button>)}</div></div>)}
+ <button type="button" onClick={()=>{setRounds([]);setCompare(false);const pages=generate();setDraft(pages);if(pages[0])onApply(pages[0])}}>Start new session</button>
  </section>
 }
 
