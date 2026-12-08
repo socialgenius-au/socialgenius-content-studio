@@ -15,7 +15,7 @@ from __future__ import annotations
 import os
 
 from fastapi import APIRouter, Depends, HTTPException, Response, Query, status
-from sqlalchemy import select, case, or_, func
+from sqlalchemy import select, case, or_, func, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
@@ -104,8 +104,27 @@ async def list_templates(
     return (await db.execute(stmt)).scalars().all()
 
 
+async def _name_matches(db: AsyncSession, user: User, name: str, exclude: int | None = None):
+    # Serialize name-changing operations in PostgreSQL, including shared-library writes.
+    if db.get_bind().dialect.name == "postgresql":
+        await db.execute(text("SELECT pg_advisory_xact_lock(73409261)"))
+    normalized = " ".join(name.split()).casefold()
+    rows = (await db.execute(select(CarouselTemplate).where(_visible(user)))).scalars().all()
+    return [r for r in rows if r.id != exclude and " ".join(r.name.split()).casefold() == normalized]
+
+
+def _name_conflict(rows, user):
+    raise HTTPException(status_code=409, detail={"code": "template_name_exists", "matches": [
+        {"id": r.id, "name": r.name, "replaceable": r.user_id == user.id and not r.workspace_id and not r.description.startswith("[SG_SHARED_MASTER] ")}
+        for r in rows
+    ]})
+
+
 @router.post("/", response_model=TemplateFull, status_code=status.HTTP_201_CREATED)
 async def create_template(body: TemplateCreate, db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
+    matches = await _name_matches(db, user, body.name)
+    if matches:
+        _name_conflict(matches, user)
     await _kit_must_be_mine(db, user, body.brand_kit_id)
     try:
         doc, assets = validate_document(body.document)
@@ -145,6 +164,10 @@ async def update_template(template_id: int, body: TemplateUpdate, db: AsyncSessi
     if row.workspace_id or row.description.startswith("[SG_SHARED_MASTER] ") or (body.description or "").startswith("[SG_SHARED_MASTER] "):
         raise HTTPException(status_code=422, detail="Save a new shared master instead of editing a published master")
     await _kit_must_be_mine(db, user, body.brand_kit_id)
+    if body.name is not None and " ".join(body.name.split()).casefold() != " ".join(row.name.split()).casefold():
+        matches = await _name_matches(db, user, body.name, row.id)
+        if matches:
+            _name_conflict(matches, user)
     if body.document is not None:
         try:
             doc, assets = validate_document(body.document)
@@ -170,7 +193,13 @@ async def duplicate_template(template_id: int, db: AsyncSession = Depends(get_db
     src = (await db.execute(select(CarouselTemplate).where(CarouselTemplate.id == template_id, _visible(user)))).scalar_one_or_none()
     if src is None:
         raise _not_found()
-    row = CarouselTemplate(user_id=user.id, created_by=user.username, modified_by=user.username, name=f"{src.name} (copy)"[:120], description=src.description, kind=src.kind, brand_kit_id=src.brand_kit_id, template_json=src.template_json)
+    copy_name = f"{src.name[:113]} (copy)"
+    counter = 2
+    while await _name_matches(db, user, copy_name):
+        suffix = f" (copy {counter})"
+        copy_name = src.name[:120-len(suffix)] + suffix
+        counter += 1
+    row = CarouselTemplate(user_id=user.id, created_by=user.username, modified_by=user.username, name=copy_name, description=src.description, kind=src.kind, brand_kit_id=src.brand_kit_id, template_json=src.template_json)
     _apply(row, src.template_json)
     db.add(row)
     await db.commit()
