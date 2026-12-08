@@ -41,6 +41,7 @@ class TemplateCreate(BaseModel):
     description: str = Field(default="", max_length=500)
     kind: Literal["carousel", "layout"] = "carousel"
     document: dict
+    shared: bool = False
     brand_kit_id: int | None = None
 
 
@@ -55,6 +56,10 @@ class TemplateSummary(BaseModel):
     model_config = {"from_attributes": True}
 
     id: int
+    workspace_id: str | None = None
+    created_by: str | None = None
+    modified_by: str | None = None
+    version: int = 1
     name: str
     description: str
     kind: str
