@@ -127,12 +127,29 @@ function LocalCreative({doc,onApply}:{doc:PostDocument;onApply:(page:PostPage)=>
   const alternatives=[base, base===4?0:4, base===3?6:3]
   const pages=alternatives.map((ti,i)=>{
    const [bg,fg,accent]=palettes[ti]
-   const fonts=['Baskerville, Georgia, serif','Palatino Linotype, Palatino, serif','Arial Black, Arial, sans-serif','Impact, sans-serif','Helvetica Neue, Arial, sans-serif','Times New Roman, serif','Didot, Georgia, serif','Courier New, monospace','Verdana, sans-serif','Arial Black, Arial, sans-serif','Palatino, Georgia, serif','Georgia, serif','Baskerville, Georgia, serif','Times New Roman, serif','Trebuchet MS, sans-serif']
-   const font=fonts[ti]
+   // Role-specific typography: headline, supporting copy and action have independent visual voices.
+   const typeSystems=[
+    ['Baskerville, Georgia, serif','Georgia, serif','Arial, sans-serif',400],
+    ['Palatino Linotype, Palatino, serif','Georgia, serif','Verdana, sans-serif',400],
+    ['Arial Black, Arial, sans-serif','Arial, sans-serif','Arial, sans-serif',800],
+    ['Impact, sans-serif','Helvetica Neue, Arial, sans-serif','Arial Black, Arial, sans-serif',800],
+    ['Helvetica Neue, Arial, sans-serif','Arial, sans-serif','Helvetica Neue, Arial, sans-serif',400],
+    ['Times New Roman, serif','Palatino, serif','Georgia, serif',700],
+    ['Didot, Georgia, serif','Helvetica Neue, Arial, sans-serif','Arial, sans-serif',400],
+    ['Courier New, monospace','Georgia, serif','Courier New, monospace',700],
+    ['Verdana, sans-serif','Trebuchet MS, sans-serif','Verdana, sans-serif',600],
+    ['Arial Black, Arial, sans-serif','Arial, sans-serif','Impact, sans-serif',900],
+    ['Palatino, Georgia, serif','Georgia, serif','Trebuchet MS, sans-serif',400],
+    ['Georgia, serif','Palatino, serif','Arial, sans-serif',400],
+    ['Baskerville, Georgia, serif','Helvetica Neue, Arial, sans-serif','Arial, sans-serif',700],
+    ['Times New Roman, serif','Georgia, serif','Verdana, sans-serif',400],
+    ['Trebuchet MS, sans-serif','Verdana, sans-serif','Arial, sans-serif',700]
+   ] as const
+   const [font,bodyFont,actionFont,headlineWeight]=typeSystems[ti]
    const title=headlines[oi].replace('{p}',product.trim())
    // Each alternative uses a distinct composition, not a palette permutation.
    const portrait=doc.format.width/doc.format.height<.8
-   const preferred=[0,2,3,1,4,5,3,6,2,1,6,5,7,4,7][ti]
+   const preferred=([0,2,3,4,9,25,26].includes(oi)?3:[5,6,7,8,10,17].includes(oi)?[0,2,3,1,4,5,3,6,2,1,6,5,7,4,7][ti]:[20,21,22].includes(oi)?6:[0,2,3,1,4,5,3,6,2,1,6,5,7,4,7][ti])
    const layout=i===0?preferred:i===1?(preferred===0?2:0):(preferred===4?6:4)
    const side=subjectPosition==='Auto'?(layout===1?'Left':'Right'):subjectPosition
    const split=(layout===0||layout===1||layout===5)&&side!=='Centre'&&!portrait
@@ -152,7 +169,7 @@ function LocalCreative({doc,onApply}:{doc:PostDocument;onApply:(page:PostPage)=>
    const ty=split?(layout===5?.27:.16):layout===4?.035:imageBox.y+imageBox.height+.035
    const ink=fg
    const align=split||layout===3||layout===7?'left':'center'
-   const text=(name:string,content:string,y:number,size:number,color:string,weight:number)=>makeText(doc.format,{name,content,x:tx,y,width:tw,style:{fontFamily:name==='Headline'?font:'Arial, sans-serif',fontSize:size,fontWeight:weight,lineHeight:1.08,align,color}})
+   const text=(name:string,content:string,y:number,size:number,color:string,weight:number)=>makeText(doc.format,{name,content,x:tx,y,width:tw,style:{fontFamily:name==='Headline'?font:name==='CTA'?actionFont:bodyFont,fontSize:size,fontWeight:weight,lineHeight:1.08,align,color}})
    const grades:NonNullable<ImageElement['adjust']>[]=[{brightness:104,contrast:115,saturation:86,sepia:12},{brightness:112,contrast:87,saturation:78,sepia:8},{brightness:78,contrast:130,saturation:75},{contrast:122,saturation:125},{saturation:78,contrast:102},{sepia:22,saturation:90},{grayscale:100,contrast:118},{sepia:45,contrast:92},{brightness:108,saturation:105},{contrast:135,saturation:112},{brightness:113,saturation:70},{sepia:30,brightness:110},{contrast:118,saturation:88},{saturation:65,contrast:90},{contrast:110,saturation:115}]
    const original=makeImage({name:'Original photograph',source:photo.source,fit:layout===2?'contain':'cover',focal:photo.focal??{x:.5,y:.5},zoom:photo.zoom??1,adjust:grades[ti],...imageBox})
    const frame=framing==='Auto'?(['Attention','Authority','Visual attraction'].includes(objective)?'Close-up':['Aspiration','Belonging'].includes(objective)?'Wide composition':'Original'):framing
@@ -166,7 +183,7 @@ function LocalCreative({doc,onApply}:{doc:PostDocument;onApply:(page:PostPage)=>
    return newSlide({kind:'solid',color:subjectBackground||bg},[
     image,
     text('Service',product.toUpperCase(),ty,.022,ink,600),
-    text('Headline',ti===3||ti===9?title.toUpperCase():title,ty+.045,Math.min(layout===6?.052:layout===3?.105:.085,Math.max(.028,tw/(Math.max(title.length,12)*.32))),ink,ti===3||ti===9?800:[0,1,5,6,7,10,11,12,13].includes(ti)?400:700),
+    text('Headline',ti===3||ti===9?title.toUpperCase():title,ty+.045,Math.min(layout===6?.052:layout===3?.105:.085,Math.max(.028,tw/(Math.max(title.length,12)*.32))),ink,headlineWeight),
     text('Supporting copy',support,ty+.19,.025,ink,400),
     text('CTA',cta,ty+.29,.028,ink,700)
 
