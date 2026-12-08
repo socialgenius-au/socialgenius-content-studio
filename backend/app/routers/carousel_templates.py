@@ -12,8 +12,10 @@ settings). Applying one is done by the editor, which COPIES it with fresh ids; n
 """
 from __future__ import annotations
 
+import os
+
 from fastapi import APIRouter, Depends, HTTPException, Response, Query, status
-from sqlalchemy import select, case, or_
+from sqlalchemy import select, case, or_, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
@@ -35,6 +37,21 @@ def _invalid(exc: CarouselValidationError) -> HTTPException:
 
 def _not_found() -> HTTPException:
     return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Template not found")
+
+
+def _staff_emails() -> set[str]:
+    return {v.strip().lower() for v in os.getenv("SG_SHARED_TEMPLATE_STAFF_EMAILS", "").split(",") if v.strip()}
+
+
+def _visible(user: User):
+    # Explicit opt-in membership; never grant access merely because an account exists.
+    staff = _staff_emails()
+    own = CarouselTemplate.user_id == user.id
+    if user.email.lower() not in staff:
+        return own
+    # Only explicitly published, asset-independent masters are shared in this stage.
+    members = select(User.id).where(func.lower(User.email).in_(staff), User.is_active.is_(True))
+    return or_(own, (CarouselTemplate.user_id.in_(members)) & CarouselTemplate.description.startswith("[SG_SHARED_MASTER] "))
 
 
 async def _owned(db: AsyncSession, user: User, template_id: int) -> CarouselTemplate:
@@ -71,7 +88,7 @@ async def list_templates(
     q: str | None = Query(None, max_length=120),
     related: str | None = Query(None, max_length=240),
 ):
-    stmt = select(CarouselTemplate).where(CarouselTemplate.user_id == user.id)
+    stmt = select(CarouselTemplate).where(_visible(user))
     if q and q.strip():
         term = q.strip()
         stmt = stmt.where(CarouselTemplate.name.icontains(term, autoescape=True) | CarouselTemplate.description.icontains(term, autoescape=True))
@@ -95,6 +112,14 @@ async def create_template(body: TemplateCreate, db: AsyncSession = Depends(get_d
         await check_asset_ownership(db, user.id, assets)
     except CarouselValidationError as exc:
         raise _invalid(exc)
+    if body.description.startswith("[SG_SHARED_MASTER] "):
+        if user.email.lower() not in _staff_emails() or assets or body.brand_kit_id is not None:
+            raise HTTPException(status_code=422, detail="Shared masters require authorised staff and no private asset or brand kit references")
+        # Reject embedded URLs and brand references until shared media permissions exist.
+        import json
+        raw = json.dumps(doc).lower()
+        if any(v in raw for v in ('/uploads/', 'http:', 'https:', 'brandlogo', 'brandmark', 'data:')):
+            raise HTTPException(status_code=422, detail="Shared masters cannot contain external or private media yet")
     row = CarouselTemplate(user_id=user.id, name=body.name.strip(), description=body.description.strip(), kind=body.kind, brand_kit_id=body.brand_kit_id, template_json=doc)
     _apply(row, doc)
     db.add(row)
@@ -105,12 +130,17 @@ async def create_template(body: TemplateCreate, db: AsyncSession = Depends(get_d
 
 @router.get("/{template_id}", response_model=TemplateFull)
 async def get_template(template_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
-    return _present(await _owned(db, user, template_id), user)
+    row = (await db.execute(select(CarouselTemplate).where(CarouselTemplate.id == template_id, _visible(user)))).scalar_one_or_none()
+    if row is None:
+        raise _not_found()
+    return _present(row, user)
 
 
 @router.put("/{template_id}", response_model=TemplateFull)
 async def update_template(template_id: int, body: TemplateUpdate, db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
     row = await _owned(db, user, template_id)
+    if row.description.startswith("[SG_SHARED_MASTER] ") or (body.description or "").startswith("[SG_SHARED_MASTER] "):
+        raise HTTPException(status_code=422, detail="Save a new shared master instead of editing a published master")
     await _kit_must_be_mine(db, user, body.brand_kit_id)
     if body.document is not None:
         try:
