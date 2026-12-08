@@ -90,6 +90,15 @@ function Editor({ server, onCreate, onOpen }: { server: CarouselServer; onCreate
     } catch { setNotice('Existing classifications could not be loaded. You can still enter new ones.') }
   }
   const [templateRevision, setTemplateRevision] = useState(0)
+  const [selectedTemplate,setSelectedTemplate] = useState<{id:number;name:string}|null>(null)
+  const deleteSelectedTemplate = async () => {
+    if(!selectedTemplate || busy)return
+    if(!window.confirm('Permanently delete template "'+selectedTemplate.name+'"? Existing projects and artwork will remain.'))return
+    setBusy(true)
+    try {await carouselTemplatesApi.delete(selectedTemplate.id);setSelectedTemplate(null);setTemplateRevision(v=>v+1);setNotice('Template deleted.')}
+    catch(e){setNotice(e instanceof Error?e.message:'Template deletion failed.')}
+    finally{setBusy(false)}
+  }
   const [busy, setBusy] = useState(false)
   const formats = allFormatOptions()
   const [targets,setTargets] = useState<string[]>([])
@@ -195,6 +204,7 @@ function Editor({ server, onCreate, onOpen }: { server: CarouselServer; onCreate
       <button type="button" className="sg-post-header-icon" aria-label="Undo" disabled={!s.state.past.length} onClick={() => s.dispatch({ type: 'undo' })}><Undo2 size={23}/></button>
       <button type="button" className="sg-post-header-icon" aria-label="Redo" disabled={!s.state.future.length} onClick={() => s.dispatch({ type: 'redo' })}><Redo2 size={23}/></button>
       <span className="sg-new-post-status" role="status"><Cloud size={21}/>{['failed', 'conflict', 'auth'].includes(s.sync.status) ? 'Save needs attention' : s.sync.unsaved ? 'Saving…' : 'Autosaved'}</span>
+      <button type="button" disabled={busy||!selectedTemplate} title={selectedTemplate?'Delete '+selectedTemplate.name:'Select a saved template first'} onClick={()=>void deleteSelectedTemplate()}>Delete template</button>
       <button type="button" disabled={busy} onClick={() => {setTargets([]);setNotice('');setDialog('platforms')}}><FolderOpen size={19}/> Save Project</button>
       <button type="button" onClick={()=>{setPreviewKey('');setPreviewPage(Math.max(0,activeIndex));setDialog('preview')}}>Preview</button>
       <button type="button" disabled={busy} onClick={()=>void printDesign()}>Print</button>
@@ -209,7 +219,7 @@ function Editor({ server, onCreate, onOpen }: { server: CarouselServer; onCreate
       <AuthBanner state={s.sync}/>
       {s.sync.status === 'failed' && <div className="rounded bg-white p-3"><SaveBadge state={s.sync} onRetry={s.retry}/></div>}
     </div>}
-    <div className="sg-new-post-main"><PostWorkspace onProjects={() => setDialog('projects')} templateRevision={templateRevision}/></div>
+    <div className="sg-new-post-main"><PostWorkspace onProjects={() => setDialog('projects')} templateRevision={templateRevision} onTemplateSelected={setSelectedTemplate} selectedTemplateId={selectedTemplate?.id ?? null}/></div>
     {dialog === 'preview' && <PostDialog title="Social media preview" onClose={()=>setDialog(null)}>
       <label>Platform and placement<select value={previewKey} onChange={e=>setPreviewKey(e.target.value)}><option value="">Current format</option>{formats.map(f=><option key={formatKey(f)} value={formatKey(f)}>{f.platformLabel} · {f.label}</option>)}</select></label>
       <div style={{background:'#fff',color:'#171717',borderRadius:14,overflow:'hidden',maxWidth:380,margin:'12px auto',border:'1px solid #aaa'}}>
