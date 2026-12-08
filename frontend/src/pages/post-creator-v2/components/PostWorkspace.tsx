@@ -30,6 +30,7 @@ const tools = [
 ] as const
 
 type Tool = typeof tools[number]['label']
+const TEMPLATE_BATCH = 30
 const designTabs = ['Templates', 'Layouts', 'Styles'] as const
 const propertyTabs = ['Edit', 'Effects', 'Animate'] as const
 
@@ -63,6 +64,14 @@ export default function PostWorkspace({ onProjects, templateRevision = 0 }: { on
   const [templates, setTemplates] = useState<TemplateSummary[]>([])
   const [templateError, setTemplateError] = useState('')
   const [templateBusy, setTemplateBusy] = useState(false)
+  const [pageLoading, setPageLoading] = useState(true)
+  const [hasMore, setHasMore] = useState(false)
+  const [offset, setOffset] = useState(0)
+  const [retry, setRetry] = useState(0)
+  const sentinel = useRef<HTMLButtonElement>(null)
+  const searchKey = search.trim()
+  const [loadedKey, setLoadedKey] = useState('')
+  const requestKey = JSON.stringify([searchKey, templateRevision])
   const store = useMemo(() => createHttpTemplateStore(carouselTemplatesApi), [])
   const previews = useMemo(() => illustratedTemplates.map(template => ({ ...template, page: illustratedPage(template.id, starterFormat) })), [])
   const film = useRef<HTMLDivElement>(null)
@@ -76,11 +85,41 @@ export default function PostWorkspace({ onProjects, templateRevision = 0 }: { on
     }
   }, [page.id, filmstrip])
   useEffect(() => {
+    setOffset(0)
+    setTemplates([])
+    setHasMore(false)
+    setLoadedKey(requestKey)
+  }, [requestKey])
+  useEffect(() => {
+    if (loadedKey !== requestKey) return
     let active = true
-    store.list().then(list => { if (active) { setTemplates(list); setTemplateError('') } })
+    setPageLoading(true)
+    setTemplateError('')
+    carouselTemplatesApi.list({ offset, limit: TEMPLATE_BATCH, q: searchKey })
+      .then(({ data }) => {
+        if (!active) return
+        const list = (data as { id: number; name: string; description: string; kind: 'carousel' | 'layout'; slide_count: number; platform_key: string; format_key: string; brand_kit_id: number | null; updated_at: string }[]).map(t => ({
+          id: t.id, name: t.name, description: t.description, kind: t.kind, slideCount: t.slide_count,
+          platformKey: t.platform_key, formatKey: t.format_key, brandKitId: t.brand_kit_id, updatedAt: t.updated_at,
+        }))
+        setTemplates(prev => offset === 0 ? list : [...prev, ...list.filter(t => !prev.some(p => p.id === t.id))])
+        setHasMore(list.length === TEMPLATE_BATCH)
+      })
       .catch(() => { if (active) setTemplateError('Saved templates could not be loaded.') })
+      .finally(() => { if (active) setPageLoading(false) })
     return () => { active = false }
-  }, [store, templateRevision])
+  }, [loadedKey, requestKey, offset, searchKey, retry])
+  useEffect(() => {
+    if (!hasMore || pageLoading || templateError || loadedKey !== requestKey || tool !== 'Design' || designTab !== 'Templates' || filter !== 'All' || !sentinel.current || typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(e => e.isIntersecting)) {
+        observer.disconnect()
+        setOffset(v => v + TEMPLATE_BATCH)
+      }
+    })
+    observer.observe(sentinel.current)
+    return () => observer.disconnect()
+  }, [hasMore, pageLoading, templateError, loadedKey, requestKey, tool, designTab, filter])
 
   function applyExample(id: typeof illustratedTemplates[number]['id']) {
     const next = { ...illustratedPage(id, doc.format), id: page.id }
@@ -164,7 +203,7 @@ export default function PostWorkspace({ onProjects, templateRevision = 0 }: { on
 
   const query = search.trim().toLowerCase()
   const matches = previews.filter(t => (filter === 'All' || t.category === filter) && t.name.toLowerCase().includes(query))
-  const saved = templates.filter(t => filter === 'All' && t.name.toLowerCase().includes(query))
+  const saved = filter === 'All' && loadedKey === requestKey ? templates : []
 
   return <BrandTokensContext.Provider value={s.tokens}>
     <div className={'sg-post-workspace' + (focus ? ' sg-post-focus' : '')} data-mobile-panel={mobilePanel ?? ''} data-testid="pcv2-workspace">
@@ -189,7 +228,10 @@ export default function PostWorkspace({ onProjects, templateRevision = 0 }: { on
             </button>)}
             {saved.map(t => <button type="button" key={t.id} disabled={templateBusy} onClick={() => void applyTemplate(t.id)} className="sg-post-saved-template">{t.name}</button>)}
           </div>
-          {!matches.length && !saved.length && <p>No matching templates.</p>}
+          {pageLoading && filter === 'All' && <p role="status">Loading templates…</p>}
+          {templateError && <button type="button" onClick={() => setRetry(v => v + 1)}>Retry loading</button>}
+          {hasMore && !pageLoading && !templateError && filter === 'All' && <button ref={sentinel} type="button" className="sg-post-more" onClick={() => setOffset(v => v + TEMPLATE_BATCH)}>Load more templates</button>}
+          {!pageLoading && !templateError && !matches.length && !saved.length && <p>No matching templates.</p>}
           <a className="sg-post-more" href="/templates">See more templates <ArrowRight size={18}/></a>
         </> : <div className="sg-post-library-content">
           {tool === 'Design' && designTab === 'Layouts' ? <div className="sg-post-layout-options">{LAYOUTS.map(layout => <button key={layout.id} type="button" onClick={() => dispatch({ type: 'applyLayout', layout: layout.id })}><LayoutTemplate size={18}/>{layout.label}</button>)}</div>
