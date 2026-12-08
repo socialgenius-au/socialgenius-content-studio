@@ -13,7 +13,7 @@ settings). Applying one is done by the editor, which COPIES it with fresh ids; n
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
@@ -25,8 +25,6 @@ from app.routers.carousels import BodyLimitedRoute
 from app.schemas.carousel_assets import TemplateCreate, TemplateFull, TemplateSummary, TemplateUpdate
 from app.services.carousel_validation import CarouselValidationError, check_asset_ownership, extract_metadata, validate_document
 from app.services.media_access import create_media_token, rewrite_media_urls
-
-MAX_TEMPLATES_PER_USER = 500
 
 router = APIRouter(route_class=BodyLimitedRoute)
 
@@ -66,14 +64,11 @@ def _apply(row: CarouselTemplate, doc: dict) -> None:
 
 @router.get("/", response_model=list[TemplateSummary])
 async def list_templates(db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
-    return (await db.execute(select(CarouselTemplate).where(CarouselTemplate.user_id == user.id).order_by(CarouselTemplate.updated_at.desc()).limit(MAX_TEMPLATES_PER_USER))).scalars().all()
+    return (await db.execute(select(CarouselTemplate).where(CarouselTemplate.user_id == user.id).order_by(CarouselTemplate.updated_at.desc()))).scalars().all()
 
 
 @router.post("/", response_model=TemplateFull, status_code=status.HTTP_201_CREATED)
 async def create_template(body: TemplateCreate, db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
-    count = (await db.execute(select(func.count()).select_from(CarouselTemplate).where(CarouselTemplate.user_id == user.id))).scalar_one()
-    if count >= MAX_TEMPLATES_PER_USER:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail={"code": "limit", "message": f"You can keep up to {MAX_TEMPLATES_PER_USER} templates. Delete one first."})
     await _kit_must_be_mine(db, user, body.brand_kit_id)
     try:
         doc, assets = validate_document(body.document)
@@ -118,9 +113,6 @@ async def update_template(template_id: int, body: TemplateUpdate, db: AsyncSessi
 @router.post("/{template_id}/duplicate", response_model=TemplateFull, status_code=status.HTTP_201_CREATED)
 async def duplicate_template(template_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
     src = await _owned(db, user, template_id)
-    count = (await db.execute(select(func.count()).select_from(CarouselTemplate).where(CarouselTemplate.user_id == user.id))).scalar_one()
-    if count >= MAX_TEMPLATES_PER_USER:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail={"code": "limit", "message": f"You can keep up to {MAX_TEMPLATES_PER_USER} templates. Delete one first."})
     row = CarouselTemplate(user_id=user.id, name=f"{src.name} (copy)"[:120], description=src.description, kind=src.kind, brand_kit_id=src.brand_kit_id, template_json=src.template_json)
     _apply(row, src.template_json)
     db.add(row)
