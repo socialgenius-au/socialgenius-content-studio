@@ -6,8 +6,8 @@ import { makeBrandLogo, makeBrandName } from '../../../lib/carousel/brandKit'
 import { CAROUSEL_THEMES, LAYOUTS, themeById } from '../../../lib/carousel/layouts'
 import { createHttpTemplateStore } from '../../../lib/carousel/assetsStore'
 import { applyTemplateSlides, templateDocumentFrom, type TemplateSummary, type Template } from '../../../lib/carousel/templates'
-import { makeImage, makeText, newSlide, touch } from '../../../lib/carousel/ops'
-import type { ImageElement } from '../../../lib/postDocument'
+import { makeImage, makeText, makeShape, newSlide, touch } from '../../../lib/carousel/ops'
+import type { ImageElement, PostDocument, PostPage } from '../../../lib/postDocument'
 import type { Asset } from '../../../types'
 import StageCanvas from '../../carousel-creator/components/StageCanvas'
 import SlideView from '../../carousel-creator/components/SlideView'
@@ -92,6 +92,62 @@ function CreativeStudio({ onImport, ratio }: { onImport: (file: File, layout: st
     <button type="button" disabled={!file||!layout.trim()||busy} onClick={()=>{if(!file)return;setBusy(true);setMessage('');void onImport(file,layout,prompt).then(()=>setMessage('Editable design created. Apply Brand Kit and save as template.')).catch(e=>setMessage(e instanceof Error?e.message:'Import failed')).finally(()=>setBusy(false))}}>{busy?'Importing…':'Create editable post'}</button>
     {message&&<p role="status">{message}</p>}
   </div>
+}
+
+
+const treatments = ['Luxury editorial','Soft romantic','Dark cinematic','Bold contemporary','Minimalist','Traditional heritage','Black and white','Warm vintage','Natural daylight','High contrast','Pastel elegance','Golden glow','Magazine cover','Fine art','Modern geometric']
+const palettes = [['#10372c','#f7e7c6','#c7a46b'],['#f4e4e1','#592d42','#ad647e'],['#161820','#f7f0e6','#a6a8b8'],['#902a45','#ffffff','#ffd67d'],['#f5f3ed','#202522','#807b69'],['#532c24','#fff1cf','#d6ad61'],['#171717','#ffffff','#bcbcbc'],['#634936','#fff0d6','#d5aa7b'],['#e8eee2','#233e32','#64886b'],['#10213e','#ffffff','#f4ba42'],['#eee4f2','#473651','#a77ca9'],['#503a21','#fff4dc','#e4b75e'],['#20232b','#ffffff','#e2c2a2'],['#e5ded3','#39302a','#8e735d'],['#164a53','#ffffff','#e9b76b']]
+const headlines = ['Discover {p}','What makes {p} different?','Meet a fresh take on {p}','Discover the beauty of {p}','Make {p} memorable','Your ideal {p}','Find joy in {p}','Find your place with {p}','Imagine more with {p}','Made with you in mind','Timeless elegance','Discover our approach','Rooted in authenticity','Here for you','A different approach to {p}','Every detail matters','Explore value in {p}','Beyond the ordinary','Confidence in every detail','Here to help','Discover {p} clearly','Simply {p}','Get to know {p}','Looking for {p}?','Find your next step','Ready for your next step?','Ask about availability','Explore your options','Tell us what matters','Your journey starts here']
+function LocalCreative({doc,onApply}:{doc:PostDocument;onApply:(page:PostPage)=>void}){
+ const [industry,setIndustry]=useState('Beauty')
+ const [product,setProduct]=useState('Bridal makeup')
+ const [objective,setObjective]=useState('Sophistication')
+ const [treatment,setTreatment]=useState(treatments[0])
+ const [photo,setPhoto]=useState<ImageElement|null>(null)
+ const [rounds,setRounds]=useState<{label:string;pages:PostPage[]}[]>([])
+ const [compare,setCompare]=useState(false)
+ const [busy,setBusy]=useState(false)
+ const [error,setError]=useState('')
+ function generate(){
+  if(!photo||!product.trim()||rounds.length>=3)return
+  const base=treatments.indexOf(treatment), oi=creativeObjectives.indexOf(objective)
+  const alternatives=[base, (base+ (base===0?4:1))%treatments.length,(base+ (base===0?11:3))%treatments.length]
+  const pages=alternatives.map((ti,i)=>{
+   const [bg,fg,accent]=palettes[ti]
+   const serif=[0,1,5,7,10,11,13].includes(ti)
+   const font=serif?'Georgia, serif':'Arial, sans-serif'
+   const title=headlines[oi].replace('{p}',product.trim())
+   const stacked=doc.format.width/doc.format.height<.8||i===2
+   const tx=.07, tw=stacked?.86:.43, ty=stacked?.53:.20
+   const text=(name:string,content:string,y:number,size:number,color:string,weight:number)=>makeText(doc.format,{name,content,x:tx,y,width:tw,style:{fontFamily:font,fontSize:size,fontWeight:weight,lineHeight:1.15,align:'left',color}})
+   const floral=/beauty|bridal|wellness|spa|flor/i.test(industry+' '+product)
+   const ornaments=Array.from({length:floral?5:3},(_,j)=>makeShape({name:floral?'Petal ornament':'Geometric accent',shape:floral?'ellipse':'rect',x:.07+j*.025,y:.06+(j%2)*.014,width:.023,height:.023,fill:accent,rotation:j*25}))
+   return newSlide({kind:'solid',color:bg},[
+    makeImage({name:'Original photograph',source:photo.source,fit:'cover',x:stacked?.06:.54,y:.05,width:stacked?.88:.41,height:stacked?.43:.9}),
+    ...ornaments,
+    text('Service',product.toUpperCase(),ty,.025,fg,600),
+    text('Headline',title,ty+.06,Math.min(.073,tw/(Math.max(title.length,12)*.48)),fg,700),
+    text('Supporting copy','Explore '+product.trim()+' with us.',ty+.22,.032,fg,400),
+    makeShape({name:'CTA background',x:tx,y:ty+.33,width:tw,height:.065,fill:accent}),
+    text('CTA','Enquire today',ty+.345,.028,'#171717',700)
+   ],treatments[ti]+' · '+objective)
+  })
+  setRounds(old=>[...old,{label:objective+' / '+treatment,pages}]);setCompare(false)
+ }
+ return <section style={{display:'grid',gap:8,padding:8}}>
+ <strong>Creative Intelligence · no AI API</strong>
+ <label>Industry<input value={industry} onChange={e=>setIndustry(e.target.value)}/></label>
+ <label>Product or service<input value={product} maxLength={80} onChange={e=>setProduct(e.target.value)}/></label>
+ <label>Original photograph<input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy||rounds.length>0} onChange={async e=>{const f=e.target.files?.[0];if(!f)return;setBusy(true);setError('');try{if(f.size>20*1024*1024)throw Error('Image exceeds 20 MB');const asset=(await uploadApi.upload(f)).data as Asset;setPhoto(makeImage({source:{kind:'asset',assetId:asset.id,url:storedUrlFor(asset)}}))}catch(err){setError(err instanceof Error?err.message:'Upload failed')}finally{setBusy(false)}}}/></label>
+ <button type="button" disabled={rounds.length>0} onClick={()=>{const p=doc.pages[0]?.elements.find((e):e is ImageElement=>e.type==='image'&&e.source.kind==='asset');if(p)setPhoto(p);else setError('Add a photograph to the canvas first.')}}>Use canvas photograph</button>
+ <label>Communication objective<select value={objective} onChange={e=>setObjective(e.target.value)}>{creativeObjectives.map(o=><option key={o}>{o}</option>)}</select></label>
+ <label>Visual treatment<select value={treatment} onChange={e=>setTreatment(e.target.value)}>{treatments.map(t=><option key={t}>{t}</option>)}</select></label>
+ <button type="button" disabled={!photo||busy||rounds.length>=3} onClick={generate}>Generate selection {Math.min(3,rounds.length+1)} · 3 designs</button>
+ {error&&<p role="alert">{error}</p>}
+ {rounds.length===3&&<button type="button" onClick={()=>setCompare(v=>!v)}>{compare?'Show latest three':'Compare all nine'}</button>}
+ {(compare?rounds:rounds.slice(-1)).map((r,j)=><div key={j}><strong>{r.label}</strong><div style={{display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:4}}>{r.pages.map((p,i)=><button key={p.id} type="button" onClick={()=>onApply(p)} style={{minWidth:0,padding:2}}><SlideView doc={{...doc,pages:[p]}} pageId={p.id} style={{width:'100%'}}/><small>{i===0?'Selected style':'Alternative '+i}</small></button>)}</div></div>)}
+ <button type="button" onClick={()=>{setRounds([]);setCompare(false);setPhoto(null)}}>Start new session</button>
+ </section>
 }
 
 export default function PostWorkspace({ onProjects, templateRevision = 0, onTemplateSelected, selectedTemplateId }: { onProjects?: () => void; templateRevision?: number; onTemplateSelected?: (value:{id:number;name:string}|null)=>void; selectedTemplateId?:number|null }) {
@@ -329,7 +385,7 @@ export default function PostWorkspace({ onProjects, templateRevision = 0, onTemp
             }}><span style={{ background: style.background, borderColor: style.accent }}/>{style.label}</button>)}</div>
             : tool === 'Brand Kit' ? <BrandPanel kit={s.kit} missingKitId={s.missingKit} kits={s.kits} error={s.kitError} busy={s.kitBusy} report={s.kitReport} onChooseKit={id => void s.chooseKit(id)} onApply={s.applyKit} onDetach={() => void s.chooseKit(null)} onManage={() => window.open('/create-brief','_blank','noopener')} onAddLogo={logo => dispatch({ type: 'addPrepared', element: makeBrandLogo(logo) })} onAddName={name => dispatch({ type: 'addPrepared', element: makeBrandName(name, doc.format, theme) })}/>
             : tool === 'Apps' ? <FormatPanel key={doc.format.width + 'x' + doc.format.height} doc={doc} dispatch={dispatch}/>
-            : tool === 'AI Tools' ? <CreativeStudio ratio={doc.format.width+':'+doc.format.height} onImport={async (file,layout)=>{
+            : tool === 'AI Tools' ? <><LocalCreative key={doc.format.width+'x'+doc.format.height} doc={doc} onApply={p=>{dispatch({type:'commitDoc',doc:touch({...doc,pages:[p]}),activeSlideId:p.id,selectIds:[]});setNotice('Creative alternative applied.')}}/><details><summary>Optional ChatGPT artwork import</summary><CreativeStudio ratio={doc.format.width+':'+doc.format.height} onImport={async (file,layout)=>{
               const parsed = JSON.parse(layout.trim().replace(/^\x60\x60\x60(?:json)?\s*/i,'').replace(/\s*\x60\x60\x60$/,''))
               if (!Array.isArray(parsed.layers) || parsed.layers.length<1 || parsed.layers.length>12) throw new Error('Layout must contain 1–12 text layers.')
               const layers = parsed.layers.map((v: Record<string,unknown>)=>{
@@ -348,7 +404,7 @@ export default function PostWorkspace({ onProjects, templateRevision = 0, onTemp
               const composed={...next,elements:[artwork,...layers]}
               dispatch({type:'commitDoc',doc:touch({...current,pages:[composed]}),activeSlideId:composed.id})
               setNotice('AI artwork and editable text imported.')
-            }}/>
+            }}/></details></>
             : tool === 'Media' || tool === 'Uploads' ? <ImagePicker onPick={asset => {
               dispatch({ type: 'addPrepared', element: makeImage({ name: asset.name, alt: asset.name, source: { kind: 'asset', assetId: asset.assetId, url: asset.url } }) })
               setMobilePanel(null)
