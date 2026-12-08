@@ -5,7 +5,7 @@ import { BrandTokensContext } from '../../../lib/carousel/brandContext'
 import { makeBrandLogo, makeBrandName } from '../../../lib/carousel/brandKit'
 import { CAROUSEL_THEMES, LAYOUTS, themeById } from '../../../lib/carousel/layouts'
 import { createHttpTemplateStore } from '../../../lib/carousel/assetsStore'
-import { applyTemplateSlides, type TemplateSummary } from '../../../lib/carousel/templates'
+import { applyTemplateSlides, type TemplateSummary, type Template } from '../../../lib/carousel/templates'
 import { insertSlide, makeImage, makeText, newSlide, touch } from '../../../lib/carousel/ops'
 import type { ImageElement } from '../../../lib/postDocument'
 import type { Asset } from '../../../types'
@@ -31,6 +31,33 @@ const tools = [
 
 type Tool = typeof tools[number]['label']
 const TEMPLATE_BATCH = 30
+
+function SavedTemplateThumbnail({ summary, store, revision }: { summary: TemplateSummary; store: ReturnType<typeof createHttpTemplateStore>; revision: number }) {
+  const [template,setTemplate] = useState<Template|null>(null)
+  const [error,setError] = useState('')
+  const ref = useRef<HTMLDivElement>(null)
+  const [visible,setVisible] = useState(false)
+  useEffect(()=>{
+    const node=ref.current
+    if(!node || typeof IntersectionObserver==='undefined'){setVisible(true);return}
+    const observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)){setVisible(true);observer.disconnect()}},{rootMargin:'120px'})
+    observer.observe(node)
+    return ()=>observer.disconnect()
+  },[])
+  useEffect(()=>{
+    if(!visible)return
+    let active=true
+    setError('');setTemplate(null)
+    store.get(summary.id).then(t=>{if(active)setTemplate(t)}).catch(e=>{if(active)setError(e instanceof Error?e.message:'Preview unavailable')})
+    return ()=>{active=false}
+  },[visible,store,summary.id,summary.updatedAt,revision])
+  return <div ref={ref} style={{width:'100%',height:'100%',display:'flex',flexDirection:'column',overflow:'hidden'}}>
+    <div style={{flex:1,minHeight:0,overflow:'hidden',display:'grid',placeItems:'center'}}>
+      {template?.document.pages[0] ? <BrandTokensContext.Provider value={{}}><SlideView doc={template.document} pageId={template.document.pages[0].id} style={{width:'100%',maxHeight:'100%'}}/></BrandTokensContext.Provider> : <small title={error}>{error?'Preview unavailable':'Loading preview…'}</small>}
+    </div>
+    <span style={{fontSize:11,padding:4,background:'#211d17',color:'#fff5e5',width:'100%'}}>{summary.name}</span>
+  </div>
+}
 const designTabs = ['Templates', 'Layouts', 'Styles'] as const
 const propertyTabs = ['Edit', 'Effects', 'Animate'] as const
 
@@ -177,7 +204,9 @@ export default function PostWorkspace({ onProjects, templateRevision = 0 }: { on
       dispatch({ type: 'commitDoc', doc: result.doc, activeSlideId: result.slideIds[0] })
       setMobilePanel(null)
     } catch (error) {
-      setTemplateError(error instanceof Error ? error.message : 'Could not apply the template.')
+      const message = error instanceof Error ? error.message : 'Could not apply the template.'
+      setTemplateError(message)
+      setNotice(message)
     } finally {
       setTemplateBusy(false)
     }
@@ -267,7 +296,7 @@ export default function PostWorkspace({ onProjects, templateRevision = 0 }: { on
             {matches.map(t => <button type="button" key={t.id} aria-label={t.name} aria-pressed={page.name === t.name} onClick={() => applyExample(t.id)}>
               <SlideView doc={{ ...doc, format: starterFormat, pages: [t.page] }} pageId={t.page.id} style={{ height: '100%', aspectRatio: 'auto' }}/>
             </button>)}
-            {saved.map(t => <button type="button" key={t.id} disabled={templateBusy} onClick={() => void applyTemplate(t.id)} className="sg-post-saved-template">{t.name}</button>)}
+            {saved.map(t => <button type="button" key={t.id} disabled={templateBusy} onClick={() => void applyTemplate(t.id)} className="sg-post-saved-template" aria-label={t.name} title={t.name}><SavedTemplateThumbnail summary={t} store={store} revision={templateRevision}/></button>)}
           </div>
           {pageLoading && filter === 'All' && <p role="status">Loading templates…</p>}
           {templateError && <button type="button" onClick={() => setRetry(v => v + 1)}>Retry loading</button>}
