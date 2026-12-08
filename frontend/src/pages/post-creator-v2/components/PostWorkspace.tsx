@@ -127,37 +127,37 @@ function LocalCreative({doc,onApply}:{doc:PostDocument;onApply:(page:PostPage)=>
   const alternatives=[base, (base+ (base===0?4:1))%treatments.length,(base+ (base===0?11:3))%treatments.length]
   const pages=alternatives.map((ti,i)=>{
    const [bg,fg,accent]=palettes[ti]
-   const serif=[0,1,5,7,10,11,13].includes(ti)
-   const font=serif?'Georgia, serif':ti===3||ti===9?'Impact, sans-serif':'Arial, sans-serif'
+   const fonts=['Baskerville, Georgia, serif','Palatino Linotype, Palatino, serif','Arial Black, Arial, sans-serif','Impact, sans-serif','Helvetica Neue, Arial, sans-serif','Times New Roman, serif','Didot, Georgia, serif','Courier New, monospace','Verdana, sans-serif','Arial Black, Arial, sans-serif','Palatino, Georgia, serif','Georgia, serif','Baskerville, Georgia, serif','Times New Roman, serif','Trebuchet MS, sans-serif']
+   const font=fonts[ti]
    const title=headlines[oi].replace('{p}',product.trim())
    const portrait=doc.format.width/doc.format.height<.8
-   const layout=portrait?2:[0,2,3,1,4,0,3,2,4,1,2,0,3,4,1][ti]
-   const stacked=layout===2||layout===4
-   const tx=layout===1?.53:.07,tw=stacked?.86:layout===3?.76:.40,ty=stacked?.57:layout===3?.62:.24
-   const ink=layout===3?'#ffffff':fg
-   const text=(name:string,content:string,y:number,size:number,color:string,weight:number)=>makeText(doc.format,{name,content,x:tx,y,width:tw,style:{fontFamily:name==='Headline'?font:'Arial, sans-serif',fontSize:size,fontWeight:weight,lineHeight:1.12,align:stacked?'center':'left',color}})
+   const layout=[0,2,3,1,4,0,3,2,4,1,2,0,3,4,1][ti]
+   const side=subjectPosition==='Auto'?(layout===1?'Left':'Right'):subjectPosition
+   const split=(layout===0||layout===1)&&side!=='Centre'&&!portrait
+   const left=side==='Left'
+   const top=layout!==4
+   const imageBox=split?{x:left?0:.52,y:0,width:.48,height:1}:top?{x:layout===2?.12:0,y:0,width:layout===2?.76:1,height:layout===3?.56:.48}:{x:.08,y:.49,width:.84,height:.51}
+   const tx=split?(left?.54:.05):.08,tw=split?.41:.84,ty=split?.18:top?imageBox.height+.045:.045
+   const ink=fg
+   const align=split?'left':layout===3?'left':'center'
+   const text=(name:string,content:string,y:number,size:number,color:string,weight:number)=>makeText(doc.format,{name,content,x:tx,y,width:tw,style:{fontFamily:name==='Headline'?font:'Arial, sans-serif',fontSize:size,fontWeight:weight,lineHeight:1.08,align,color}})
    const grades:NonNullable<ImageElement['adjust']>[]=[{brightness:104,contrast:115,saturation:86,sepia:12},{brightness:112,contrast:87,saturation:78,sepia:8},{brightness:78,contrast:130,saturation:75},{contrast:122,saturation:125},{saturation:78,contrast:102},{sepia:22,saturation:90},{grayscale:100,contrast:118},{sepia:45,contrast:92},{brightness:108,saturation:105},{contrast:135,saturation:112},{brightness:113,saturation:70},{sepia:30,brightness:110},{contrast:118,saturation:88},{saturation:65,contrast:90},{contrast:110,saturation:115}]
-   const floral=[0,1,5,10,11].includes(ti)&&/beauty|bridal|wellness|spa|flor/i.test(industry+' '+product)
-   const ornaments=floral?Array.from({length:15},(_,j)=>{const flower=Math.floor(j/5),angle=(j%5)*Math.PI*2/5;return makeShape({name:'Floral petal',shape:'ellipse',x:.09+flower*.11+Math.cos(angle)*.025,y:.09+Math.sin(angle)*.025,width:.035,height:.055,fill:accent,rotation:j%5*72,opacity:.65})}):[3,9,14].includes(ti)?Array.from({length:4},(_,j)=>makeShape({name:'Modern geometric accent',shape:'rect',x:.02+j*.05,y:.03,width:.035,height:.12,rotation:35,fill:accent,opacity:.8})): [2,7,13].includes(ti)?Array.from({length:3},(_,j)=>makeShape({name:'Abstract accent',shape:'ellipse',x:.02+j*.08,y:.03,width:.12,height:.09,fill:accent,opacity:.2})): [makeShape({name:'Minimal accent line',x:.07,y:.09,width:.18,height:.004,fill:accent})]
-   const original=makeImage({name:'Original photograph',source:photo.source,fit:'cover',focal:photo.focal??{x:.5,y:.5},zoom:photo.zoom??(ti===2||ti===12?1.15:1),adjust:grades[ti],x:layout===3?0:stacked?.07:layout===1?.04:.53,y:layout===3?0:.05,width:layout===3?1:stacked?.86:.43,height:layout===3?1:stacked?.48:.9,rotation:layout===4?-2:0})
+   const original=makeImage({name:'Original photograph',source:photo.source,fit:layout===2?'contain':'cover',focal:photo.focal??{x:.5,y:.5},zoom:photo.zoom??1,adjust:grades[ti],...imageBox})
    const frame=framing==='Auto'?(['Attention','Authority','Visual attraction'].includes(objective)?'Close-up':['Aspiration','Belonging'].includes(objective)?'Wide composition':'Original'):framing
    const scale=subjectScale*(frame==='Close-up'?1.25:frame==='Wide composition'?.75:frame==='Medium shot'?1.05:1)
-   const side=subjectPosition==='Auto'?(layout===1?'Left':layout===2||layout===4?'Centre':'Right'):subjectPosition
    const flip=direction==='Auto'?subjectFlip:direction==='Reverse'
    const light=lighting==='Auto'?{}:lighting==='Soft daylight'?{brightness:115,contrast:88,saturation:90}:lighting==='Dramatic'?{brightness:82,contrast:135}:lighting==='Warm glow'?{brightness:108,sepia:25}:lighting==='Cool studio'?{brightness:105,saturation:80,contrast:110}:{grayscale:100,contrast:120}
-   const w=Math.min(1,.5*scale),h=Math.min(1,.85*scale)
-   const image=cutout?{...original,source:cutout.source,fit:'contain' as const,flipX:flip,x:side==='Left'?0:side==='Centre'?(1-w)/2:1-w,width:w,height:h,y:1-h,adjust:{...original.adjust,...light}}:{...original,flipX:flip,zoom:Math.max(1,(photo.zoom??1)*(frame==='Close-up'?1.35:frame==='Medium shot'?1.1:1)),fit:frame==='Wide composition'?'contain' as const:original.fit,adjust:{...original.adjust,...light}}
+   const w=imageBox.width*Math.min(1,scale),h=imageBox.height*Math.min(1,scale)
+   const image=cutout?{...original,source:cutout.source,fit:'contain' as const,flipX:flip,x:imageBox.x+(side==='Left'?0:side==='Right'?imageBox.width-w:(imageBox.width-w)/2),y:imageBox.y+imageBox.height-h,width:w,height:h,zoom:Math.max(1,scale),adjust:{...original.adjust,...light}}:{...original,flipX:flip,zoom:Math.max(1,(photo.zoom??1)*(frame==='Close-up'?1.35:frame==='Medium shot'?1.1:1)),fit:frame==='Wide composition'?'contain' as const:original.fit,adjust:{...original.adjust,...light}}
    const support=['Make a lasting impression.','Discover a different perspective.','Explore the possibilities.','Beauty in every detail.','A look to remember.','Make your vision a reality.','Celebrate your moment.','Find what feels right for you.','Imagine the possibilities.','Your needs come first.','Refined details. Individual style.','Discover our approach.','Celebrate your own style.','We are here to help.','Find your own expression.','Care in every detail.','Explore options that suit you.','Make it uniquely yours.','Discuss your needs with us.','Take the next step with confidence.','Know your options.','Keep it simple.','Learn what is possible.','Find an approach that suits you.','Explore your next step.','Plan your next step.','Check current availability.','Ask about available options.','Share your ideas with us.','Let us discuss your vision.'][oi]
    const cta=['Discover more','Explore the details','See what is possible','Explore the look','Discover more','Explore your options','Find out more','Connect with us','Explore your vision','Talk to us','Book a consultation','Learn more','Discover our approach','Get in touch','Explore more','Ask us','Request a quote','Enquire today','Talk to us','Ask a question','Learn more','Explore more','Learn more','Discuss your needs','Find out more','Enquire today','Check availability','Ask about options','Share your ideas','Enquire today'][oi]
    return newSlide({kind:'solid',color:subjectBackground||bg},[
     image,
-    ...(layout===3?[makeShape({name:'Contrast overlay',x:0,y:.57,width:1,height:.43,fill:'#171717',opacity:.78})]:[]),
-    ...ornaments,
-    text('Service',product.toUpperCase(),ty,.025,ink,600),
-    text('Headline',title,ty+.045,Math.min(.085,Math.max(.034,tw/(Math.max(title.length,12)*.28))),ink,700),
-    text('Supporting copy',support,ty+.18,.029,ink,400),
-    makeShape({name:'CTA background',x:tx,y:ty+.28,width:tw,height:.065,fill:accent}),
-    text('CTA',cta,ty+.295,.026,'#171717',700)
+    text('Service',product.toUpperCase(),ty,.022,ink,600),
+    text('Headline',ti===3||ti===9?title.toUpperCase():title,ty+.045,Math.min(split?.09:.085,Math.max(.028,tw/(Math.max(title.length,12)*.32))),ink,ti===3||ti===9?800:[0,1,5,6,7,10,11,12,13].includes(ti)?400:700),
+    text('Supporting copy',support,ty+.19,.025,ink,400),
+    text('CTA',cta,ty+.29,.028,ink,700)
+
    ],treatments[ti]+' · '+objective)
   })
   return pages
