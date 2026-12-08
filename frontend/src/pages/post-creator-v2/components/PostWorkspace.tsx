@@ -386,6 +386,14 @@ export default function PostWorkspace({ onProjects, templateRevision = 0 }: { on
         <footer className="sg-post-footer">
           <button type="button" aria-expanded={notes} onClick={() => setNotes(v => !v)}><StickyNote size={17}/> Notes</button>
           <span>Page {pageIndex + 1} of {doc.pages.length}</span>
+          {doc.pages.length > 5 && <button type="button" title="Keep the first five pages; saved library templates are unaffected" onClick={()=>{
+            const current=latest.current.doc
+            if(current.pages.length<=5)return
+            if(!window.confirm('Keep the first five pages and remove the remaining '+(current.pages.length-5)+' pages from this project? Saved library templates will not be deleted.'))return
+            const pages=current.pages.slice(0,5)
+            dispatch({type:'commitDoc',doc:touch({...current,pages}),activeSlideId:pages[0].id,selectIds:[]})
+            setNotice('Project reduced to five pages. Save Project to persist the cleanup.')
+          }}>Keep first 5 pages</button>}
           <label className="sg-post-zoom"><input aria-label="Canvas zoom" type="range" min="25" max="125" value={zoom} onChange={e => setZoom(Number(e.target.value))}/><span>{zoom}%</span></label>
           <button type="button" aria-label="Toggle page thumbnails" aria-pressed={filmstrip} onClick={() => setFilmstrip(v => !v)}><Grid2X2 size={17}/></button>
           <button type="button" aria-label="Toggle properties" className="sg-post-mobile-properties" onClick={() => setMobilePanel(v => v === 'properties' ? null : 'properties')}><Menu size={17}/></button>
