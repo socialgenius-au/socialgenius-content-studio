@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowRight, ChevronLeft, ChevronRight, CirclePlay, Crop, FolderOpen, Grid2X2, Image, Layers, LayoutTemplate, Lock, Maximize, Menu, MoreHorizontal, Plus, Search, Shapes, SlidersHorizontal, Sparkles, StickyNote, Target, Type, Unlock, UploadCloud, X } from 'lucide-react'
+import { ArrowRight, CirclePlay, Crop, FolderOpen, Grid2X2, Image, Layers, LayoutTemplate, Lock, Maximize, Menu, Search, Shapes, SlidersHorizontal, Sparkles, StickyNote, Target, Type, Unlock, UploadCloud, X } from 'lucide-react'
 import { assetsApi, carouselTemplatesApi, uploadApi } from '../../../api/client'
 import { BrandTokensContext } from '../../../lib/carousel/brandContext'
 import { makeBrandLogo, makeBrandName } from '../../../lib/carousel/brandKit'
 import { CAROUSEL_THEMES, LAYOUTS, themeById } from '../../../lib/carousel/layouts'
 import { createHttpTemplateStore } from '../../../lib/carousel/assetsStore'
 import { applyTemplateSlides, templateDocumentFrom, type TemplateSummary, type Template } from '../../../lib/carousel/templates'
-import { insertSlide, makeImage, makeText, newSlide, touch } from '../../../lib/carousel/ops'
+import { makeImage, makeText, newSlide, touch } from '../../../lib/carousel/ops'
 import type { ImageElement } from '../../../lib/postDocument'
 import type { Asset } from '../../../types'
 import StageCanvas from '../../carousel-creator/components/StageCanvas'
@@ -86,10 +86,10 @@ function CreativeStudio({ onImport, ratio }: { onImport: (file: File, layout: st
     <label>Creative prompt<textarea readOnly rows={7} style={{width:'100%',padding:8}} value={prompt}/></label>
     <button type="button" onClick={()=>void navigator.clipboard.writeText(prompt).then(()=>setMessage('Prompt copied. Paste it into ChatGPT.')).catch(()=>setMessage('Select and copy the prompt manually.'))}>Copy creative prompt</button>
     <a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open ChatGPT ↗</a>
-    <strong>Import creative result</strong><small>Save the generated artwork and paste the JSON layout below. Import creates a new editable page.</small>
+    <strong>Import creative result</strong><small>Save the generated artwork and paste the JSON layout below. Import replaces the working design.</small>
     <label>Artwork<input type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>setFile(e.target.files?.[0]??null)}/></label>
     <label>Layout JSON<textarea rows={6} style={{width:'100%',padding:8}} value={layout} onChange={e=>setLayout(e.target.value)}/></label>
-    <button type="button" disabled={!file||!layout.trim()||busy} onClick={()=>{if(!file)return;setBusy(true);setMessage('');void onImport(file,layout,prompt).then(()=>setMessage('Editable design added. Apply Brand Kit and save as template.')).catch(e=>setMessage(e instanceof Error?e.message:'Import failed')).finally(()=>setBusy(false))}}>{busy?'Importing…':'Create editable post'}</button>
+    <button type="button" disabled={!file||!layout.trim()||busy} onClick={()=>{if(!file)return;setBusy(true);setMessage('');void onImport(file,layout,prompt).then(()=>setMessage('Editable design created. Apply Brand Kit and save as template.')).catch(e=>setMessage(e instanceof Error?e.message:'Import failed')).finally(()=>setBusy(false))}}>{busy?'Importing…':'Create editable post'}</button>
     {message&&<p role="status">{message}</p>}
   </div>
 }
@@ -110,11 +110,13 @@ export default function PostWorkspace({ onProjects, templateRevision = 0, onTemp
   const [filter, setFilter] = useState('All')
   const [search, setSearch] = useState('')
   const [filterOpen, setFilterOpen] = useState(true)
-  const [pageMenu, setPageMenu] = useState(false)
   const [mobilePanel, setMobilePanel] = useState<'library' | 'properties' | null>(null)
   const [focus, setFocus] = useState(false)
+  const [leftOpen,setLeftOpen] = useState(true)
+  const [rightOpen,setRightOpen] = useState(false)
+  const [previewOpen,setPreviewOpen] = useState(false)
+  useEffect(()=>{if(doc.pages.length>1&&page)dispatch({type:'commitDoc',doc:touch({...doc,pages:[page]}),activeSlideId:page.id,selectIds:[]})},[doc,page,dispatch])
   const [notes, setNotes] = useState(false)
-  const [filmstrip, setFilmstrip] = useState(true)
   const [zoom, setZoom] = useState(62)
   const [inspectorTab, setInspectorTab] = useState<typeof propertyTabs[number]>('Edit')
   const [panel, setPanel] = useState<ImagePanel>('image')
@@ -161,16 +163,6 @@ export default function PostWorkspace({ onProjects, templateRevision = 0, onTemp
   const requestKey = JSON.stringify([searchKey, templateRevision, libraryRevision, templateMode, relatedKey, industryKey])
   const store = useMemo(() => createHttpTemplateStore(carouselTemplatesApi), [])
   const previews = useMemo(() => illustratedTemplates.map(template => ({ ...template, page: illustratedPage(template.id, starterFormat) })), [])
-  const film = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const active = film.current?.querySelector<HTMLElement>('[aria-current="page"]')
-    if (active && film.current) {
-      const strip = film.current.getBoundingClientRect()
-      const card = active.getBoundingClientRect()
-      if (card.right > strip.right) film.current.scrollLeft += card.right - strip.right
-      if (card.left < strip.left) film.current.scrollLeft -= strip.left - card.left
-    }
-  }, [page.id, filmstrip])
   useEffect(() => {
     setOffset(0)
     setTemplates([])
@@ -285,14 +277,10 @@ export default function PostWorkspace({ onProjects, templateRevision = 0, onTemp
   }
 
   function showProperties(tab: typeof propertyTabs[number], nextPanel: ImagePanel = 'image') {
+    setRightOpen(true)
     setInspectorTab(tab)
     setPanel(nextPanel)
     setMobilePanel('properties')
-  }
-
-  function addPage() {
-    const next = newSlide({ kind: 'solid', color: '#ffffff' }, [], 'Untitled page')
-    dispatch({ type: 'commitDoc', doc: insertSlide(doc, next, undefined), activeSlideId: next.id })
   }
 
   const query = search.trim().toLowerCase()
@@ -300,15 +288,16 @@ export default function PostWorkspace({ onProjects, templateRevision = 0, onTemp
   const saved = filter === 'All' && loadedKey === requestKey && (templateMode === 'all' || !!relatedKey || !!industryKey) ? templates : []
 
   return <BrandTokensContext.Provider value={s.tokens}>
-    <div className={'sg-post-workspace' + (focus ? ' sg-post-focus' : '')} data-mobile-panel={mobilePanel ?? ''} data-testid="pcv2-workspace">
+    <div className={'sg-post-workspace' + (focus ? ' sg-post-focus' : '')} style={{gridTemplateColumns: `auto ${leftOpen&&!focus?'minmax(200px,280px)':'0px'} minmax(0,1fr) ${rightOpen&&!focus?'minmax(220px,300px)':'0px'}`}} data-mobile-panel={mobilePanel ?? ''} data-testid="pcv2-workspace">
       <nav className="sg-post-rail" aria-label="Design tools">
         {tools.map(({ label, Icon }) => <button key={label} type="button" aria-pressed={tool === label} onClick={() => {
           if (label === 'Projects' && onProjects) { onProjects(); return }
           setTool(label)
+          setLeftOpen(true)
           setMobilePanel(mobilePanel === 'library' && tool === label ? null : 'library')
         }}><Icon size={24}/><span>{label}</span></button>)}
       </nav>
-      <aside className="sg-post-library" aria-label="Design library">
+      <aside style={{display:leftOpen&&!focus?undefined:"none"}} className="sg-post-library" aria-label="Design library">
         <div className="sg-post-library-tabs">
           {tool === 'Design' ? designTabs.map(tab => <button type="button" key={tab} aria-pressed={designTab === tab} onClick={() => setDesignTab(tab)}>{tab}</button>) : <strong>{tool}</strong>}
         </div>
@@ -357,7 +346,7 @@ export default function PostWorkspace({ onProjects, templateRevision = 0, onTemp
               const next=newSlide({kind:'solid',color:'#ffffff'}, [], 'AI creative post')
               const artwork=makeImage({name:'AI artwork',source:{kind:'asset',assetId:asset.id,url:storedUrlFor(asset)},x:0,y:0,width:1,height:1,origin:'ai_generated'})
               const composed={...next,elements:[artwork,...layers]}
-              dispatch({type:'commitDoc',doc:insertSlide(current,composed,undefined),activeSlideId:composed.id})
+              dispatch({type:'commitDoc',doc:touch({...current,pages:[composed]}),activeSlideId:composed.id})
               setNotice('AI artwork and editable text imported.')
             }}/>
             : tool === 'Media' || tool === 'Uploads' ? <ImagePicker onPick={asset => {
@@ -369,7 +358,7 @@ export default function PostWorkspace({ onProjects, templateRevision = 0, onTemp
         </div>}
       </aside>
       <main className="sg-post-centre" aria-label="Editable design canvas">
-        <div className="sg-post-toolbar" aria-label="Canvas tools">
+        <div className="sg-post-toolbar" aria-label="Canvas tools"><button type="button" onClick={()=>setLeftOpen(v=>!v)}>Library</button><button type="button" onClick={()=>setRightOpen(v=>!v)}>Properties</button><button type="button" aria-pressed={previewOpen} onClick={()=>setPreviewOpen(v=>!v)}>Live preview</button>
           <button type="button" aria-label="Open media" onClick={() => { setTool('Media'); setMobilePanel('library') }}><Image size={20}/></button>
           <button type="button" disabled={!picture} onClick={() => showProperties('Edit')}>Edit image</button>
           <div className="sg-post-bg-action">
@@ -384,51 +373,23 @@ export default function PostWorkspace({ onProjects, templateRevision = 0, onTemp
           <button type="button" onClick={() => showProperties('Animate')}><CirclePlay size={18}/> Animate</button>
           <button type="button" className="sg-post-position" onClick={() => showProperties('Edit', 'position')}>Position</button>
           <button type="button" disabled={!selected} aria-label={selected?.locked ? 'Unlock selected' : 'Lock selected'} onClick={() => selected && dispatch({ type: 'updateElement', id: selected.id, patch: { locked: !selected.locked } })}>{selected?.locked ? <Unlock size={19}/> : <Lock size={19}/>}</button>
-          <div className="sg-post-bg-action">
-            <button type="button" aria-label="Page actions" aria-expanded={pageMenu} onClick={() => setPageMenu(v => !v)}><MoreHorizontal size={19}/></button>
-            {pageMenu && <div className="sg-post-bg-menu sg-post-page-menu">
-              <button type="button" onClick={() => { dispatch({ type: 'duplicateSlide', id: page.id }); setPageMenu(false) }}>Duplicate page</button>
-              <button type="button" onClick={() => { dispatch({ type: 'renameSlide', id: page.id, name: window.prompt('Page name', page.name ?? '')?.trim() || page.name || 'Untitled page' }); setPageMenu(false) }}>Rename page</button>
-              <button type="button" disabled={doc.pages.length === 1} onClick={() => { dispatch({ type: 'deleteSlide', id: page.id }); setPageMenu(false) }}>Delete page</button>
-            </div>}
-          </div>
+
         </div>
         {(notice || state.notice) && <div className="sg-post-canvas-message" role="status">{notice || state.notice}<button type="button" aria-label="Dismiss message" onClick={() => { setNotice(''); dispatch({ type: 'clearNotice' }) }}>×</button></div>}
-        <div className="sg-post-stage"><StageCanvas doc={doc} pageId={page.id} selectedId={state.selectedElementId} selectedIds={state.selectedIds} zoomFactor={zoom / 62} fitHeight cornerHandles dispatch={dispatch}/></div>
-        {filmstrip && <div className="sg-post-pages">
-          <button type="button" className="sg-post-page-nav" aria-label="Previous page" disabled={pageIndex === 0} onClick={() => dispatch({ type: 'selectSlide', id: doc.pages[pageIndex - 1].id })}><ChevronLeft size={18}/></button>
-          <div className="sg-post-filmstrip" ref={film}>
-            {doc.pages.map((p, index) => <button type="button" key={p.id} className="sg-post-page" aria-label={'Page ' + (index + 1) + (p.name ? ' · ' + p.name : '')} aria-current={p.id === page.id ? 'page' : undefined} onClick={() => {
-              dispatch({ type: 'selectSlide', id: p.id })
-              setInspectorTab('Edit'); setPanel('image')
-            }}><SlideView doc={doc} pageId={p.id} style={{ height: '100%', aspectRatio: 'auto' }}/><span>{index + 1}</span></button>)}
-            <button type="button" className="sg-post-add" onClick={addPage}><Plus size={23}/> Add Page</button>
-          </div>
-          <button type="button" className="sg-post-page-nav" aria-label="Next page" disabled={pageIndex === doc.pages.length - 1} onClick={() => dispatch({ type: 'selectSlide', id: doc.pages[pageIndex + 1].id })}><ChevronRight size={18}/></button>
-        </div>}
+        <div style={{display:"flex",flex:1,minHeight:0,minWidth:0}}><div className="sg-post-stage" style={{flex:1,minWidth:0}} onDoubleClick={()=>showProperties("Edit")}><StageCanvas doc={doc} pageId={page.id} selectedId={state.selectedElementId} selectedIds={state.selectedIds} zoomFactor={zoom / 62} fitHeight cornerHandles dispatch={dispatch}/></div>{previewOpen&&<aside style={{width:"min(35%,320px)",overflow:"auto",padding:10,background:"#211d17"}}><button type="button" onClick={()=>setPreviewOpen(false)}>Close preview</button><p>{doc.format.platformKey} · {doc.format.width} × {doc.format.height}</p><SlideView doc={doc} pageId={page.id} style={{width:"100%"}}/></aside>}</div>
         {notes && <label className="sg-post-notes">Project notes<textarea aria-label="Project notes" value={s.workflow.insights.notes} onChange={e => {
           const value = e.target.value
           s.setWorkflow(current => ({ ...current, insights: { ...current.insights, notes: value } }))
         }}/></label>}
         <footer className="sg-post-footer">
           <button type="button" aria-expanded={notes} onClick={() => setNotes(v => !v)}><StickyNote size={17}/> Notes</button>
-          <span>Page {pageIndex + 1} of {doc.pages.length}</span>
-          {doc.pages.length > 5 && <button type="button" title="Keep the first five pages; saved library templates are unaffected" onClick={()=>{
-            const current=latest.current.doc
-            if(current.pages.length<=5)return
-            if(!window.confirm('Keep the first five pages and remove the remaining '+(current.pages.length-5)+' pages from this project? Saved library templates will not be deleted.'))return
-            const pages=current.pages.slice(0,5)
-            dispatch({type:'commitDoc',doc:touch({...current,pages}),activeSlideId:pages[0].id,selectIds:[]})
-            setNotice('Project reduced to five pages. Save Project to persist the cleanup.')
-          }}>Keep first 5 pages</button>}
           <label className="sg-post-zoom"><input aria-label="Canvas zoom" type="range" min="25" max="125" value={zoom} onChange={e => setZoom(Number(e.target.value))}/><span>{zoom}%</span></label>
-          <button type="button" aria-label="Toggle page thumbnails" aria-pressed={filmstrip} onClick={() => setFilmstrip(v => !v)}><Grid2X2 size={17}/></button>
           <button type="button" aria-label="Toggle properties" className="sg-post-mobile-properties" onClick={() => setMobilePanel(v => v === 'properties' ? null : 'properties')}><Menu size={17}/></button>
           <button type="button" aria-label="Toggle focus mode" aria-pressed={focus} onClick={() => setFocus(v => !v)}><Maximize size={18}/></button>
         </footer>
       </main>
-      <aside className="sg-post-properties" aria-label="Properties">
-        <div className="sg-post-property-tabs">{propertyTabs.map(tab => <button type="button" key={tab} aria-pressed={inspectorTab === tab} onClick={() => showProperties(tab, tab === 'Effects' ? 'effects' : 'image')}>{tab}</button>)}<button type="button" className="sg-post-close-properties" aria-label="Close properties" onClick={() => setMobilePanel(null)}><X size={18}/></button></div>
+      <aside style={{display:rightOpen&&!focus?undefined:"none"}} className="sg-post-properties" aria-label="Properties">
+        <div className="sg-post-property-tabs">{propertyTabs.map(tab => <button type="button" key={tab} aria-pressed={inspectorTab === tab} onClick={() => showProperties(tab, tab === 'Effects' ? 'effects' : 'image')}>{tab}</button>)}<button type="button" className="sg-post-close-properties" aria-label="Close properties" onClick={() => {setMobilePanel(null);setRightOpen(false)}}><X size={18}/></button></div>
         <div className="sg-post-properties-content">
           {inspectorTab === 'Animate' ? <AnimatePanel doc={doc} page={page} pageIndex={pageIndex} selected={selected} dispatch={dispatch}/>
             : picture ? <PostImageProperties key={picture.id} image={picture} panel={panel} update={patchImage} replace={replacePicture} addText={() => dispatch({ type: 'addElement', kind: 'text' })} remove={() => dispatch({ type: 'deleteSelected' })} order={move => dispatch({ type: 'layer', id: picture.id, move })}/>
