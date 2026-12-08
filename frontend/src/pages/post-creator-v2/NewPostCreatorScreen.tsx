@@ -73,10 +73,11 @@ function Editor({ server, onCreate, onOpen }: { server: CarouselServer; onCreate
   const [templateIndustries, setTemplateIndustries] = useState('')
   const [templateTags, setTemplateTags] = useState('')
   const [shareMaster, setShareMaster] = useState(false)
+  const [nameConflict, setNameConflict] = useState<{ id: number; name: string; replaceable: boolean }[]>([])
   const [knownIndustries, setKnownIndustries] = useState<string[]>([])
   const [knownTags, setKnownTags] = useState<string[]>([])
   const openTemplateDialog = async () => {
-    setShareMaster(false); setTemplateName(s.doc.title + ' Template'); setTemplateIndustries(''); setTemplateTags(''); setNotice(''); setDialog('template')
+    setNameConflict([]); setShareMaster(false); setTemplateName(s.doc.title + ' Template'); setTemplateIndustries(''); setTemplateTags(''); setNotice(''); setDialog('template')
     try {
       const { data } = await carouselTemplatesApi.list()
       const collect = (label: string) => Array.from(new Set<string>((data as { description: string }[]).flatMap(t => (t.description.split(' | ').find(v => v.startsWith(label + ': '))?.slice(label.length + 2) ?? '').split(',').map(v => v.trim()).filter(Boolean)))).sort()
@@ -101,16 +102,24 @@ function Editor({ server, onCreate, onOpen }: { server: CarouselServer; onCreate
     return () => { document.removeEventListener('pointerdown', dismiss); document.removeEventListener('keydown', escape) }
   }, [])
 
-  const saveTemplate = async () => {
+  const saveTemplate = async (replaceId?: number) => {
     if (!templateName.trim() || busy) return
     setBusy(true)
     try {
-      await carouselTemplatesApi.create({ shared: shareMaster, name: templateName.trim(), description: ['Editable Post Creator template', templateIndustries.trim() && `Industries: ${templateIndustries.trim()}`, templateTags.trim() && `Tags: ${templateTags.trim()}`].filter(Boolean).join(' | '), kind: s.doc.pages.length === 1 ? 'layout' : 'carousel', document: templateDocumentFrom(s.doc) })
+      const payload = { shared: shareMaster, name: templateName.trim(), description: ['Editable Post Creator template', templateIndustries.trim() && `Industries: ${templateIndustries.trim()}`, templateTags.trim() && `Tags: ${templateTags.trim()}`].filter(Boolean).join(' | '), kind: s.doc.pages.length === 1 ? 'layout' : 'carousel', document: templateDocumentFrom(s.doc) }
+      if (replaceId !== undefined) {
+        if (shareMaster || !nameConflict.some(m => m.id === replaceId && m.replaceable)) return
+        await carouselTemplatesApi.update(replaceId, { name: payload.name, description: payload.description, document: payload.document })
+      } else await carouselTemplatesApi.create(payload)
+      setNameConflict([])
       setTemplateRevision(v => v + 1)
       setDialog(null)
       setNotice('Template saved. Find it under Design → Templates.')
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : 'Template could not be saved.')
+      const detail = (error as { response?: { data?: { detail?: { code?: string; matches?: typeof nameConflict } | string } } })?.response?.data?.detail
+      if (typeof detail === 'object' && detail?.code === 'template_name_exists' && Array.isArray(detail.matches)) {
+        setNameConflict(detail.matches); setNotice('')
+      } else setNotice(typeof detail === 'string' ? detail : error instanceof Error ? error.message : 'Template could not be saved.')
     } finally {
       setBusy(false)
     }
@@ -158,7 +167,7 @@ function Editor({ server, onCreate, onOpen }: { server: CarouselServer; onCreate
     {dialog === 'export' && <PostDialog title="Export design" onClose={() => setDialog(null)}><BrandTokensContext.Provider value={s.tokens}><ExportPanel doc={s.doc} activeIndex={activeIndex}/></BrandTokensContext.Provider></PostDialog>}
     {dialog === 'projects' && <PostDialog title="Projects" onClose={() => setDialog(null)}><label className="sg-post-project-name">Current project name<input value={s.doc.title} maxLength={80} onChange={e => s.updateBrief({ title: e.target.value })}/></label><ProjectList server={server} onCreate={() => ensureSaved(onCreate)} onOpen={id => ensureSaved(() => onOpen(id))}/></PostDialog>}
     {dialog === 'template' && <PostDialog title="Save as template" onClose={() => setDialog(null)}><form className="sg-new-post-template-form" onSubmit={e => { e.preventDefault(); void saveTemplate() }}>
-      <label>Template name<input autoFocus required maxLength={120} value={templateName} onChange={e => setTemplateName(e.target.value)}/></label>
+      <label>Template name<input autoFocus required maxLength={120} value={templateName} onChange={e => { setTemplateName(e.target.value); setNameConflict([]) }}/></label>
       {notice && <p role="alert">{notice}</p>}
       <label>Industries (optional, comma separated)<input maxLength={180} value={templateIndustries} onChange={e => setTemplateIndustries(e.target.value)} placeholder="Restaurants, Catering, Retail"/></label>
       <label>Add existing industry<select value="" onChange={e => { const v = e.target.value; if (v) setTemplateIndustries(old => Array.from(new Set([...old.split(',').map(x => x.trim()).filter(Boolean), v])).join(', ').slice(0,180)) }}><option value="">Select industry…</option>{Array.from(new Set(['Restaurants','Retail','Beauty','Construction','Automotive','Accommodation', ...knownIndustries])).map(v => <option key={v}>{v}</option>)}</select></label>
@@ -167,7 +176,14 @@ function Editor({ server, onCreate, onOpen }: { server: CarouselServer; onCreate
       <label><input type="checkbox" checked={shareMaster} onChange={e => setShareMaster(e.target.checked)}/> Publish to shared staff library</label>
       {shareMaster && <p>Publishing shares referenced uploaded images with authorised staff. Only use company-approved reusable artwork; remove private client Brand Kits and logos first.</p>}
       <p>Classification helps discovery only. Templates remain available across industries.</p>
-      <button className="sg-post-dialog-primary" type="submit" disabled={busy || !templateName.trim()}>{busy ? 'Saving…' : 'Save template'}</button>
+      {nameConflict.length > 0 && <section role="alert" aria-label="Template already exists">
+        <strong>Template already exists</strong>
+        <p>Choose a different name, cancel, or explicitly replace an editable template below. Shared masters are protected.</p>
+        {nameConflict.map(m => <div key={m.id}><span>{m.name} (#{m.id})</span>{m.replaceable && !shareMaster && <button type="button" className="sg-post-dialog-primary" disabled={busy} onClick={() => { if (window.confirm('Replace this existing template? Its previous design will be overwritten.')) void saveTemplate(m.id) }}>Replace existing template</button>}</div>)}
+        <button type="button" className="sg-post-dialog-primary" onClick={() => { setNameConflict([]); setTemplateName('') }}>Use a different name</button>
+        <button type="button" className="sg-post-dialog-primary" onClick={() => { setNameConflict([]); setDialog(null) }}>Cancel</button>
+      </section>}
+      <button className="sg-post-dialog-primary" type="submit" disabled={busy || !templateName.trim() || nameConflict.length > 0}>{busy ? 'Saving…' : 'Save template'}</button>
     </form></PostDialog>}
     {dialog === 'account' && <PostDialog title="Account" onClose={() => setDialog(null)}><p>{user?.username}</p><button className="sg-post-dialog-primary" type="button" onClick={() => void s.saveNow().then(ok => {
       if (ok) logout()
