@@ -124,22 +124,34 @@ function LocalCreative({doc,onApply}:{doc:PostDocument;onApply:(page:PostPage)=>
  function generate(){
   if(!photo||!product.trim())return []
   const base=treatments.indexOf(treatment), oi=creativeObjectives.indexOf(objective)
-  const alternatives=[base, (base+ (base===0?4:1))%treatments.length,(base+ (base===0?11:3))%treatments.length]
+  const alternatives=[base, base===4?0:4, base===3?6:3]
   const pages=alternatives.map((ti,i)=>{
    const [bg,fg,accent]=palettes[ti]
    const fonts=['Baskerville, Georgia, serif','Palatino Linotype, Palatino, serif','Arial Black, Arial, sans-serif','Impact, sans-serif','Helvetica Neue, Arial, sans-serif','Times New Roman, serif','Didot, Georgia, serif','Courier New, monospace','Verdana, sans-serif','Arial Black, Arial, sans-serif','Palatino, Georgia, serif','Georgia, serif','Baskerville, Georgia, serif','Times New Roman, serif','Trebuchet MS, sans-serif']
    const font=fonts[ti]
    const title=headlines[oi].replace('{p}',product.trim())
+   // Each alternative uses a distinct composition, not a palette permutation.
    const portrait=doc.format.width/doc.format.height<.8
-   const layout=[0,2,3,1,4,0,3,2,4,1,2,0,3,4,1][ti]
+   const preferred=[0,2,3,1,4,5,3,6,2,1,6,5,7,4,7][ti]
+   const layout=i===0?preferred:i===1?(preferred===0?2:0):(preferred===4?6:4)
    const side=subjectPosition==='Auto'?(layout===1?'Left':'Right'):subjectPosition
-   const split=(layout===0||layout===1)&&side!=='Centre'&&!portrait
+   const split=(layout===0||layout===1||layout===5)&&side!=='Centre'&&!portrait
    const left=side==='Left'
-   const top=layout!==4
-   const imageBox=split?{x:left?0:.52,y:0,width:.48,height:1}:top?{x:layout===2?.12:0,y:0,width:layout===2?.76:1,height:layout===3?.56:.48}:{x:.08,y:.49,width:.84,height:.51}
-   const tx=split?(left?.54:.05):.08,tw=split?.41:.84,ty=split?.18:top?imageBox.height+.045:.045
+   const boxes=[
+    {x:.52,y:.04,width:.44,height:.92},
+    {x:.04,y:.04,width:.44,height:.92},
+    {x:.20,y:.035,width:.60,height:.40},
+    {x:0,y:0,width:1,height:.55},
+    {x:.06,y:.49,width:.88,height:.48},
+    {x:.56,y:.13,width:.40,height:.74},
+    {x:.30,y:.05,width:.40,height:.36},
+    {x:.04,y:.04,width:.92,height:.46}
+   ]
+   const imageBox=split?{...boxes[layout],x:left?.04:boxes[layout].x}:layout===0||layout===1||layout===5?boxes[2]:boxes[layout]
+   const tx=split?(left?.54:.055):layout===6?.18:.07,tw=split?.39:layout===6?.64:.86
+   const ty=split?(layout===5?.27:.16):layout===4?.035:imageBox.y+imageBox.height+.035
    const ink=fg
-   const align=split?'left':layout===3?'left':'center'
+   const align=split||layout===3||layout===7?'left':'center'
    const text=(name:string,content:string,y:number,size:number,color:string,weight:number)=>makeText(doc.format,{name,content,x:tx,y,width:tw,style:{fontFamily:name==='Headline'?font:'Arial, sans-serif',fontSize:size,fontWeight:weight,lineHeight:1.08,align,color}})
    const grades:NonNullable<ImageElement['adjust']>[]=[{brightness:104,contrast:115,saturation:86,sepia:12},{brightness:112,contrast:87,saturation:78,sepia:8},{brightness:78,contrast:130,saturation:75},{contrast:122,saturation:125},{saturation:78,contrast:102},{sepia:22,saturation:90},{grayscale:100,contrast:118},{sepia:45,contrast:92},{brightness:108,saturation:105},{contrast:135,saturation:112},{brightness:113,saturation:70},{sepia:30,brightness:110},{contrast:118,saturation:88},{saturation:65,contrast:90},{contrast:110,saturation:115}]
    const original=makeImage({name:'Original photograph',source:photo.source,fit:layout===2?'contain':'cover',focal:photo.focal??{x:.5,y:.5},zoom:photo.zoom??1,adjust:grades[ti],...imageBox})
@@ -154,7 +166,7 @@ function LocalCreative({doc,onApply}:{doc:PostDocument;onApply:(page:PostPage)=>
    return newSlide({kind:'solid',color:subjectBackground||bg},[
     image,
     text('Service',product.toUpperCase(),ty,.022,ink,600),
-    text('Headline',ti===3||ti===9?title.toUpperCase():title,ty+.045,Math.min(split?.09:.085,Math.max(.028,tw/(Math.max(title.length,12)*.32))),ink,ti===3||ti===9?800:[0,1,5,6,7,10,11,12,13].includes(ti)?400:700),
+    text('Headline',ti===3||ti===9?title.toUpperCase():title,ty+.045,Math.min(layout===6?.052:layout===3?.105:.085,Math.max(.028,tw/(Math.max(title.length,12)*.32))),ink,ti===3||ti===9?800:[0,1,5,6,7,10,11,12,13].includes(ti)?400:700),
     text('Supporting copy',support,ty+.19,.025,ink,400),
     text('CTA',cta,ty+.29,.028,ink,700)
 
