@@ -6,7 +6,7 @@ import type { CarouselServer, ServerCarousel, ServerCarouselSummary } from '../.
 import type { KeyValueStorage } from '../../lib/carousel/storage'
 import { applyBrandKit } from '../../lib/carousel/brandKit'
 import { themeById } from '../../lib/carousel/layouts'
-import { createHttpTemplateStore, type BrandKitStore } from '../../lib/carousel/assetsStore'
+import { type BrandKitStore } from '../../lib/carousel/assetsStore'
 import { templateDocumentFrom } from '../../lib/carousel/templates'
 import { BrandTokensContext } from '../../lib/carousel/brandContext'
 import { discardUnsynced, planRecovery, type UnsyncedRecord } from '../../lib/carousel/syncEngine'
@@ -72,10 +72,11 @@ function Editor({ server, onCreate, onOpen }: { server: CarouselServer; onCreate
   const [templateName, setTemplateName] = useState('')
   const [templateIndustries, setTemplateIndustries] = useState('')
   const [templateTags, setTemplateTags] = useState('')
+  const [shareMaster, setShareMaster] = useState(false)
   const [knownIndustries, setKnownIndustries] = useState<string[]>([])
   const [knownTags, setKnownTags] = useState<string[]>([])
   const openTemplateDialog = async () => {
-    setTemplateName(s.doc.title + ' Template'); setTemplateIndustries(''); setTemplateTags(''); setNotice(''); setDialog('template')
+    setShareMaster(false); setTemplateName(s.doc.title + ' Template'); setTemplateIndustries(''); setTemplateTags(''); setNotice(''); setDialog('template')
     try {
       const { data } = await carouselTemplatesApi.list()
       const collect = (label: string) => Array.from(new Set<string>((data as { description: string }[]).flatMap(t => (t.description.split(' | ').find(v => v.startsWith(label + ': '))?.slice(label.length + 2) ?? '').split(',').map(v => v.trim()).filter(Boolean)))).sort()
@@ -104,8 +105,7 @@ function Editor({ server, onCreate, onOpen }: { server: CarouselServer; onCreate
     if (!templateName.trim() || busy) return
     setBusy(true)
     try {
-      const store = createHttpTemplateStore(carouselTemplatesApi)
-      await store.create({ name: templateName.trim(), description: ['Editable Post Creator template', templateIndustries.trim() && `Industries: ${templateIndustries.trim()}`, templateTags.trim() && `Tags: ${templateTags.trim()}`].filter(Boolean).join(' | '), kind: s.doc.pages.length === 1 ? 'layout' : 'carousel', document: templateDocumentFrom(s.doc) })
+      await carouselTemplatesApi.create({ shared: shareMaster, name: templateName.trim(), description: ['Editable Post Creator template', templateIndustries.trim() && `Industries: ${templateIndustries.trim()}`, templateTags.trim() && `Tags: ${templateTags.trim()}`].filter(Boolean).join(' | '), kind: s.doc.pages.length === 1 ? 'layout' : 'carousel', document: templateDocumentFrom(s.doc) })
       setTemplateRevision(v => v + 1)
       setDialog(null)
       setNotice('Template saved. Find it under Design → Templates.')
@@ -164,6 +164,8 @@ function Editor({ server, onCreate, onOpen }: { server: CarouselServer; onCreate
       <label>Add existing industry<select value="" onChange={e => { const v = e.target.value; if (v) setTemplateIndustries(old => Array.from(new Set([...old.split(',').map(x => x.trim()).filter(Boolean), v])).join(', ').slice(0,180)) }}><option value="">Select industry…</option>{Array.from(new Set(['Restaurants','Retail','Beauty','Construction','Automotive','Accommodation', ...knownIndustries])).map(v => <option key={v}>{v}</option>)}</select></label>
       <label>Searchable tags (optional)<input maxLength={240} value={templateTags} onChange={e => setTemplateTags(e.target.value)} placeholder="Desire, sophistication, dramatic lighting"/></label>
       <label>Add existing creative tag<select value="" onChange={e => { const v = e.target.value; if (v) setTemplateTags(old => Array.from(new Set([...old.split(',').map(x => x.trim()).filter(Boolean), v])).join(', ').slice(0,240)) }}><option value="">Select tag…</option>{Array.from(new Set(['Attention','Curiosity','Surprise','Visual attraction','Memorability','Desire','Happiness','Belonging','Aspiration','Empathy','Sophistication','Authority','Authenticity','Approachability','Differentiation','Quality','Affordability','Exclusivity','Trust','Reassurance','Clarity','Simplicity','Education','Problem recognition','Solution confidence','Urgency','Scarcity','Incentive','Engagement','Conversion', ...knownTags])).map(v => <option key={v}>{v}</option>)}</select></label>
+      <label><input type="checkbox" checked={shareMaster} onChange={e => setShareMaster(e.target.checked)}/> Publish to shared staff library</label>
+      {shareMaster && <p>Shared masters currently require designs without private images or client Brand Kits.</p>}
       <p>Classification helps discovery only. Templates remain available across industries.</p>
       <button className="sg-post-dialog-primary" type="submit" disabled={busy || !templateName.trim()}>{busy ? 'Saving…' : 'Save template'}</button>
     </form></PostDialog>}
