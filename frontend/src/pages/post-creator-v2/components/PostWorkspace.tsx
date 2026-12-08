@@ -190,6 +190,10 @@ export default function PostWorkspace({ onProjects, templateRevision = 0, onTemp
   const [mobilePanel, setMobilePanel] = useState<'library' | 'properties' | null>(null)
   const [focus, setFocus] = useState(false)
   const [leftOpen,setLeftOpen] = useState(true)
+  const [libraryWidth,setLibraryWidth] = useState(280)
+  const workspaceRef=useRef<HTMLDivElement>(null)
+  const clampLibraryWidth=(w:number)=>Math.max(200,Math.min(720,Math.max(200,(workspaceRef.current?.clientWidth??1200)-440),w))
+
   const [rightOpen,setRightOpen] = useState(false)
   const [previewOpen,setPreviewOpen] = useState(false)
   const [guidance,setGuidance] = useState(true)
@@ -368,7 +372,7 @@ export default function PostWorkspace({ onProjects, templateRevision = 0, onTemp
   const saved = filter === 'All' && loadedKey === requestKey && (templateMode === 'all' || !!relatedKey || !!industryKey) ? templates : []
 
   return <BrandTokensContext.Provider value={s.tokens}>
-    <div className={'sg-post-workspace' + (focus ? ' sg-post-focus' : '')} style={{gridTemplateColumns: `auto ${leftOpen&&!focus?'minmax(200px,280px)':'0px'} minmax(0,1fr) ${rightOpen&&!focus?'minmax(220px,300px)':'0px'}`}} data-mobile-panel={mobilePanel ?? ''} data-testid="pcv2-workspace">
+    <div ref={workspaceRef} className={'sg-post-workspace' + (focus ? ' sg-post-focus' : '')} style={{gridTemplateColumns: `auto ${leftOpen&&!focus?libraryWidth+'px':'0px'} minmax(0,1fr) ${rightOpen&&!focus?'minmax(220px,300px)':'0px'}`}} data-mobile-panel={mobilePanel ?? ''} data-testid="pcv2-workspace">
       <nav className="sg-post-rail" aria-label="Design tools">
         {tools.map(({ label, Icon }) => <button key={label} type="button" aria-pressed={tool === label} onClick={() => {
           if (label === 'Projects' && onProjects) { onProjects(); return }
@@ -377,7 +381,7 @@ export default function PostWorkspace({ onProjects, templateRevision = 0, onTemp
           setMobilePanel(mobilePanel === 'library' && tool === label ? null : 'library')
         }}><Icon size={24}/><span>{label}</span></button>)}
       </nav>
-      <aside style={{display:leftOpen&&!focus?undefined:"none"}} className="sg-post-library" aria-label="Design library">
+      <aside style={{display:leftOpen&&!focus?undefined:"none",position:"relative",minWidth:0}} className="sg-post-library" aria-label="Design library">
         <div className="sg-post-library-tabs">
           {tool === 'Design' ? designTabs.map(tab => <button type="button" key={tab} aria-pressed={designTab === tab} onClick={() => setDesignTab(tab)}>{tab}</button>) : <strong>{tool}</strong>}
         </div>
@@ -436,6 +440,7 @@ export default function PostWorkspace({ onProjects, templateRevision = 0, onTemp
             : tool === 'Text' ? <button type="button" onClick={() => { dispatch({ type: 'addElement', kind: 'text' }); showProperties('Edit') }}>Add text</button>
             : <DesignPanel doc={doc} page={page} theme={theme} selectedIds={state.selectedIds} dispatch={dispatch} libraryStore={s.libraryStore}/>}
         </div>}
+        <div role="separator" aria-label="Resize design library" aria-orientation="vertical" aria-valuemin={200} aria-valuemax={720} aria-valuenow={libraryWidth} tabIndex={0} title="Drag to resize; double-click to reset" style={{position:'absolute',right:0,top:0,bottom:0,width:8,cursor:'col-resize',touchAction:'none',zIndex:20,background:'rgba(190,150,70,.18)'}} onDoubleClick={()=>setLibraryWidth(clampLibraryWidth(280))} onKeyDown={e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();setLibraryWidth(w=>clampLibraryWidth(w+(e.key==='ArrowRight'?24:-24)))}}} onPointerDown={e=>{e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId)}} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId)){const left=e.currentTarget.parentElement?.getBoundingClientRect().left??0;setLibraryWidth(clampLibraryWidth(e.clientX-left))}}} onPointerUp={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId)}}/>
       </aside>
       <main className="sg-post-centre" aria-label="Editable design canvas">
         <div className="sg-post-toolbar" aria-label="Canvas tools"><button type="button" onClick={()=>setLeftOpen(v=>!v)}>Library</button><button type="button" onClick={()=>setRightOpen(v=>!v)}>Properties</button><button type="button" aria-pressed={previewOpen} onClick={()=>setPreviewOpen(v=>!v)}>Live preview</button>
