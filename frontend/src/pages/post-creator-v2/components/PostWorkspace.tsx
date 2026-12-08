@@ -69,9 +69,14 @@ export default function PostWorkspace({ onProjects, templateRevision = 0 }: { on
   const [offset, setOffset] = useState(0)
   const [retry, setRetry] = useState(0)
   const sentinel = useRef<HTMLButtonElement>(null)
+  const [templateMode, setTemplateMode] = useState<'all' | 'industry' | 'related'>('all')
+  const [industryQuery, setIndustryQuery] = useState('')
+  const [relatedQuery, setRelatedQuery] = useState('')
   const searchKey = search.trim()
+  const relatedKey = templateMode === 'related' ? relatedQuery.trim() : ''
+  const industryKey = templateMode === 'industry' ? industryQuery.trim() : ''
   const [loadedKey, setLoadedKey] = useState('')
-  const requestKey = JSON.stringify([searchKey, templateRevision])
+  const requestKey = JSON.stringify([searchKey, templateRevision, templateMode, relatedKey, industryKey])
   const store = useMemo(() => createHttpTemplateStore(carouselTemplatesApi), [])
   const previews = useMemo(() => illustratedTemplates.map(template => ({ ...template, page: illustratedPage(template.id, starterFormat) })), [])
   const film = useRef<HTMLDivElement>(null)
@@ -95,7 +100,7 @@ export default function PostWorkspace({ onProjects, templateRevision = 0 }: { on
     let active = true
     setPageLoading(true)
     setTemplateError('')
-    carouselTemplatesApi.list({ offset, limit: TEMPLATE_BATCH, q: searchKey })
+    carouselTemplatesApi.list({ offset, limit: TEMPLATE_BATCH, q: industryKey || searchKey, related: relatedKey || undefined })
       .then(({ data }) => {
         if (!active) return
         const list = (data as { id: number; name: string; description: string; kind: 'carousel' | 'layout'; slide_count: number; platform_key: string; format_key: string; brand_kit_id: number | null; updated_at: string }[]).map(t => ({
@@ -108,7 +113,7 @@ export default function PostWorkspace({ onProjects, templateRevision = 0 }: { on
       .catch(() => { if (active) setTemplateError('Saved templates could not be loaded.') })
       .finally(() => { if (active) setPageLoading(false) })
     return () => { active = false }
-  }, [loadedKey, requestKey, offset, searchKey, retry])
+  }, [loadedKey, requestKey, offset, searchKey, relatedKey, industryKey, retry])
   useEffect(() => {
     if (!hasMore || pageLoading || templateError || loadedKey !== requestKey || tool !== 'Design' || designTab !== 'Templates' || filter !== 'All' || !sentinel.current || typeof IntersectionObserver === 'undefined') return
     const observer = new IntersectionObserver(entries => {
@@ -202,8 +207,8 @@ export default function PostWorkspace({ onProjects, templateRevision = 0 }: { on
   }
 
   const query = search.trim().toLowerCase()
-  const matches = previews.filter(t => (filter === 'All' || t.category === filter) && t.name.toLowerCase().includes(query))
-  const saved = filter === 'All' && loadedKey === requestKey ? templates : []
+  const matches = (templateMode === 'all' ? previews : []).filter(t => (filter === 'All' || t.category === filter) && t.name.toLowerCase().includes(query))
+  const saved = filter === 'All' && loadedKey === requestKey && (templateMode === 'all' || !!relatedKey || !!industryKey) ? templates : []
 
   return <BrandTokensContext.Provider value={s.tokens}>
     <div className={'sg-post-workspace' + (focus ? ' sg-post-focus' : '')} data-mobile-panel={mobilePanel ?? ''} data-testid="pcv2-workspace">
@@ -220,7 +225,10 @@ export default function PostWorkspace({ onProjects, templateRevision = 0 }: { on
         </div>
         {tool === 'Design' && designTab === 'Templates' ? <>
           <div className="sg-post-search"><Search size={20}/><input aria-label="Search templates" placeholder="Search templates…" value={search} onChange={e => setSearch(e.target.value)}/><button type="button" aria-label="Template categories" aria-expanded={filterOpen} onClick={() => setFilterOpen(v => !v)}><SlidersHorizontal size={19}/></button></div>
-          {filterOpen && <div className="sg-post-filters">{['All', 'Business', 'Marketing', 'Education', 'Real Estate'].map(category => <button type="button" key={category} aria-pressed={filter === category} onClick={() => setFilter(category)}>{category}</button>)}</div>}
+          <div className="sg-post-filters">{(['all','industry','related'] as const).map(mode => <button type="button" key={mode} aria-pressed={templateMode === mode} onClick={() => { setTemplateMode(mode); setFilter('All') }}>{mode === 'all' ? 'All Templates' : mode === 'industry' ? 'Industry Templates' : 'Related Templates'}</button>)}</div>
+          {templateMode === 'industry' && <div className="sg-post-search"><input aria-label="Industry classification" placeholder="Enter industry" value={industryQuery} onChange={e => setIndustryQuery(e.target.value)}/></div>}
+          {templateMode === 'related' && <div className="sg-post-search"><input aria-label="Related creative objectives" placeholder="Desire, sophistication, lighting…" value={relatedQuery} onChange={e => setRelatedQuery(e.target.value)}/></div>}
+          {filterOpen && templateMode === 'all' && <div className="sg-post-filters">{['All', 'Business', 'Marketing', 'Education', 'Real Estate'].map(category => <button type="button" key={category} aria-pressed={filter === category} onClick={() => setFilter(category)}>{category}</button>)}</div>}
           {templateError && <p role="alert">{templateError}</p>}
           <div className="sg-post-templates">
             {matches.map(t => <button type="button" key={t.id} aria-label={t.name} aria-pressed={page.name === t.name} onClick={() => applyExample(t.id)}>
