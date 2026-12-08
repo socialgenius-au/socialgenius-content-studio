@@ -72,6 +72,16 @@ function Editor({ server, onCreate, onOpen }: { server: CarouselServer; onCreate
   const [templateName, setTemplateName] = useState('')
   const [templateIndustries, setTemplateIndustries] = useState('')
   const [templateTags, setTemplateTags] = useState('')
+  const [knownIndustries, setKnownIndustries] = useState<string[]>([])
+  const [knownTags, setKnownTags] = useState<string[]>([])
+  const openTemplateDialog = async () => {
+    setTemplateName(s.doc.title + ' Template'); setTemplateIndustries(''); setTemplateTags(''); setNotice(''); setDialog('template')
+    try {
+      const { data } = await carouselTemplatesApi.list()
+      const collect = (label: string) => Array.from(new Set<string>((data as { description: string }[]).flatMap(t => (t.description.split(' | ').find(v => v.startsWith(label + ': '))?.slice(label.length + 2) ?? '').split(',').map(v => v.trim()).filter(Boolean)))).sort()
+      setKnownIndustries(collect('Industries')); setKnownTags(collect('Tags'))
+    } catch { setNotice('Existing classifications could not be loaded. You can still enter new ones.') }
+  }
   const [templateRevision, setTemplateRevision] = useState(0)
   const [busy, setBusy] = useState(false)
   useEffect(() => {
@@ -133,7 +143,7 @@ function Editor({ server, onCreate, onOpen }: { server: CarouselServer; onCreate
       <button type="button" className="sg-post-header-icon" aria-label="Redo" disabled={!s.state.future.length} onClick={() => s.dispatch({ type: 'redo' })}><Redo2 size={23}/></button>
       <span className="sg-new-post-status" role="status"><Cloud size={21}/>{['failed', 'conflict', 'auth'].includes(s.sync.status) ? 'Save needs attention' : s.sync.unsaved ? 'Saving…' : 'Autosaved'}</span>
       <button type="button" disabled={busy} onClick={() => void save()}><FolderOpen size={19}/> Save Project</button>
-      <button type="button" className="sg-post-save-template" aria-label="Save as Template" onClick={() => { setTemplateName(s.doc.title + ' Template'); setTemplateIndustries(''); setTemplateTags(''); setNotice(''); setDialog('template') }}><Star size={19}/> <span>Save as Template</span></button>
+      <button type="button" className="sg-post-save-template" aria-label="Save as Template" onClick={() => void openTemplateDialog()}><Star size={19}/> <span>Save as Template</span></button>
       <button type="button" className="sg-new-post-export" onClick={() => setDialog('export')}><Download size={19}/> Export <ChevronDown size={16}/></button>
       <button type="button" className="sg-post-header-icon sg-post-notifications" aria-label="Notifications" onClick={() => setDialog('notifications')}><Bell size={23}/></button>
       <button type="button" className="sg-post-avatar" aria-label="Account" onClick={() => setDialog('account')}>{initials}</button>
@@ -151,7 +161,9 @@ function Editor({ server, onCreate, onOpen }: { server: CarouselServer; onCreate
       <label>Template name<input autoFocus required maxLength={120} value={templateName} onChange={e => setTemplateName(e.target.value)}/></label>
       {notice && <p role="alert">{notice}</p>}
       <label>Industries (optional, comma separated)<input maxLength={180} value={templateIndustries} onChange={e => setTemplateIndustries(e.target.value)} placeholder="Restaurants, Catering, Retail"/></label>
+      <label>Add existing industry<select value="" onChange={e => { const v = e.target.value; if (v) setTemplateIndustries(old => Array.from(new Set([...old.split(',').map(x => x.trim()).filter(Boolean), v])).join(', ').slice(0,180)) }}><option value="">Select industry…</option>{Array.from(new Set(['Restaurants','Retail','Beauty','Construction','Automotive','Accommodation', ...knownIndustries])).map(v => <option key={v}>{v}</option>)}</select></label>
       <label>Searchable tags (optional)<input maxLength={240} value={templateTags} onChange={e => setTemplateTags(e.target.value)} placeholder="Desire, sophistication, dramatic lighting"/></label>
+      <label>Add existing creative tag<select value="" onChange={e => { const v = e.target.value; if (v) setTemplateTags(old => Array.from(new Set([...old.split(',').map(x => x.trim()).filter(Boolean), v])).join(', ').slice(0,240)) }}><option value="">Select tag…</option>{Array.from(new Set(['Attention','Curiosity','Surprise','Visual attraction','Memorability','Desire','Happiness','Belonging','Aspiration','Empathy','Sophistication','Authority','Authenticity','Approachability','Differentiation','Quality','Affordability','Exclusivity','Trust','Reassurance','Clarity','Simplicity','Education','Problem recognition','Solution confidence','Urgency','Scarcity','Incentive','Engagement','Conversion', ...knownTags])).map(v => <option key={v}>{v}</option>)}</select></label>
       <p>Classification helps discovery only. Templates remain available across industries.</p>
       <button className="sg-post-dialog-primary" type="submit" disabled={busy || !templateName.trim()}>{busy ? 'Saving…' : 'Save template'}</button>
     </form></PostDialog>}
