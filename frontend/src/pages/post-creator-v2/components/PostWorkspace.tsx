@@ -282,7 +282,7 @@ export default function PostWorkspace({ onProjects, templateRevision = 0 }: { on
             }}><span style={{ background: style.background, borderColor: style.accent }}/>{style.label}</button>)}</div>
             : tool === 'Brand Kit' ? <BrandPanel kit={s.kit} missingKitId={s.missingKit} kits={s.kits} error={s.kitError} busy={s.kitBusy} report={s.kitReport} onChooseKit={id => void s.chooseKit(id)} onApply={s.applyKit} onDetach={() => void s.chooseKit(null)} onManage={() => window.open('/create-brief','_blank','noopener')} onAddLogo={logo => dispatch({ type: 'addPrepared', element: makeBrandLogo(logo) })} onAddName={name => dispatch({ type: 'addPrepared', element: makeBrandName(name, doc.format, theme) })}/>
             : tool === 'Apps' ? <FormatPanel key={doc.format.width + 'x' + doc.format.height} doc={doc} dispatch={dispatch}/>
-            : tool === 'AI Tools' ? <CreativeStudio ratio={doc.format.width+':'+doc.format.height} onImport={async (file,layout,prompt)=>{
+            : tool === 'AI Tools' ? <CreativeStudio ratio={doc.format.width+':'+doc.format.height} onImport={async (file,layout)=>{
               const parsed = JSON.parse(layout.trim().replace(/^\x60\x60\x60(?:json)?\s*/i,'').replace(/\s*\x60\x60\x60$/,''))
               if (!Array.isArray(parsed.layers) || parsed.layers.length<1 || parsed.layers.length>12) throw new Error('Layout must contain 1–12 text layers.')
               const layers = parsed.layers.map((v: Record<string,unknown>)=>{
@@ -296,7 +296,7 @@ export default function PostWorkspace({ onProjects, templateRevision = 0 }: { on
               if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>20*1024*1024)throw new Error('Choose a PNG, JPEG or WebP image under 20 MB.')
               const asset=(await uploadApi.upload(file)).data as Asset
               const current=latest.current.doc
-              const next=newSlide()
+              const next=newSlide({kind:'solid',color:'#ffffff'}, [], 'AI creative post')
               const artwork=makeImage({name:'AI artwork',source:{kind:'asset',assetId:asset.id,url:storedUrlFor(asset)},x:0,y:0,width:1,height:1,origin:'ai_generated'})
               const composed={...next,elements:[artwork,...layers]}
               dispatch({type:'commitDoc',doc:insertSlide(current,composed,undefined),activeSlideId:composed.id})
