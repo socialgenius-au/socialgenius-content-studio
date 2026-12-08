@@ -1,11 +1,16 @@
 import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type KeyboardEvent, type PointerEvent } from 'react'
-import type { PostDocument } from '../../../lib/postDocument'
+import type { PostDocument, PostElement } from '../../../lib/postDocument'
 import { fitCanvasBox } from '../../../lib/platformFormats'
 import { elementBox, snapMove, unionBox, type Box, type SnapGuides } from '../../../lib/carousel/geometry'
 import { STACKED_QUERY, useMatchMedia } from '../useMatchMedia'
 import type { EditorAction } from '../editorState'
 import SlideView from './SlideView'
 
+let copiedElements: PostElement[] = []
+function freshElement(e: PostElement): PostElement {
+  const copy = {...structuredClone(e), id: crypto.randomUUID()}
+  return copy.type === 'group' ? {...copy, children: copy.children.map(freshElement)} : copy
+}
 const MARGIN = 12
 /** How close (in screen pixels) an edge must come to a guide before it snaps. */
 const SNAP_PX = 6
@@ -50,6 +55,8 @@ export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap
   const stageRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLDivElement>(null)
   const drag = useRef<Drag | null>(null)
+  const [editing, setEditing] = useState<string|null>(null)
+  const [draft, setDraft] = useState('')
   const [stage, setStage] = useState({ w: 520, h: 640 })
   const [outlines, setOutlines] = useState<Outline[]>([])
   const [guides, setGuides] = useState<SnapGuides>({ v: [], h: [] })
@@ -100,7 +107,7 @@ export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap
   const othersExcept = (skip: string[]): Box[] => page.elements.filter(e => e.visible && !skip.includes(e.id)).map(e => elementBox(e, doc.format))
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0 || !canvasRef.current) return
+    if (e.button !== 0 || !canvasRef.current || (e.target as HTMLElement).closest('textarea')) return
     const id = topLevelElementId(e.target as HTMLElement, canvasRef.current)
     stageRef.current?.focus({ preventScroll: true })
     if (id && (e.shiftKey || e.ctrlKey || e.metaKey)) { dispatch({ type: 'selectElement', id, mode: 'toggle' }); return }
@@ -179,8 +186,16 @@ export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap
   }
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest('textarea,input,[contenteditable=true]')) return
     const mod = e.ctrlKey || e.metaKey
     const k = e.key.toLowerCase()
+    if (mod && k === 'c' && ids.length) { e.preventDefault(); copiedElements = structuredClone(page.elements.filter(el=>ids.includes(el.id))); return }
+    if (mod && k === 'v' && copiedElements.length) {
+      e.preventDefault()
+      const pasted = copiedElements.map(el=>({...freshElement(el),x:Math.min(el.x+.02,1-el.width),y:Math.min(el.y+.02,1-(typeof el.height==='number'?el.height:.05)),locked:false}))
+      dispatch({type:'commitDoc',doc:{...doc,pages:doc.pages.map(p=>p.id===pageId?{...p,elements:[...p.elements,...pasted]}:p)},selectIds:pasted.map(el=>el.id)})
+      return
+    }
     if (mod && k === 'z') { e.preventDefault(); dispatch({ type: e.shiftKey ? 'redo' : 'undo' }); return }
     if (mod && k === 'y') { e.preventDefault(); dispatch({ type: 'redo' }); return }
     if (mod && k === 'a') { e.preventDefault(); dispatch({ type: 'selectAll' }); return }
@@ -223,12 +238,14 @@ export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap
         data-box-height={box.h}
         className="relative m-auto shrink-0 touch-none select-none shadow-lg"
         style={{ width: box.w, height: box.h }}
+        onDoubleClick={e=>{const id=topLevelElementId(e.target as HTMLElement,canvasRef.current!);const el=page.elements.find(v=>v.id===id);if(el?.type==='text'&&!el.locked){setDraft(el.content);setEditing(el.id)}}}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
       >
         <SlideView doc={doc} pageId={pageId} style={{ width: '100%', height: '100%', aspectRatio: 'auto' }} />
+        {editing && (()=>{const el=page.elements.find(v=>v.id===editing);if(el?.type!=='text')return null;return <textarea autoFocus aria-label="Edit text on canvas" value={draft} onChange={e=>setDraft(e.target.value)} onPointerDown={e=>e.stopPropagation()} onKeyDown={e=>{e.stopPropagation();if(e.key==='Escape'){setEditing(null)}else if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.currentTarget.blur()}}} onBlur={()=>{dispatch({type:'updateElement',id:el.id,patch:{content:draft}});setEditing(null)}} style={{position:'absolute',zIndex:50,left:el.x*100+'%',top:el.y*100+'%',width:el.width*100+'%',minHeight:Math.max(32,typeof el.height==='number'?el.height*box.h:el.style.fontSize*Math.min(box.w,box.h)*2),fontSize:el.style.fontSize*Math.min(box.w,box.h),fontWeight:el.style.fontWeight,textAlign:el.style.align,background:'#211d17',color:'#fff5e5',border:'2px solid #d6aa58',resize:'vertical',userSelect:'text'}}/>})()}
         {outlines.map(o => (
           <div key={o.id} data-testid={o.id === selected?.id ? 'selection' : 'selection-other'} className={`pointer-events-none absolute border-2 ${o.id === selected?.id ? 'border-sky-500' : 'border-sky-400/70 border-dashed'}`} style={{ left: o.x, top: o.y, width: o.w, height: o.h }} />
         ))}
