@@ -34,6 +34,8 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 # of these four columns means and why. All four are nullable, no default, no CHECK constraint —
 # every statement here is a pure column/index addition, nothing here relaxes or removes anything.
 _ADDITIVE_PATCHES: list[str] = [
+    "ALTER TABLE assets ADD COLUMN IF NOT EXISTS shared_workspace VARCHAR(64)",
+    "CREATE INDEX IF NOT EXISTS ix_assets_shared_workspace ON assets (shared_workspace)",
     "ALTER TABLE carousel_templates ADD COLUMN IF NOT EXISTS workspace_id VARCHAR(64)",
     "ALTER TABLE carousel_templates ADD COLUMN IF NOT EXISTS created_by VARCHAR(64)",
     "ALTER TABLE carousel_templates ADD COLUMN IF NOT EXISTS modified_by VARCHAR(64)",
