@@ -5,7 +5,7 @@ import { BrandTokensContext } from '../../../lib/carousel/brandContext'
 import { makeBrandLogo, makeBrandName } from '../../../lib/carousel/brandKit'
 import { CAROUSEL_THEMES, LAYOUTS, themeById } from '../../../lib/carousel/layouts'
 import { createHttpTemplateStore } from '../../../lib/carousel/assetsStore'
-import { applyTemplateSlides, type TemplateSummary, type Template } from '../../../lib/carousel/templates'
+import { applyTemplateSlides, templateDocumentFrom, type TemplateSummary, type Template } from '../../../lib/carousel/templates'
 import { insertSlide, makeImage, makeText, newSlide, touch } from '../../../lib/carousel/ops'
 import type { ImageElement } from '../../../lib/postDocument'
 import type { Asset } from '../../../types'
@@ -124,6 +124,27 @@ export default function PostWorkspace({ onProjects, templateRevision = 0 }: { on
   const [templates, setTemplates] = useState<TemplateSummary[]>([])
   const [templateError, setTemplateError] = useState('')
   const [templateBusy, setTemplateBusy] = useState(false)
+  const [editingTemplate,setEditingTemplate] = useState<{id:number;name:string;pageId:string}|null>(null)
+  const [libraryRevision,setLibraryRevision] = useState(0)
+  const [templateActionError,setTemplateActionError] = useState('')
+  async function manageTemplate(action:'save'|'delete', id:number, name:string) {
+    if(templateBusy)return
+    if(action==='delete'&&!window.confirm('Permanently delete template "'+name+'"? Existing projects and artwork will remain.'))return
+    if(action==='save'&&(!editingTemplate||editingTemplate.id!==id||latest.current.activeSlideId!==editingTemplate.pageId)){setTemplateActionError('Select the template design page before saving.');return}
+    setTemplateBusy(true);setTemplateActionError('')
+    try {
+      if(action==='delete'){
+        await store.remove(id)
+        if(editingTemplate?.id===id)setEditingTemplate(null)
+        setNotice('Template deleted.')
+      }else{
+        await store.update(id,{name,document:templateDocumentFrom(latest.current.doc,[editingTemplate!.pageId])})
+        setNotice('Template changes saved.')
+      }
+      setLibraryRevision(v=>v+1)
+    }catch(e){setTemplateActionError(e instanceof Error?e.message:'Template operation failed.')}
+    finally{setTemplateBusy(false)}
+  }
   const [pageLoading, setPageLoading] = useState(true)
   const [hasMore, setHasMore] = useState(false)
   const [offset, setOffset] = useState(0)
@@ -136,7 +157,7 @@ export default function PostWorkspace({ onProjects, templateRevision = 0 }: { on
   const relatedKey = templateMode === 'related' ? relatedQuery.trim() : ''
   const industryKey = templateMode === 'industry' ? industryQuery.trim() : ''
   const [loadedKey, setLoadedKey] = useState('')
-  const requestKey = JSON.stringify([searchKey, templateRevision, templateMode, relatedKey, industryKey])
+  const requestKey = JSON.stringify([searchKey, templateRevision, libraryRevision, templateMode, relatedKey, industryKey])
   const store = useMemo(() => createHttpTemplateStore(carouselTemplatesApi), [])
   const previews = useMemo(() => illustratedTemplates.map(template => ({ ...template, page: illustratedPage(template.id, starterFormat) })), [])
   const film = useRef<HTMLDivElement>(null)
@@ -204,6 +225,8 @@ export default function PostWorkspace({ onProjects, templateRevision = 0 }: { on
       if (!single.document.pages[0]) throw new Error('Template has no saved design.')
       const result = applyTemplateSlides(current.doc, single, 'replace', page.id)
       dispatch({ type: 'commitDoc', doc: result.doc, activeSlideId: result.slideIds[0] })
+      setEditingTemplate({id:template.id,name:template.name,pageId:result.slideIds[0]})
+      setTemplateActionError('')
       setMobilePanel(null)
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Could not apply the template.'
@@ -294,11 +317,13 @@ export default function PostWorkspace({ onProjects, templateRevision = 0 }: { on
           {templateMode === 'related' && <div className="sg-post-search"><input aria-label="Related creative objectives" placeholder="Desire, sophistication, lighting…" value={relatedQuery} onChange={e => setRelatedQuery(e.target.value)}/></div>}
           {filterOpen && templateMode === 'all' && <div className="sg-post-filters">{['All', 'Business', 'Marketing', 'Education', 'Real Estate'].map(category => <button type="button" key={category} aria-pressed={filter === category} onClick={() => setFilter(category)}>{category}</button>)}</div>}
           {templateError && <p role="alert">{templateError}</p>}
+          {templateActionError && <p role="alert">{templateActionError}</p>}
+          {editingTemplate && <section style={{padding:8,border:'1px solid #98743c',borderRadius:8,display:'grid',gap:6}}><strong>Editing template</strong><input aria-label="Template name" value={editingTemplate.name} onChange={e=>setEditingTemplate({...editingTemplate,name:e.target.value})}/><button type="button" disabled={templateBusy||!editingTemplate.name.trim()||page.id!==editingTemplate.pageId} onClick={()=>void manageTemplate('save',editingTemplate.id,editingTemplate.name)}>Save changes</button><small>Use Save as Template in the top toolbar to create a separate copy.</small><button type="button" disabled={templateBusy} onClick={()=>void manageTemplate('delete',editingTemplate.id,editingTemplate.name)}>Delete template</button><button type="button" onClick={()=>setEditingTemplate(null)}>Exit template editing</button></section>}
           <div className="sg-post-templates">
             {matches.map(t => <button type="button" key={t.id} aria-label={t.name} aria-pressed={page.name === t.name} onClick={() => applyExample(t.id)}>
               <SlideView doc={{ ...doc, format: starterFormat, pages: [t.page] }} pageId={t.page.id} style={{ height: '100%', aspectRatio: 'auto' }}/>
             </button>)}
-            {saved.map(t => <button type="button" key={t.id} disabled={templateBusy} onClick={() => void applyTemplate(t.id)} className="sg-post-saved-template" aria-label={t.name} title={t.name}><SavedTemplateThumbnail summary={t} store={store} revision={templateRevision}/></button>)}
+            {saved.map(t => <div key={t.id} style={{display:"grid",gap:4}}><button type="button" disabled={templateBusy} onClick={() => void applyTemplate(t.id)} className="sg-post-saved-template" aria-label={t.name} title={t.name}><SavedTemplateThumbnail summary={t} store={store} revision={templateRevision+libraryRevision}/></button><button type="button" disabled={templateBusy} aria-label={"Delete "+t.name} onClick={()=>void manageTemplate("delete",t.id,t.name)}>Delete</button></div>)}
           </div>
           {pageLoading && filter === 'All' && <p role="status">Loading templates…</p>}
           {templateError && <button type="button" onClick={() => setRetry(v => v + 1)}>Retry loading</button>}
