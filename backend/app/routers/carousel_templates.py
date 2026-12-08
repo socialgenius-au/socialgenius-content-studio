@@ -12,7 +12,7 @@ settings). Applying one is done by the editor, which COPIES it with fresh ids; n
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Response, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -63,8 +63,21 @@ def _apply(row: CarouselTemplate, doc: dict) -> None:
 
 
 @router.get("/", response_model=list[TemplateSummary])
-async def list_templates(db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
-    return (await db.execute(select(CarouselTemplate).where(CarouselTemplate.user_id == user.id).order_by(CarouselTemplate.updated_at.desc()))).scalars().all()
+async def list_templates(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+    offset: int = Query(0, ge=0),
+    limit: int | None = Query(None, ge=1, le=500),
+    q: str | None = Query(None, max_length=120),
+):
+    stmt = select(CarouselTemplate).where(CarouselTemplate.user_id == user.id)
+    if q and q.strip():
+        term = q.strip()
+        stmt = stmt.where(CarouselTemplate.name.icontains(term, autoescape=True) | CarouselTemplate.description.icontains(term, autoescape=True))
+    stmt = stmt.order_by(CarouselTemplate.updated_at.desc(), CarouselTemplate.id.desc()).offset(offset)
+    if limit is not None:
+        stmt = stmt.limit(limit)
+    return (await db.execute(stmt)).scalars().all()
 
 
 @router.post("/", response_model=TemplateFull, status_code=status.HTTP_201_CREATED)
