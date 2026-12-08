@@ -201,6 +201,8 @@ async def delete_asset(
     asset = result.scalar_one_or_none()
     if not asset:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Asset not found")
+    if asset.shared_workspace:
+        raise HTTPException(status_code=409, detail="Shared creative assets are protected from deletion.")
 
     try:
         Path(asset.file_path).unlink(missing_ok=True)
