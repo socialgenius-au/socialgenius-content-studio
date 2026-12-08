@@ -50,8 +50,7 @@ def _visible(user: User):
     if user.email.lower() not in staff:
         return own
     # Only explicitly published, asset-independent masters are shared in this stage.
-    members = select(User.id).where(func.lower(User.email).in_(staff), User.is_active.is_(True))
-    return or_(own, (CarouselTemplate.user_id.in_(members)) & CarouselTemplate.description.startswith("[SG_SHARED_MASTER] "))
+    return or_(own, CarouselTemplate.workspace_id == "social-genius")
 
 
 async def _owned(db: AsyncSession, user: User, template_id: int) -> CarouselTemplate:
@@ -112,7 +111,7 @@ async def create_template(body: TemplateCreate, db: AsyncSession = Depends(get_d
         await check_asset_ownership(db, user.id, assets)
     except CarouselValidationError as exc:
         raise _invalid(exc)
-    if body.description.startswith("[SG_SHARED_MASTER] "):
+    if body.shared or body.description.startswith("[SG_SHARED_MASTER] "):
         if user.email.lower() not in _staff_emails() or assets or body.brand_kit_id is not None:
             raise HTTPException(status_code=422, detail="Shared masters require authorised staff and no private asset or brand kit references")
         # Reject embedded URLs and brand references until shared media permissions exist.
@@ -120,7 +119,7 @@ async def create_template(body: TemplateCreate, db: AsyncSession = Depends(get_d
         raw = json.dumps(doc).lower()
         if any(v in raw for v in ('/uploads/', 'http:', 'https:', 'brandlogo', 'brandmark', 'data:')):
             raise HTTPException(status_code=422, detail="Shared masters cannot contain external or private media yet")
-    row = CarouselTemplate(user_id=user.id, name=body.name.strip(), description=body.description.strip(), kind=body.kind, brand_kit_id=body.brand_kit_id, template_json=doc)
+    row = CarouselTemplate(user_id=user.id, workspace_id="social-genius" if body.shared or body.description.startswith("[SG_SHARED_MASTER] ") else None, created_by=user.username, modified_by=user.username, name=body.name.strip(), description=body.description.strip(), kind=body.kind, brand_kit_id=body.brand_kit_id, template_json=doc)
     _apply(row, doc)
     db.add(row)
     await db.commit()
@@ -139,7 +138,7 @@ async def get_template(template_id: int, db: AsyncSession = Depends(get_db), use
 @router.put("/{template_id}", response_model=TemplateFull)
 async def update_template(template_id: int, body: TemplateUpdate, db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
     row = await _owned(db, user, template_id)
-    if row.description.startswith("[SG_SHARED_MASTER] ") or (body.description or "").startswith("[SG_SHARED_MASTER] "):
+    if row.workspace_id or row.description.startswith("[SG_SHARED_MASTER] ") or (body.description or "").startswith("[SG_SHARED_MASTER] "):
         raise HTTPException(status_code=422, detail="Save a new shared master instead of editing a published master")
     await _kit_must_be_mine(db, user, body.brand_kit_id)
     if body.document is not None:
@@ -155,6 +154,8 @@ async def update_template(template_id: int, body: TemplateUpdate, db: AsyncSessi
         row.description = body.description.strip()
     if body.brand_kit_id is not None:
         row.brand_kit_id = body.brand_kit_id
+    row.modified_by = user.username
+    row.version += 1
     await db.commit()
     await db.refresh(row)
     return _present(row, user)
@@ -163,7 +164,7 @@ async def update_template(template_id: int, body: TemplateUpdate, db: AsyncSessi
 @router.post("/{template_id}/duplicate", response_model=TemplateFull, status_code=status.HTTP_201_CREATED)
 async def duplicate_template(template_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
     src = await _owned(db, user, template_id)
-    row = CarouselTemplate(user_id=user.id, name=f"{src.name} (copy)"[:120], description=src.description, kind=src.kind, brand_kit_id=src.brand_kit_id, template_json=src.template_json)
+    row = CarouselTemplate(user_id=user.id, created_by=user.username, modified_by=user.username, name=f"{src.name} (copy)"[:120], description=src.description, kind=src.kind, brand_kit_id=src.brand_kit_id, template_json=src.template_json)
     _apply(row, src.template_json)
     db.add(row)
     await db.commit()
