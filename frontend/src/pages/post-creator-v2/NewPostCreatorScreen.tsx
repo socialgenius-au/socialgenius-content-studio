@@ -70,6 +70,8 @@ function Editor({ server, onCreate, onOpen }: { server: CarouselServer; onCreate
   const mode = useRef<HTMLDivElement>(null)
   const [notice, setNotice] = useState('')
   const [templateName, setTemplateName] = useState('')
+  const [templateIndustries, setTemplateIndustries] = useState('')
+  const [templateTags, setTemplateTags] = useState('')
   const [templateRevision, setTemplateRevision] = useState(0)
   const [busy, setBusy] = useState(false)
   useEffect(() => {
@@ -93,7 +95,7 @@ function Editor({ server, onCreate, onOpen }: { server: CarouselServer; onCreate
     setBusy(true)
     try {
       const store = createHttpTemplateStore(carouselTemplatesApi)
-      await store.create({ name: templateName.trim(), description: 'Editable Post Creator template', kind: s.doc.pages.length === 1 ? 'layout' : 'carousel', document: templateDocumentFrom(s.doc) })
+      await store.create({ name: templateName.trim(), description: ['Editable Post Creator template', templateIndustries.trim() && `Industries: ${templateIndustries.trim()}`, templateTags.trim() && `Tags: ${templateTags.trim()}`].filter(Boolean).join(' | '), kind: s.doc.pages.length === 1 ? 'layout' : 'carousel', document: templateDocumentFrom(s.doc) })
       setTemplateRevision(v => v + 1)
       setDialog(null)
       setNotice('Template saved. Find it under Design → Templates.')
@@ -131,7 +133,7 @@ function Editor({ server, onCreate, onOpen }: { server: CarouselServer; onCreate
       <button type="button" className="sg-post-header-icon" aria-label="Redo" disabled={!s.state.future.length} onClick={() => s.dispatch({ type: 'redo' })}><Redo2 size={23}/></button>
       <span className="sg-new-post-status" role="status"><Cloud size={21}/>{['failed', 'conflict', 'auth'].includes(s.sync.status) ? 'Save needs attention' : s.sync.unsaved ? 'Saving…' : 'Autosaved'}</span>
       <button type="button" disabled={busy} onClick={() => void save()}><FolderOpen size={19}/> Save Project</button>
-      <button type="button" className="sg-post-save-template" aria-label="Save as Template" onClick={() => { setTemplateName(s.doc.title + ' Template'); setNotice(''); setDialog('template') }}><Star size={19}/> <span>Save as Template</span></button>
+      <button type="button" className="sg-post-save-template" aria-label="Save as Template" onClick={() => { setTemplateName(s.doc.title + ' Template'); setTemplateIndustries(''); setTemplateTags(''); setNotice(''); setDialog('template') }}><Star size={19}/> <span>Save as Template</span></button>
       <button type="button" className="sg-new-post-export" onClick={() => setDialog('export')}><Download size={19}/> Export <ChevronDown size={16}/></button>
       <button type="button" className="sg-post-header-icon sg-post-notifications" aria-label="Notifications" onClick={() => setDialog('notifications')}><Bell size={23}/></button>
       <button type="button" className="sg-post-avatar" aria-label="Account" onClick={() => setDialog('account')}>{initials}</button>
@@ -148,6 +150,9 @@ function Editor({ server, onCreate, onOpen }: { server: CarouselServer; onCreate
     {dialog === 'template' && <PostDialog title="Save as template" onClose={() => setDialog(null)}><form className="sg-new-post-template-form" onSubmit={e => { e.preventDefault(); void saveTemplate() }}>
       <label>Template name<input autoFocus required maxLength={120} value={templateName} onChange={e => setTemplateName(e.target.value)}/></label>
       {notice && <p role="alert">{notice}</p>}
+      <label>Industries (optional, comma separated)<input maxLength={180} value={templateIndustries} onChange={e => setTemplateIndustries(e.target.value)} placeholder="Restaurants, Catering, Retail"/></label>
+      <label>Searchable tags (optional)<input maxLength={240} value={templateTags} onChange={e => setTemplateTags(e.target.value)} placeholder="Desire, sophistication, dramatic lighting"/></label>
+      <p>Classification helps discovery only. Templates remain available across industries.</p>
       <button className="sg-post-dialog-primary" type="submit" disabled={busy || !templateName.trim()}>{busy ? 'Saving…' : 'Save template'}</button>
     </form></PostDialog>}
     {dialog === 'account' && <PostDialog title="Account" onClose={() => setDialog(null)}><p>{user?.username}</p><button className="sg-post-dialog-primary" type="button" onClick={() => void s.saveNow().then(ok => {
