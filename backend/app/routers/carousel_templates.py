@@ -13,7 +13,7 @@ settings). Applying one is done by the editor, which COPIES it with fresh ids; n
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Response, Query, status
-from sqlalchemy import select
+from sqlalchemy import select, case, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
@@ -69,11 +69,18 @@ async def list_templates(
     offset: int = Query(0, ge=0),
     limit: int | None = Query(None, ge=1, le=500),
     q: str | None = Query(None, max_length=120),
+    related: str | None = Query(None, max_length=240),
 ):
     stmt = select(CarouselTemplate).where(CarouselTemplate.user_id == user.id)
     if q and q.strip():
         term = q.strip()
         stmt = stmt.where(CarouselTemplate.name.icontains(term, autoescape=True) | CarouselTemplate.description.icontains(term, autoescape=True))
+    if related and related.strip():
+        terms = list(dict.fromkeys(t.strip().lower() for t in related.split(",") if t.strip()))[:12]
+        if terms:
+            matches = [CarouselTemplate.description.icontains(t, autoescape=True) | CarouselTemplate.name.icontains(t, autoescape=True) for t in terms]
+            score = sum((case((match, 1), else_=0) for match in matches))
+            stmt = stmt.where(or_(*matches)).order_by(score.desc())
     stmt = stmt.order_by(CarouselTemplate.updated_at.desc(), CarouselTemplate.id.desc()).offset(offset)
     if limit is not None:
         stmt = stmt.limit(limit)
