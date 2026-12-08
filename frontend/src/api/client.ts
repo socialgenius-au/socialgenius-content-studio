@@ -306,7 +306,7 @@ export const brandKitsApi = {
 }
 
 export const carouselTemplatesApi = {
-  list:      (params?: { offset?: number; limit?: number; q?: string }) => api.get('/carousel-templates/', { params }),
+  list:      (params?: { offset?: number; limit?: number; q?: string; related?: string }) => api.get('/carousel-templates/', { params }),
   get:       (id: number)                                    => api.get(`/carousel-templates/${id}`),
   create:    (body: Record<string, unknown>)                 => api.post('/carousel-templates/', body),
   update:    (id: number, body: Record<string, unknown>)     => api.put(`/carousel-templates/${id}`, body),
