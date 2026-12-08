@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
 from app.deps import current_user
 from app.models.brand_kit import BrandKit
+from app.models.asset import Asset
 from app.models.carousel_template import CarouselTemplate
 from app.models.user import User
 from app.routers.carousels import BodyLimitedRoute
@@ -112,13 +113,16 @@ async def create_template(body: TemplateCreate, db: AsyncSession = Depends(get_d
     except CarouselValidationError as exc:
         raise _invalid(exc)
     if body.shared or body.description.startswith("[SG_SHARED_MASTER] "):
-        if user.email.lower() not in _staff_emails() or assets or body.brand_kit_id is not None:
-            raise HTTPException(status_code=422, detail="Shared masters require authorised staff and no private asset or brand kit references")
+        if user.email.lower() not in _staff_emails() or body.brand_kit_id is not None:
+            raise HTTPException(status_code=422, detail="Shared masters require authorised staff and no private brand kit references")
         # Reject embedded URLs and brand references until shared media permissions exist.
         import json
         raw = json.dumps(doc).lower()
-        if any(v in raw for v in ('/uploads/', 'http:', 'https:', 'brandlogo', 'brandmark', 'data:')):
-            raise HTTPException(status_code=422, detail="Shared masters cannot contain external or private media yet")
+        if any(v in raw for v in ('brandlogo', 'brandmark', 'data:')):
+            raise HTTPException(status_code=422, detail="Shared masters cannot contain private brand references")
+        if assets:
+            from sqlalchemy import update
+            await db.execute(update(Asset).where(Asset.id.in_(assets), Asset.user_id == user.id).values(shared_workspace="social-genius"))
     row = CarouselTemplate(user_id=user.id, workspace_id="social-genius" if body.shared or body.description.startswith("[SG_SHARED_MASTER] ") else None, created_by=user.username, modified_by=user.username, name=body.name.strip(), description=body.description.strip(), kind=body.kind, brand_kit_id=body.brand_kit_id, template_json=doc)
     _apply(row, doc)
     db.add(row)
@@ -163,7 +167,9 @@ async def update_template(template_id: int, body: TemplateUpdate, db: AsyncSessi
 
 @router.post("/{template_id}/duplicate", response_model=TemplateFull, status_code=status.HTTP_201_CREATED)
 async def duplicate_template(template_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
-    src = await _owned(db, user, template_id)
+    src = (await db.execute(select(CarouselTemplate).where(CarouselTemplate.id == template_id, _visible(user)))).scalar_one_or_none()
+    if src is None:
+        raise _not_found()
     row = CarouselTemplate(user_id=user.id, created_by=user.username, modified_by=user.username, name=f"{src.name} (copy)"[:120], description=src.description, kind=src.kind, brand_kit_id=src.brand_kit_id, template_json=src.template_json)
     _apply(row, src.template_json)
     db.add(row)
