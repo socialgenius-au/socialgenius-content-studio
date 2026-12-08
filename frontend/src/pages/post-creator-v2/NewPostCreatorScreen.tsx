@@ -11,6 +11,11 @@ import { templateDocumentFrom } from '../../lib/carousel/templates'
 import { BrandTokensContext } from '../../lib/carousel/brandContext'
 import { discardUnsynced, planRecovery, type UnsyncedRecord } from '../../lib/carousel/syncEngine'
 import type { LibraryStore } from '../../lib/carousel/libraryStore'
+import { allFormatOptions, resizeDocument, sameFormat } from '../../lib/carousel/formats'
+import { browserBackend, downloadBytes } from '../../lib/carousel/browserBackend'
+import { exportAllSlidesZip, exportSlide, exportPdf } from '../../lib/carousel/exporter'
+import { withMediaToken } from '../../api/mediaAccess'
+import SlideView from '../carousel-creator/components/SlideView'
 import ExportPanel from '../carousel-creator/components/ExportPanel'
 import { AuthBanner, ConflictBanner, RecoveryPrompt, SaveBadge } from '../carousel-creator/components/SyncStatus'
 import { usePostFormat } from './format/PostFormatContext'
@@ -21,7 +26,7 @@ import PostWorkspace from './components/PostWorkspace'
 import './NewPostCreatorScreen.css'
 
 interface Props { server: CarouselServer; storage: KeyValueStorage | null; brandStore: BrandKitStore; libraryStore: LibraryStore }
-type Dialog = 'export' | 'projects' | 'template' | 'notifications' | 'account'
+type Dialog = 'platforms' | 'preview' | 'export' | 'projects' | 'template' | 'notifications' | 'account'
 
 function PostDialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -77,7 +82,7 @@ function Editor({ server, onCreate, onOpen }: { server: CarouselServer; onCreate
   const [knownIndustries, setKnownIndustries] = useState<string[]>([])
   const [knownTags, setKnownTags] = useState<string[]>([])
   const openTemplateDialog = async () => {
-    setNameConflict([]); setShareMaster(false); setTemplateName(s.doc.title + ' Template'); setTemplateIndustries(''); setTemplateTags(''); setNotice(''); setDialog('template')
+    setTargets([]); setNameConflict([]); setShareMaster(false); setTemplateName(s.doc.title + ' Template'); setTemplateIndustries(''); setTemplateTags(''); setNotice(''); setDialog('template')
     try {
       const { data } = await carouselTemplatesApi.list()
       const collect = (label: string) => Array.from(new Set<string>((data as { description: string }[]).flatMap(t => (t.description.split(' | ').find(v => v.startsWith(label + ': '))?.slice(label.length + 2) ?? '').split(',').map(v => v.trim()).filter(Boolean)))).sort()
@@ -86,6 +91,42 @@ function Editor({ server, onCreate, onOpen }: { server: CarouselServer; onCreate
   }
   const [templateRevision, setTemplateRevision] = useState(0)
   const [busy, setBusy] = useState(false)
+  const formats = allFormatOptions()
+  const [targets,setTargets] = useState<string[]>([])
+  const [previewKey,setPreviewKey] = useState('')
+  const [previewPage,setPreviewPage] = useState(0)
+  const formatKey = (f: {platformKey:string;formatKey:string}) => f.platformKey+'/'+f.formatKey
+  const chosen = formats.filter(f=>targets.includes(formatKey(f)))
+  const previewFormat = formats.find(f=>formatKey(f)===previewKey)
+  const previewDoc = previewFormat ? resizeDocument(s.doc,previewFormat,'fit') : s.doc
+  const variants = chosen.length ? chosen.map(f=>({label:f.platformLabel+' '+f.label,doc:resizeDocument(s.doc,f,'fit')})) : [{label:'Current format',doc:s.doc}]
+  const printDesign = async () => {
+    setBusy(true)
+    try {
+      await document.fonts.ready
+      const file=await exportPdf(s.doc,browserBackend(),{tokens:s.tokens,resolveUrl:withMediaToken})
+      downloadBytes(file.name,file.mime,file.bytes)
+      setNotice('Print-ready PDF downloaded. Open it and choose Print.')
+    } catch(e){setNotice(e instanceof Error?e.message:'Print preparation failed.')} finally{setBusy(false)}
+  }
+  const saveVariants = async (action:'project'|'export') => {
+    setBusy(true);setNotice('')
+    const completed:string[]=[]
+    try {
+      for(const v of variants){
+        if(action==='project'){
+          if(sameFormat(v.doc.format,s.doc.format)){if(!await s.saveNow())throw new Error('Current project not saved.')}
+          else await server.create({...v.doc,id:crypto.randomUUID(),title:(s.doc.title+' – '+v.label).slice(0,80)},{themeId:s.state.themeId})
+        }else{
+          const options={tokens:s.tokens,resolveUrl:withMediaToken,fileBase:(s.doc.title+'-'+v.label).replace(/[^a-z0-9_-]/gi,'-')}
+          const file=v.doc.pages.length===1?await exportSlide(v.doc,0,'png',browserBackend(),options):await exportAllSlidesZip(v.doc,'png',browserBackend(),options)
+          downloadBytes(file.name,file.mime,file.bytes)
+        }
+        completed.push(v.label)
+      }
+      setNotice('Completed: '+completed.join(', '))
+    }catch(e){setNotice('Completed: '+(completed.join(', ')||'none')+'. '+(e instanceof Error?e.message:'Operation failed.'))}finally{setBusy(false)}
+  }
   useEffect(() => {
     if (!notice || dialog) return
     const timeout = window.setTimeout(() => setNotice(''), 5000)
@@ -110,6 +151,14 @@ function Editor({ server, onCreate, onOpen }: { server: CarouselServer; onCreate
       if (replaceId !== undefined) {
         if (shareMaster || !nameConflict.some(m => m.id === replaceId && m.replaceable)) return
         await carouselTemplatesApi.update(replaceId, { name: payload.name, description: payload.description, document: payload.document })
+      } else if(chosen.length){
+        const completed:string[]=[]
+        for(const v of variants){
+          const suffix=' – '+v.label
+          try{await carouselTemplatesApi.create({...payload,name:payload.name.slice(0,120-suffix.length)+suffix,document:templateDocumentFrom(v.doc)})}
+          catch(e){throw new Error('Saved: '+(completed.join(', ')||'none')+'. Could not save '+v.label+'. Check existing names before retrying.')}
+          completed.push(v.label)
+        }
       } else await carouselTemplatesApi.create(payload)
       setNameConflict([])
       setTemplateRevision(v => v + 1)
@@ -125,11 +174,6 @@ function Editor({ server, onCreate, onOpen }: { server: CarouselServer; onCreate
     }
   }
 
-  const save = async () => {
-    setBusy(true)
-    try { setNotice(await s.saveNow() ? 'Project saved.' : 'Changes are waiting to sync.') }
-    finally { setBusy(false) }
-  }
   const ensureSaved = async (action: () => Promise<void>) => {
     if (!await s.saveNow()) throw new Error('Save this project before opening another.')
     await action()
@@ -151,7 +195,9 @@ function Editor({ server, onCreate, onOpen }: { server: CarouselServer; onCreate
       <button type="button" className="sg-post-header-icon" aria-label="Undo" disabled={!s.state.past.length} onClick={() => s.dispatch({ type: 'undo' })}><Undo2 size={23}/></button>
       <button type="button" className="sg-post-header-icon" aria-label="Redo" disabled={!s.state.future.length} onClick={() => s.dispatch({ type: 'redo' })}><Redo2 size={23}/></button>
       <span className="sg-new-post-status" role="status"><Cloud size={21}/>{['failed', 'conflict', 'auth'].includes(s.sync.status) ? 'Save needs attention' : s.sync.unsaved ? 'Saving…' : 'Autosaved'}</span>
-      <button type="button" disabled={busy} onClick={() => void save()}><FolderOpen size={19}/> Save Project</button>
+      <button type="button" disabled={busy} onClick={() => {setTargets([]);setNotice('');setDialog('platforms')}}><FolderOpen size={19}/> Save Project</button>
+      <button type="button" onClick={()=>{setPreviewKey('');setPreviewPage(Math.max(0,activeIndex));setDialog('preview')}}>Preview</button>
+      <button type="button" disabled={busy} onClick={()=>void printDesign()}>Print</button>
       <button type="button" className="sg-post-save-template" aria-label="Save as Template" onClick={() => void openTemplateDialog()}><Star size={19}/> <span>Save as Template</span></button>
       <button type="button" className="sg-new-post-export" onClick={() => setDialog('export')}><Download size={19}/> Export <ChevronDown size={16}/></button>
       <button type="button" className="sg-post-header-icon sg-post-notifications" aria-label="Notifications" onClick={() => setDialog('notifications')}><Bell size={23}/></button>
@@ -164,9 +210,29 @@ function Editor({ server, onCreate, onOpen }: { server: CarouselServer; onCreate
       {s.sync.status === 'failed' && <div className="rounded bg-white p-3"><SaveBadge state={s.sync} onRetry={s.retry}/></div>}
     </div>}
     <div className="sg-new-post-main"><PostWorkspace onProjects={() => setDialog('projects')} templateRevision={templateRevision}/></div>
+    {dialog === 'preview' && <PostDialog title="Social media preview" onClose={()=>setDialog(null)}>
+      <label>Platform and placement<select value={previewKey} onChange={e=>setPreviewKey(e.target.value)}><option value="">Current format</option>{formats.map(f=><option key={formatKey(f)} value={formatKey(f)}>{f.platformLabel} · {f.label}</option>)}</select></label>
+      <div style={{background:'#fff',color:'#171717',borderRadius:14,overflow:'hidden',maxWidth:380,margin:'12px auto',border:'1px solid #aaa'}}>
+        <div style={{padding:12,fontWeight:700}}>{previewFormat?.platformLabel||previewDoc.format.platformKey} · Feed preview</div>
+        <div style={{padding:10}}>● Social Genius · Sponsored preview</div>
+        <BrandTokensContext.Provider value={s.tokens}><SlideView doc={previewDoc} pageId={previewDoc.pages[Math.min(previewPage,previewDoc.pages.length-1)].id} style={{width:'100%'}}/></BrandTokensContext.Provider>
+        <div style={{padding:12}}>♡ Like　 ◯ Comment　 ↗ Share</div>
+      </div>
+      <p>Simulated placement · {previewDoc.format.width} × {previewDoc.format.height}</p>
+      <button type="button" disabled={previewPage===0} onClick={()=>setPreviewPage(v=>v-1)}>Previous</button> <button type="button" disabled={previewPage>=previewDoc.pages.length-1} onClick={()=>setPreviewPage(v=>v+1)}>Next</button>
+      {previewFormat&&<button type="button" onClick={()=>{s.dispatch({type:'commitDoc',doc:previewDoc});setDialog(null)}}>Apply this format to editor</button>}
+    </PostDialog>}
+    {dialog === 'platforms' && <PostDialog title="Save or export platform versions" onClose={()=>setDialog(null)}>
+      <p>Select placements, or leave all unchecked to save the current format. Fit preserves proportions; review each version before publishing.</p>
+      <div style={{maxHeight:300,overflow:'auto'}}>{formats.map(f=><label key={formatKey(f)} style={{display:'flex',gap:8,alignItems:'center'}}><input type="checkbox" checked={targets.includes(formatKey(f))} onChange={e=>setTargets(old=>e.target.checked?[...old,formatKey(f)]:old.filter(k=>k!==formatKey(f)))}/>{f.platformLabel} · {f.label} · {f.width} × {f.height}</label>)}</div>
+      <button type="button" disabled={busy} onClick={()=>void saveVariants('project')}>Save editable project versions</button>
+      <button type="button" disabled={busy} onClick={()=>void saveVariants('export')}>Download ready-to-post versions</button>
+      {notice&&<p role="status">{notice}</p>}
+    </PostDialog>}
     {dialog === 'export' && <PostDialog title="Export design" onClose={() => setDialog(null)}><BrandTokensContext.Provider value={s.tokens}><ExportPanel doc={s.doc} activeIndex={activeIndex}/></BrandTokensContext.Provider></PostDialog>}
     {dialog === 'projects' && <PostDialog title="Projects" onClose={() => setDialog(null)}><label className="sg-post-project-name">Current project name<input value={s.doc.title} maxLength={80} onChange={e => s.updateBrief({ title: e.target.value })}/></label><ProjectList server={server} onCreate={() => ensureSaved(onCreate)} onOpen={id => ensureSaved(() => onOpen(id))}/></PostDialog>}
     {dialog === 'template' && <PostDialog title="Save as template" onClose={() => setDialog(null)}><form className="sg-new-post-template-form" onSubmit={e => { e.preventDefault(); void saveTemplate() }}>
+      <details><summary>Platform versions (optional)</summary><p>Leave unchecked for current format only.</p><div style={{maxHeight:220,overflow:'auto'}}>{formats.map(f=><label key={formatKey(f)} style={{display:'flex',gap:8}}><input type="checkbox" checked={targets.includes(formatKey(f))} onChange={e=>setTargets(old=>e.target.checked?[...old,formatKey(f)]:old.filter(k=>k!==formatKey(f)))}/>{f.platformLabel} · {f.label} · {f.width} × {f.height}</label>)}</div></details>
       <label>Template name<input autoFocus required maxLength={120} value={templateName} onChange={e => { setTemplateName(e.target.value); setNameConflict([]) }}/></label>
       {notice && <p role="alert">{notice}</p>}
       <label>Industries (optional, comma separated)<input maxLength={180} value={templateIndustries} onChange={e => setTemplateIndustries(e.target.value)} placeholder="Restaurants, Catering, Retail"/></label>
