@@ -13,7 +13,7 @@ import StageCanvas from '../../carousel-creator/components/StageCanvas'
 import SlideView from '../../carousel-creator/components/SlideView'
 import Inspector from '../../carousel-creator/components/Inspector'
 import DesignPanel from '../../carousel-creator/components/DesignPanel'
-import FormatPanel from '../../carousel-creator/components/FormatPanel'
+import { allFormatOptions, checkCustomSize, customFormat, resizeDocument } from '../../../lib/carousel/formats'
 import LayersPanel from '../../carousel-creator/components/LayersPanel'
 import BrandPanel from '../../carousel-creator/components/BrandPanel'
 import AnimatePanel from '../../carousel-creator/components/AnimatePanel'
@@ -150,6 +150,27 @@ function LocalCreative({doc,onApply}:{doc:PostDocument;onApply:(page:PostPage)=>
  </section>
 }
 
+
+function PostSizes({doc,onResize}:{doc:PostDocument;onResize:(d:PostDocument)=>void}){
+ const options=allFormatOptions().filter(o=>!/carousel|document/i.test(o.formatKey))
+ const [platform,setPlatform]=useState(doc.format.platformKey)
+ const [custom,setCustom]=useState(false)
+ const [w,setW]=useState(String(doc.format.width)),[h,setH]=useState(String(doc.format.height))
+ const presets=options.filter(o=>o.platformKey===platform).slice(0,5)
+ const maxW=Math.max(0,...presets.map(p=>p.width)),maxH=Math.max(0,...presets.map(p=>p.height))
+ const check=checkCustomSize(Number(w),Number(h))
+ const above=Number(w)>maxW||Number(h)>maxH
+ const below=Number(w)<Math.min(...presets.map(p=>p.width))*.6||Number(h)<Math.min(...presets.map(p=>p.height))*.6
+ return <section style={{display:'grid',gap:8,padding:8}}><strong>Platform and size</strong><select value={platform} onChange={e=>{setPlatform(e.target.value);setCustom(false)}}>{[...new Map(options.map(o=>[o.platformKey,o.platformLabel]))].map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>
+ {presets.map(p=><button key={p.formatKey} type="button" onClick={()=>{setCustom(false);onResize(resizeDocument(doc,p,'fit'))}}>{p.label} · {p.width} × {p.height}</button>)}
+ <button type="button" onClick={()=>setCustom(v=>!v)}>Custom size</button>
+ {custom&&<><label>Width<input type="number" value={w} onChange={e=>setW(e.target.value)}/></label><label>Height<input type="number" value={h} onChange={e=>setH(e.target.value)}/></label>
+ <small>Recommended design envelope: {maxW} × {maxH} px. This is not a verified platform upload limit.</small>
+ {!check.ok&&<p role="alert">{check.error}</p>}{above&&<p role="alert">Above recommended dimensions; platform may rescale the artwork.</p>}{below&&<p role="alert">Low resolution: text may not be readable on mobile.</p>}
+ <button type="button" disabled={!check.ok} onClick={()=>{if(check.ok)onResize(resizeDocument(doc,{...customFormat(check.width,check.height),platformKey:platform},'fit'))}}>Apply custom size</button></>}
+ </section>
+}
+
 export default function PostWorkspace({ onProjects, templateRevision = 0, onTemplateSelected, selectedTemplateId }: { onProjects?: () => void; templateRevision?: number; onTemplateSelected?: (value:{id:number;name:string}|null)=>void; selectedTemplateId?:number|null }) {
   const s = usePostSession()
   const { state, dispatch, doc } = s
@@ -171,6 +192,8 @@ export default function PostWorkspace({ onProjects, templateRevision = 0, onTemp
   const [leftOpen,setLeftOpen] = useState(true)
   const [rightOpen,setRightOpen] = useState(false)
   const [previewOpen,setPreviewOpen] = useState(false)
+  const [guidance,setGuidance] = useState(true)
+  const [why,setWhy] = useState(false)
   useEffect(()=>{if(doc.pages.length>1&&page)dispatch({type:'commitDoc',doc:touch({...doc,pages:[page]}),activeSlideId:page.id,selectIds:[]})},[doc,page,dispatch])
   const [notes, setNotes] = useState(false)
   const [zoom, setZoom] = useState(62)
@@ -384,7 +407,7 @@ export default function PostWorkspace({ onProjects, templateRevision = 0, onTemp
               dispatch({ type: 'setBackground', background: { kind: 'solid', color: style.background } })
             }}><span style={{ background: style.background, borderColor: style.accent }}/>{style.label}</button>)}</div>
             : tool === 'Brand Kit' ? <BrandPanel kit={s.kit} missingKitId={s.missingKit} kits={s.kits} error={s.kitError} busy={s.kitBusy} report={s.kitReport} onChooseKit={id => void s.chooseKit(id)} onApply={s.applyKit} onDetach={() => void s.chooseKit(null)} onManage={() => window.open('/create-brief','_blank','noopener')} onAddLogo={logo => dispatch({ type: 'addPrepared', element: makeBrandLogo(logo) })} onAddName={name => dispatch({ type: 'addPrepared', element: makeBrandName(name, doc.format, theme) })}/>
-            : tool === 'Apps' ? <FormatPanel key={doc.format.width + 'x' + doc.format.height} doc={doc} dispatch={dispatch}/>
+            : tool === 'Apps' ? <PostSizes key={doc.format.width + 'x' + doc.format.height} doc={doc} onResize={d=>dispatch({type:"commitDoc",doc:d})}/>
             : tool === 'AI Tools' ? <><LocalCreative key={doc.format.width+'x'+doc.format.height} doc={doc} onApply={p=>{dispatch({type:'commitDoc',doc:touch({...doc,pages:[p]}),activeSlideId:p.id,selectIds:[]});setNotice('Creative alternative applied.')}}/><details><summary>Optional ChatGPT artwork import</summary><CreativeStudio ratio={doc.format.width+':'+doc.format.height} onImport={async (file,layout)=>{
               const parsed = JSON.parse(layout.trim().replace(/^\x60\x60\x60(?:json)?\s*/i,'').replace(/\s*\x60\x60\x60$/,''))
               if (!Array.isArray(parsed.layers) || parsed.layers.length<1 || parsed.layers.length>12) throw new Error('Layout must contain 1–12 text layers.')
@@ -432,7 +455,8 @@ export default function PostWorkspace({ onProjects, templateRevision = 0, onTemp
 
         </div>
         {(notice || state.notice) && <div className="sg-post-canvas-message" role="status">{notice || state.notice}<button type="button" aria-label="Dismiss message" onClick={() => { setNotice(''); dispatch({ type: 'clearNotice' }) }}>×</button></div>}
-        <div style={{display:"flex",flex:1,minHeight:0,minWidth:0}}><div className="sg-post-stage" style={{flex:1,minWidth:0}} onDoubleClick={()=>showProperties("Edit")}><StageCanvas doc={doc} pageId={page.id} selectedId={state.selectedElementId} selectedIds={state.selectedIds} zoomFactor={zoom / 62} fitHeight cornerHandles dispatch={dispatch}/></div>{previewOpen&&<aside style={{width:"min(35%,320px)",overflow:"auto",padding:10,background:"#211d17"}}><button type="button" onClick={()=>setPreviewOpen(false)}>Close preview</button><p>{doc.format.platformKey} · {doc.format.width} × {doc.format.height}</p><SlideView doc={doc} pageId={page.id} style={{width:"100%"}}/></aside>}</div>
+        <div style={{display:"flex",flex:1,minHeight:0,minWidth:0}}><div className="sg-post-stage" style={{flex:1,minWidth:0}} onDoubleClick={()=>showProperties("Edit")}><StageCanvas doc={doc} pageId={page.id} selectedId={state.selectedElementId} selectedIds={state.selectedIds} zoomFactor={zoom / 62} fitHeight cornerHandles dispatch={dispatch}/></div>{previewOpen&&<aside style={{width:"min(35%,320px)",overflow:"auto",padding:10,background:"#211d17"}}><button type="button" onClick={()=>setPreviewOpen(false)}>Close preview</button><p>{doc.format.platformKey} · {doc.format.width} × {doc.format.height}</p><div style={{background:"#fff",color:"#222",borderRadius:8,overflow:"hidden"}}><div style={{padding:8}}>◉ &nbsp; Business profile</div><SlideView doc={doc} pageId={page.id} style={{width:"100%"}}/><div style={{padding:8}}>{doc.format.platformKey==="instagram"?"♡  ◯  ➤":doc.format.platformKey==="linkedin"?"Like · Comment · Repost":"Like · Comment · Share"}</div></div><small>Illustrative platform preview</small></aside>}</div>
+        {selected&&!selected.locked&&guidance&&<section style={{padding:8,background:"#29251e",display:"grid",gap:5}}><div>Design guidance <button type="button" aria-label="Why this recommendation" onClick={()=>setWhy(v=>!v)}>ⓘ</button><button type="button" aria-label="Dismiss guidance" onClick={()=>setGuidance(false)}>×</button></div>{why&&<small>Margins and alignment create visual order and reduce clipping. These suggestions are geometric starting points, not a guarantee of visual balance.</small>}<div style={{display:"flex",gap:8}}>{[.07,Math.max(.07,(1-selected.width)/2)].map((x,i)=>{const y=Math.max(.05,Math.min(selected.y,.95-(typeof selected.height==="number"?selected.height:.15)));const nx=Math.max(0,Math.min(x,1-selected.width));const sample={...page,elements:page.elements.map(e=>e.id===selected.id?{...e,x:nx,y}:e)};return <button type="button" key={i} style={{width:110}} onClick={()=>dispatch({type:"updateElement",id:selected.id,patch:{x:nx,y}})}><SlideView doc={{...doc,pages:[sample]}} pageId={page.id} style={{width:"100%"}}/><small>{i===0?"Align to margin":"Centre horizontally"}</small></button>})}</div></section>}{!guidance&&<button type="button" onClick={()=>setGuidance(true)}>Show design guidance</button>}
         {notes && <label className="sg-post-notes">Project notes<textarea aria-label="Project notes" value={s.workflow.insights.notes} onChange={e => {
           const value = e.target.value
           s.setWorkflow(current => ({ ...current, insights: { ...current.insights, notes: value } }))
