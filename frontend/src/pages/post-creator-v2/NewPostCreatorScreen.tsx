@@ -147,7 +147,7 @@ function Editor({ server, onCreate, onOpen }: { server: CarouselServer; onCreate
     if (!templateName.trim() || busy) return
     setBusy(true)
     try {
-      const payload = { shared: shareMaster, name: templateName.trim(), description: ['Editable Post Creator template', templateIndustries.trim() && `Industries: ${templateIndustries.trim()}`, templateTags.trim() && `Tags: ${templateTags.trim()}`].filter(Boolean).join(' | '), kind: s.doc.pages.length === 1 ? 'layout' : 'carousel', document: templateDocumentFrom(s.doc) }
+      const payload = { shared: shareMaster, name: templateName.trim(), description: ['Editable Post Creator template', templateIndustries.trim() && `Industries: ${templateIndustries.trim()}`, templateTags.trim() && `Tags: ${templateTags.trim()}`].filter(Boolean).join(' | '), kind: 'layout', document: templateDocumentFrom(s.doc, [s.state.activeSlideId || s.doc.pages[0].id]) }
       if (replaceId !== undefined) {
         if (shareMaster || !nameConflict.some(m => m.id === replaceId && m.replaceable)) return
         await carouselTemplatesApi.update(replaceId, { name: payload.name, description: payload.description, document: payload.document })
@@ -155,7 +155,7 @@ function Editor({ server, onCreate, onOpen }: { server: CarouselServer; onCreate
         const completed:string[]=[]
         for(const v of variants){
           const suffix=' – '+v.label
-          try{await carouselTemplatesApi.create({...payload,name:payload.name.slice(0,120-suffix.length)+suffix,document:templateDocumentFrom(v.doc)})}
+          try{await carouselTemplatesApi.create({...payload,name:payload.name.slice(0,120-suffix.length)+suffix,document:templateDocumentFrom(v.doc,[s.state.activeSlideId || v.doc.pages[0].id])})}
           catch(e){throw new Error('Saved: '+(completed.join(', ')||'none')+'. Could not save '+v.label+'. Check existing names before retrying.')}
           completed.push(v.label)
         }
@@ -241,7 +241,7 @@ function Editor({ server, onCreate, onOpen }: { server: CarouselServer; onCreate
       <label>Add existing creative tag<select value="" onChange={e => { const v = e.target.value; if (v) setTemplateTags(old => Array.from(new Set([...old.split(',').map(x => x.trim()).filter(Boolean), v])).join(', ').slice(0,240)) }}><option value="">Select tag…</option>{Array.from(new Set(['Attention','Curiosity','Surprise','Visual attraction','Memorability','Desire','Happiness','Belonging','Aspiration','Empathy','Sophistication','Authority','Authenticity','Approachability','Differentiation','Quality','Affordability','Exclusivity','Trust','Reassurance','Clarity','Simplicity','Education','Problem recognition','Solution confidence','Urgency','Scarcity','Incentive','Engagement','Conversion', ...knownTags])).map(v => <option key={v}>{v}</option>)}</select></label>
       <label><input type="checkbox" checked={shareMaster} onChange={e => setShareMaster(e.target.checked)}/> Publish to shared staff library</label>
       {shareMaster && <p>Publishing shares referenced uploaded images with authorised staff. Only use company-approved reusable artwork; remove private client Brand Kits and logos first.</p>}
-      <p>Classification helps discovery only. Templates remain available across industries.</p>
+      <p>Only the currently selected page is saved as a Post Creator template. Use Carousel Creator to save multi-page templates.</p><p>Classification helps discovery only. Templates remain available across industries.</p>
       {nameConflict.length > 0 && <section role="alert" aria-label="Template already exists">
         <strong>Template already exists</strong>
         <p>Choose a different name, cancel, or explicitly replace an editable template below. Shared masters are protected.</p>
