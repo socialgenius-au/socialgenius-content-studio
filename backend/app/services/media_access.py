@@ -12,6 +12,7 @@ Stored projects keep plain URLs: tokens are stripped when a draft is saved and a
 from __future__ import annotations
 
 import re
+import os
 import time
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
@@ -57,6 +58,22 @@ def upload_owner(path: str) -> int | None:
     return int(m.group(1))
 
 
+def staff_email_allowed(email: str) -> bool:
+    return email.lower() in {v.strip().lower() for v in os.getenv("SG_SHARED_TEMPLATE_STAFF_EMAILS", "").split(",") if v.strip()}
+
+
+async def shared_media_allowed(uid: int, owner: int, filename: str) -> bool:
+    from sqlalchemy import select
+    from app.database import AsyncSessionLocal
+    from app.models.user import User
+    from app.models.asset import Asset
+    async with AsyncSessionLocal() as db:
+        user = await db.get(User, uid)
+        if not user or not user.is_active or not staff_email_allowed(user.email):
+            return False
+        return (await db.execute(select(Asset.id).where(Asset.user_id == owner, Asset.stored_filename == filename, Asset.shared_workspace == "social-genius").limit(1))).scalar_one_or_none() is not None
+
+
 class MediaAuthMiddleware:
     """Pure ASGI (not BaseHTTPMiddleware) so streaming and Range responses pass through untouched."""
 
@@ -70,7 +87,7 @@ class MediaAuthMiddleware:
             uid = verify_media_token(token)
             if uid is None:
                 return await self._reject(send, 401, "Media access needs a valid, current media link.")
-            if owner is None or owner != uid:
+            if owner is None or (owner != uid and not await shared_media_allowed(uid, owner, scope['path'].rsplit('/', 1)[-1])):
                 return await self._reject(send, 403, "This media link does not grant access to that file.")
         await self.app(scope, receive, send)
 
@@ -93,7 +110,7 @@ def rewrite_media_urls(obj, user_id: int, token: str):
     """A copy of `obj` where every string that IS a media URL of this user's gets a fresh token. Other users' URLs are left without one (so they cannot be opened); ordinary text is never touched."""
     if isinstance(obj, str):
         m = _MEDIA_URL.match(obj)
-        return _with_token(obj, token) if m and int(m.group(1)) == user_id else obj
+        return _with_token(obj, token) if m else obj
     if isinstance(obj, dict):
         return {k: (v if k in _TEXT_KEYS else rewrite_media_urls(v, user_id, token)) for k, v in obj.items()}
     if isinstance(obj, list):
