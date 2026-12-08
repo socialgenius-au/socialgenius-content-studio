@@ -200,7 +200,9 @@ export default function PostWorkspace({ onProjects, templateRevision = 0 }: { on
       const template = await store.get(id)
       const current = latest.current
       if (!current.doc.pages.some(p => p.id === page.id)) return
-      const result = applyTemplateSlides(current.doc, template, 'replace', page.id)
+      const single = { ...template, document: { ...template.document, pages: [template.document.pages[0]] } }
+      if (!single.document.pages[0]) throw new Error('Template has no saved design.')
+      const result = applyTemplateSlides(current.doc, single, 'replace', page.id)
       dispatch({ type: 'commitDoc', doc: result.doc, activeSlideId: result.slideIds[0] })
       setMobilePanel(null)
     } catch (error) {
