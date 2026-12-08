@@ -403,3 +403,48 @@
   color: #ffffff;
   border-color: #ef4444;
 }
+
+/* Readable creator controls, including native modal dialogs. Keep artwork untouched. */
+.sg-new-post.sg-creator-gold .sg-post-dialog,
+.sg-new-post.sg-creator-gold .sg-post-library,
+.sg-new-post.sg-creator-gold .sg-post-properties,
+.sg-carousel-gold [aria-label="Editor panels"],
+.sg-carousel-gold [role="dialog"],
+.sg-carousel-gold dialog {
+  color-scheme: dark;
+}
+.sg-new-post.sg-creator-gold :is(.sg-post-dialog,.sg-post-library,.sg-post-properties) :is(input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=color]):not([type=file]),select,textarea),
+.sg-carousel-gold :is([aria-label="Editor panels"],[role="dialog"],dialog,[data-testid=editor-header]) :is(input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=color]):not([type=file]),select,textarea) {
+  background-color: #211d17;
+  color: #fff5e5;
+  border: 1px solid #98743c;
+  border-radius: 8px;
+}
+.sg-new-post.sg-creator-gold .sg-post-dialog :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),select,textarea) {
+  min-height: 40px;
+  padding: 8px 11px;
+  width: 100%;
+}
+.sg-new-post.sg-creator-gold :is(.sg-post-dialog,.sg-post-library,.sg-post-properties) :is(input,textarea)::placeholder,
+.sg-carousel-gold :is([aria-label="Editor panels"],[role="dialog"],dialog) :is(input,textarea)::placeholder {
+  color: #cbbda6;
+  opacity: 1;
+}
+.sg-new-post.sg-creator-gold :is(.sg-post-dialog,.sg-post-library,.sg-post-properties) select option,
+.sg-carousel-gold select option { background: #211d17; color: #fff5e5; }
+.sg-new-post.sg-creator-gold .sg-post-dialog .sg-new-post-close {
+  background: #332817;
+  color: #fff5e5;
+  border-color: #98743c;
+}
+.sg-new-post.sg-creator-gold .sg-new-post-template-form { display: grid; gap: 12px; }
+.sg-new-post.sg-creator-gold .sg-new-post-template-form label:has(input[type=checkbox]) {
+  display: flex; align-items: center; gap: 10px;
+}
+.sg-new-post.sg-creator-gold .sg-post-dialog input[type=checkbox] {
+  width: 18px; height: 18px; accent-color: #e8bd67;
+}
+.sg-new-post.sg-creator-gold .sg-post-dialog :is(input,select,textarea,button):focus-visible {
+  outline: 2px solid #e8bd67; outline-offset: 2px;
+}
+.sg-new-post.sg-creator-gold .sg-post-dialog [role=alert] { color: #ffb4a9; }
