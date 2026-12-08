@@ -6,7 +6,7 @@ import { makeBrandLogo, makeBrandName } from '../../../lib/carousel/brandKit'
 import { CAROUSEL_THEMES, LAYOUTS, themeById } from '../../../lib/carousel/layouts'
 import { createHttpTemplateStore } from '../../../lib/carousel/assetsStore'
 import { applyTemplateSlides, type TemplateSummary } from '../../../lib/carousel/templates'
-import { insertSlide, makeImage, newSlide, touch } from '../../../lib/carousel/ops'
+import { insertSlide, makeImage, makeText, newSlide, touch } from '../../../lib/carousel/ops'
 import type { ImageElement } from '../../../lib/postDocument'
 import type { Asset } from '../../../types'
 import StageCanvas from '../../carousel-creator/components/StageCanvas'
@@ -33,6 +33,39 @@ type Tool = typeof tools[number]['label']
 const TEMPLATE_BATCH = 30
 const designTabs = ['Templates', 'Layouts', 'Styles'] as const
 const propertyTabs = ['Edit', 'Effects', 'Animate'] as const
+
+
+const creativeObjectives = ['Attention','Curiosity','Surprise','Visual attraction','Memorability','Desire','Happiness','Belonging','Aspiration','Empathy','Sophistication','Authority','Authenticity','Approachability','Differentiation','Quality','Affordability','Exclusivity','Trust','Reassurance','Clarity','Simplicity','Education','Problem recognition','Solution confidence','Urgency','Scarcity','Incentive','Engagement','Conversion']
+const creativeTechniques = ['Typography','Colour','Shapes','Composition','Scale','Perspective','Lighting','Focus','Texture','Atmosphere','Depth','Space','Movement','Information graphics','Storytelling']
+
+function CreativeStudio({ onImport, ratio }: { onImport: (file: File, layout: string, prompt: string) => Promise<void>; ratio: string }) {
+  const [industry,setIndustry] = useState('Restaurants')
+  const [product,setProduct] = useState('Biryani')
+  const [audience,setAudience] = useState('')
+  const [goal,setGoal] = useState('Generate enquiries')
+  const [objective,setObjective] = useState('Desire')
+  const [character,setCharacter] = useState('Premium and authentic')
+  const [techniques,setTechniques] = useState<string[]>(['Lighting','Perspective','Atmosphere'])
+  const [layout,setLayout] = useState('')
+  const [file,setFile] = useState<File|null>(null)
+  const [message,setMessage] = useState('')
+  const [busy,setBusy] = useState(false)
+  const prompt = 'Act as a senior art director. Create an exceptional social media post concept. Industry: '+industry+'; product: '+product+'; audience: '+(audience || 'relevant local customers')+'; business goal: '+goal+'; communication objective: '+objective+'; brand character: '+character+'; visual techniques: '+techniques.join(', ')+'; aspect ratio: '+ratio+'. Generate a text-free artwork image, no logos or lettering, with intentional negative space for editable typography. Separately provide only a JSON object in a code block with a layers array (maximum 12). Each layer has text, x, y, width, fontSize, fontWeight, color (hex), align (left/center/right), fontFamily. Geometry is normalized 0 to 1; fontSize is a fraction of the shorter canvas side, 0.015 to 0.2. Use compelling concise headline, supporting copy and CTA; avoid invented prices or claims. Make the layout fit the artwork and leave room for the brand logo.'
+  return <div className="sg-creative-studio" style={{display:'grid',gap:10,padding:8}}>
+    <strong>AI Creative Studio</strong><small>ChatGPT hybrid workflow · no API calls</small>
+    {([{label:'Industry',value:industry,set:setIndustry},{label:'Product / service',value:product,set:setProduct},{label:'Audience',value:audience,set:setAudience},{label:'Business objective',value:goal,set:setGoal},{label:'Brand character',value:character,set:setCharacter}]).map(f=><label key={f.label}>{f.label}<input style={{width:'100%',padding:8}} value={f.value} onChange={e=>f.set(e.target.value)}/></label>)}
+    <label>Communication objective<select style={{width:'100%',padding:8}} value={objective} onChange={e=>setObjective(e.target.value)}>{creativeObjectives.map(o=><option key={o}>{o}</option>)}</select></label>
+    <details><summary>Visual techniques ({techniques.length})</summary>{creativeTechniques.map(t=><label key={t} style={{display:'flex',gap:8}}><input type="checkbox" checked={techniques.includes(t)} onChange={e=>setTechniques(old=>e.target.checked?[...old,t]:old.filter(v=>v!==t))}/>{t}</label>)}</details>
+    <label>Creative prompt<textarea readOnly rows={7} style={{width:'100%',padding:8}} value={prompt}/></label>
+    <button type="button" onClick={()=>void navigator.clipboard.writeText(prompt).then(()=>setMessage('Prompt copied. Paste it into ChatGPT.')).catch(()=>setMessage('Select and copy the prompt manually.'))}>Copy creative prompt</button>
+    <a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open ChatGPT ↗</a>
+    <strong>Import creative result</strong><small>Save the generated artwork and paste the JSON layout below. Import creates a new editable page.</small>
+    <label>Artwork<input type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>setFile(e.target.files?.[0]??null)}/></label>
+    <label>Layout JSON<textarea rows={6} style={{width:'100%',padding:8}} value={layout} onChange={e=>setLayout(e.target.value)}/></label>
+    <button type="button" disabled={!file||!layout.trim()||busy} onClick={()=>{if(!file)return;setBusy(true);setMessage('');void onImport(file,layout,prompt).then(()=>setMessage('Editable design added. Apply Brand Kit and save as template.')).catch(e=>setMessage(e instanceof Error?e.message:'Import failed')).finally(()=>setBusy(false))}}>{busy?'Importing…':'Create editable post'}</button>
+    {message&&<p role="status">{message}</p>}
+  </div>
+}
 
 export default function PostWorkspace({ onProjects, templateRevision = 0 }: { onProjects?: () => void; templateRevision?: number }) {
   const s = usePostSession()
@@ -249,7 +282,26 @@ export default function PostWorkspace({ onProjects, templateRevision = 0 }: { on
             }}><span style={{ background: style.background, borderColor: style.accent }}/>{style.label}</button>)}</div>
             : tool === 'Brand Kit' ? <BrandPanel kit={s.kit} missingKitId={s.missingKit} kits={s.kits} error={s.kitError} busy={s.kitBusy} report={s.kitReport} onChooseKit={id => void s.chooseKit(id)} onApply={s.applyKit} onDetach={() => void s.chooseKit(null)} onManage={() => window.open('/create-brief','_blank','noopener')} onAddLogo={logo => dispatch({ type: 'addPrepared', element: makeBrandLogo(logo) })} onAddName={name => dispatch({ type: 'addPrepared', element: makeBrandName(name, doc.format, theme) })}/>
             : tool === 'Apps' ? <FormatPanel key={doc.format.width + 'x' + doc.format.height} doc={doc} dispatch={dispatch}/>
-            : tool === 'AI Tools' ? <a href="/create-brief" target="_blank" rel="noreferrer">Open Content Brief</a>
+            : tool === 'AI Tools' ? <CreativeStudio ratio={doc.format.width+':'+doc.format.height} onImport={async (file,layout,prompt)=>{
+              const parsed = JSON.parse(layout.trim().replace(/^\x60\x60\x60(?:json)?\s*/i,'').replace(/\s*\x60\x60\x60$/,''))
+              if (!Array.isArray(parsed.layers) || parsed.layers.length<1 || parsed.layers.length>12) throw new Error('Layout must contain 1–12 text layers.')
+              const layers = parsed.layers.map((v: Record<string,unknown>)=>{
+                if (!v || typeof v.text!=='string' || !v.text.trim() || v.text.length>500) throw new Error('Invalid layer text.')
+                const num=(k:string,min:number,max:number)=>{const n=v[k];if(typeof n!=='number'||!Number.isFinite(n)||n<min||n>max)throw new Error('Invalid layer '+k);return n}
+                const x=num('x',0,.98), y=num('y',0,.98), width=num('width',.02,1), fontSize=num('fontSize',.015,.2)
+                if(x+width>1.001)throw new Error('Text layer exceeds canvas width.')
+                if(typeof v.color!=='string'||!/^#[0-9a-f]{6}$/i.test(v.color))throw new Error('Invalid text colour.')
+                return makeText(doc.format,{name:'AI text',content:v.text,x,y,width,origin:'ai_generated',style:{fontFamily:typeof v.fontFamily==='string'&&v.fontFamily.length<100?v.fontFamily:'Arial',fontSize,fontWeight:num('fontWeight',100,900),lineHeight:1.15,align:v.align==='center'||v.align==='right'?v.align:'left',color:v.color}})
+              })
+              if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>20*1024*1024)throw new Error('Choose a PNG, JPEG or WebP image under 20 MB.')
+              const asset=(await uploadApi.upload(file)).data as Asset
+              const current=latest.current.doc
+              const next=newSlide()
+              const artwork=makeImage({name:'AI artwork',source:{kind:'asset',assetId:asset.id,url:storedUrlFor(asset)},x:0,y:0,width:1,height:1,origin:'ai_generated'})
+              const composed={...next,elements:[artwork,...layers]}
+              dispatch({type:'commitDoc',doc:insertSlide(current,composed,undefined),activeSlideId:composed.id})
+              setNotice('AI artwork and editable text imported.')
+            }}/>
             : tool === 'Media' || tool === 'Uploads' ? <ImagePicker onPick={asset => {
               dispatch({ type: 'addPrepared', element: makeImage({ name: asset.name, alt: asset.name, source: { kind: 'asset', assetId: asset.assetId, url: asset.url } }) })
               setMobilePanel(null)
