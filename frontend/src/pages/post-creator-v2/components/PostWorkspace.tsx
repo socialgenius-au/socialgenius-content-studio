@@ -199,6 +199,7 @@ export default function PostWorkspace({ onProjects, templateRevision = 0, onTemp
   const [zoom, setZoom] = useState(62)
   const [inspectorTab, setInspectorTab] = useState<typeof propertyTabs[number]>('Edit')
   const [panel, setPanel] = useState<ImagePanel>('image')
+  useEffect(()=>{if(picture){setRightOpen(true);setInspectorTab('Edit');setPanel('image')}},[picture?.id])
   const [backgroundMenu, setBackgroundMenu] = useState(false)
   const [backgroundBusy, setBackgroundBusy] = useState(false)
   const [notice, setNotice] = useState('')
@@ -439,7 +440,7 @@ export default function PostWorkspace({ onProjects, templateRevision = 0, onTemp
       <main className="sg-post-centre" aria-label="Editable design canvas">
         <div className="sg-post-toolbar" aria-label="Canvas tools"><button type="button" onClick={()=>setLeftOpen(v=>!v)}>Library</button><button type="button" onClick={()=>setRightOpen(v=>!v)}>Properties</button><button type="button" aria-pressed={previewOpen} onClick={()=>setPreviewOpen(v=>!v)}>Live preview</button>
           <button type="button" aria-label="Open media" onClick={() => { setTool('Media'); setMobilePanel('library') }}><Image size={20}/></button>
-          <button type="button" disabled={!picture} onClick={() => showProperties('Edit')}>Edit image</button>
+          <button type="button" disabled={!picture} onClick={() => showProperties('Edit')}>Edit image</button>{picture&&<><button type="button" disabled={picture.locked} aria-pressed={picture.fit==='contain'} onClick={()=>patchImage({fit:'contain'})}>Fit</button><button type="button" disabled={picture.locked} aria-pressed={picture.fit==='cover'} onClick={()=>patchImage({fit:'cover'})}>Fill</button><button type="button" onClick={()=>showProperties('Edit','image')}>Image positioning</button></>}
           <div className="sg-post-bg-action">
             <button type="button" disabled={!picture || picture.locked || backgroundBusy || picture.source.kind !== 'asset'} aria-expanded={backgroundMenu} onClick={() => setBackgroundMenu(v => !v)}>{backgroundBusy ? 'Removing…' : 'Remove BG'}</button>
             {backgroundMenu && picture && <div className="sg-post-bg-menu">
