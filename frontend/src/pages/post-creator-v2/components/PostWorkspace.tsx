@@ -94,7 +94,7 @@ function CreativeStudio({ onImport, ratio }: { onImport: (file: File, layout: st
   </div>
 }
 
-export default function PostWorkspace({ onProjects, templateRevision = 0 }: { onProjects?: () => void; templateRevision?: number }) {
+export default function PostWorkspace({ onProjects, templateRevision = 0, onTemplateSelected, selectedTemplateId }: { onProjects?: () => void; templateRevision?: number; onTemplateSelected?: (value:{id:number;name:string}|null)=>void; selectedTemplateId?:number|null }) {
   const s = usePostSession()
   const { state, dispatch, doc } = s
   const pageIndex = doc.pages.findIndex(p => p.id === state.activeSlideId)
@@ -125,6 +125,7 @@ export default function PostWorkspace({ onProjects, templateRevision = 0 }: { on
   const [templateError, setTemplateError] = useState('')
   const [templateBusy, setTemplateBusy] = useState(false)
   const [editingTemplate,setEditingTemplate] = useState<{id:number;name:string;pageId:string}|null>(null)
+  useEffect(()=>{if(selectedTemplateId===null)setEditingTemplate(null)},[selectedTemplateId])
   const [libraryRevision,setLibraryRevision] = useState(0)
   const [templateActionError,setTemplateActionError] = useState('')
   async function manageTemplate(action:'save'|'delete', id:number, name:string) {
@@ -135,7 +136,7 @@ export default function PostWorkspace({ onProjects, templateRevision = 0 }: { on
     try {
       if(action==='delete'){
         await store.remove(id)
-        if(editingTemplate?.id===id)setEditingTemplate(null)
+        if(editingTemplate?.id===id){setEditingTemplate(null);onTemplateSelected?.(null)}
         setNotice('Template deleted.')
       }else{
         await store.update(id,{name,document:templateDocumentFrom(latest.current.doc,[editingTemplate!.pageId])})
@@ -226,6 +227,7 @@ export default function PostWorkspace({ onProjects, templateRevision = 0 }: { on
       const result = applyTemplateSlides(current.doc, single, 'replace', page.id)
       dispatch({ type: 'commitDoc', doc: result.doc, activeSlideId: result.slideIds[0] })
       setEditingTemplate({id:template.id,name:template.name,pageId:result.slideIds[0]})
+      onTemplateSelected?.({id:template.id,name:template.name})
       setTemplateActionError('')
       setMobilePanel(null)
     } catch (error) {
@@ -318,7 +320,7 @@ export default function PostWorkspace({ onProjects, templateRevision = 0 }: { on
           {filterOpen && templateMode === 'all' && <div className="sg-post-filters">{['All', 'Business', 'Marketing', 'Education', 'Real Estate'].map(category => <button type="button" key={category} aria-pressed={filter === category} onClick={() => setFilter(category)}>{category}</button>)}</div>}
           {templateError && <p role="alert">{templateError}</p>}
           {templateActionError && <p role="alert">{templateActionError}</p>}
-          {editingTemplate && <section style={{padding:8,border:'1px solid #98743c',borderRadius:8,display:'grid',gap:6}}><strong>Editing template</strong><input aria-label="Template name" value={editingTemplate.name} onChange={e=>setEditingTemplate({...editingTemplate,name:e.target.value})}/><button type="button" disabled={templateBusy||!editingTemplate.name.trim()||page.id!==editingTemplate.pageId} onClick={()=>void manageTemplate('save',editingTemplate.id,editingTemplate.name)}>Save changes</button><small>Use Save as Template in the top toolbar to create a separate copy.</small><button type="button" disabled={templateBusy} onClick={()=>void manageTemplate('delete',editingTemplate.id,editingTemplate.name)}>Delete template</button><button type="button" onClick={()=>setEditingTemplate(null)}>Exit template editing</button></section>}
+          {editingTemplate && <section style={{padding:8,border:'1px solid #98743c',borderRadius:8,display:'grid',gap:6}}><strong>Editing template</strong><input aria-label="Template name" value={editingTemplate.name} onChange={e=>setEditingTemplate({...editingTemplate,name:e.target.value})}/><button type="button" disabled={templateBusy||!editingTemplate.name.trim()||page.id!==editingTemplate.pageId} onClick={()=>void manageTemplate('save',editingTemplate.id,editingTemplate.name)}>Save changes</button><small>Use Save as Template in the top toolbar to create a separate copy.</small><button type="button" disabled={templateBusy} onClick={()=>void manageTemplate('delete',editingTemplate.id,editingTemplate.name)}>Delete template</button><button type="button" onClick={()=>{setEditingTemplate(null);onTemplateSelected?.(null)}}>Exit template editing</button></section>}
           <div className="sg-post-templates">
             {matches.map(t => <button type="button" key={t.id} aria-label={t.name} aria-pressed={page.name === t.name} onClick={() => applyExample(t.id)}>
               <SlideView doc={{ ...doc, format: starterFormat, pages: [t.page] }} pageId={t.page.id} style={{ height: '100%', aspectRatio: 'auto' }}/>
