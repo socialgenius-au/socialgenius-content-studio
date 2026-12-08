@@ -111,6 +111,9 @@ function LocalCreative({doc,onApply}:{doc:PostDocument;onApply:(page:PostPage)=>
  const [subjectScale,setSubjectScale]=useState(1)
  const [subjectFlip,setSubjectFlip]=useState(false)
  const [subjectBackground,setSubjectBackground]=useState('')
+ const [framing,setFraming]=useState('Auto')
+ const [lighting,setLighting]=useState('Auto')
+ const [direction,setDirection]=useState('Auto')
  const active=doc.pages[0]
  const snapshot=(pages:PostPage[])=>pages.map(p=>p.id===active?.id?active:p)
  const saveEdits=()=>{setDraft(snapshot);setRounds(old=>old.map(r=>({...r,pages:snapshot(r.pages)})));setManual(true)}
@@ -137,7 +140,13 @@ function LocalCreative({doc,onApply}:{doc:PostDocument;onApply:(page:PostPage)=>
    const floral=[0,1,5,10,11].includes(ti)&&/beauty|bridal|wellness|spa|flor/i.test(industry+' '+product)
    const ornaments=floral?Array.from({length:15},(_,j)=>{const flower=Math.floor(j/5),angle=(j%5)*Math.PI*2/5;return makeShape({name:'Floral petal',shape:'ellipse',x:.09+flower*.11+Math.cos(angle)*.025,y:.09+Math.sin(angle)*.025,width:.035,height:.055,fill:accent,rotation:j%5*72,opacity:.65})}):[3,9,14].includes(ti)?Array.from({length:4},(_,j)=>makeShape({name:'Modern geometric accent',shape:'rect',x:.02+j*.05,y:.03,width:.035,height:.12,rotation:35,fill:accent,opacity:.8})): [2,7,13].includes(ti)?Array.from({length:3},(_,j)=>makeShape({name:'Abstract accent',shape:'ellipse',x:.02+j*.08,y:.03,width:.12,height:.09,fill:accent,opacity:.2})): [makeShape({name:'Minimal accent line',x:.07,y:.09,width:.18,height:.004,fill:accent})]
    const original=makeImage({name:'Original photograph',source:photo.source,fit:'cover',focal:photo.focal??{x:.5,y:.5},zoom:photo.zoom??(ti===2||ti===12?1.15:1),adjust:grades[ti],x:layout===3?0:stacked?.07:layout===1?.04:.53,y:layout===3?0:.05,width:layout===3?1:stacked?.86:.43,height:layout===3?1:stacked?.48:.9,rotation:layout===4?-2:0})
-   const image=cutout?{...original,source:cutout.source,fit:'contain' as const,flipX:subjectFlip,x:subjectPosition==='Left'?0:subjectPosition==='Centre'?.25:subjectPosition==='Right'?.5:original.x,width:.5*subjectScale,height:.85*subjectScale,y:Math.max(0,1-.85*subjectScale)}:{...original,flipX:subjectFlip}
+   const frame=framing==='Auto'?(['Attention','Authority','Visual attraction'].includes(objective)?'Close-up':['Aspiration','Belonging'].includes(objective)?'Wide composition':'Original'):framing
+   const scale=subjectScale*(frame==='Close-up'?1.25:frame==='Wide composition'?.75:frame==='Medium shot'?1.05:1)
+   const side=subjectPosition==='Auto'?(layout===1?'Left':layout===2||layout===4?'Centre':'Right'):subjectPosition
+   const flip=direction==='Auto'?subjectFlip:direction==='Reverse'
+   const light=lighting==='Auto'?{}:lighting==='Soft daylight'?{brightness:115,contrast:88,saturation:90}:lighting==='Dramatic'?{brightness:82,contrast:135}:lighting==='Warm glow'?{brightness:108,sepia:25}:lighting==='Cool studio'?{brightness:105,saturation:80,contrast:110}:{grayscale:100,contrast:120}
+   const w=Math.min(1,.5*scale),h=Math.min(1,.85*scale)
+   const image=cutout?{...original,source:cutout.source,fit:'contain' as const,flipX:flip,x:side==='Left'?0:side==='Centre'?(1-w)/2:1-w,width:w,height:h,y:1-h,adjust:{...original.adjust,...light}}:{...original,flipX:flip,zoom:Math.max(1,(photo.zoom??1)*(frame==='Close-up'?1.35:frame==='Medium shot'?1.1:1)),fit:frame==='Wide composition'?'contain' as const:original.fit,adjust:{...original.adjust,...light}}
    const support=['Make a lasting impression.','Discover a different perspective.','Explore the possibilities.','Beauty in every detail.','A look to remember.','Make your vision a reality.','Celebrate your moment.','Find what feels right for you.','Imagine the possibilities.','Your needs come first.','Refined details. Individual style.','Discover our approach.','Celebrate your own style.','We are here to help.','Find your own expression.','Care in every detail.','Explore options that suit you.','Make it uniquely yours.','Discuss your needs with us.','Take the next step with confidence.','Know your options.','Keep it simple.','Learn what is possible.','Find an approach that suits you.','Explore your next step.','Plan your next step.','Check current availability.','Ask about available options.','Share your ideas with us.','Let us discuss your vision.'][oi]
    const cta=['Discover more','Explore the details','See what is possible','Explore the look','Discover more','Explore your options','Find out more','Connect with us','Explore your vision','Talk to us','Book a consultation','Learn more','Discover our approach','Get in touch','Explore more','Ask us','Request a quote','Enquire today','Talk to us','Ask a question','Learn more','Explore more','Learn more','Discuss your needs','Find out more','Enquire today','Check availability','Ask about options','Share your ideas','Enquire today'][oi]
    return newSlide({kind:'solid',color:subjectBackground||bg},[
@@ -153,7 +162,7 @@ function LocalCreative({doc,onApply}:{doc:PostDocument;onApply:(page:PostPage)=>
   })
   return pages
  }
- useEffect(()=>{if(!photo||busy||rounds.length>=3||manual)return;const pages=generate();setDraft(pages);setCompare(false);if(pages[0])onApply(pages[0])},[photo,objective,treatment,industry,product,doc.format.width,doc.format.height,busy,manual,cutout,subjectPosition,subjectScale,subjectFlip,subjectBackground])
+ useEffect(()=>{if(!photo||busy||rounds.length>=3||manual)return;const pages=generate();setDraft(pages);setCompare(false);if(pages[0])onApply(pages[0])},[photo,objective,treatment,industry,product,doc.format.width,doc.format.height,busy,manual,cutout,subjectPosition,subjectScale,subjectFlip,subjectBackground,framing,lighting,direction])
  return <section style={{display:'grid',gap:8,padding:8,minWidth:0}}>
  <strong>Creative Intelligence · no AI API</strong><small>Change either setting to preview three designs. Keep a selection to save its three alternatives for comparison ({rounds.length}/3).</small>
  <label>Industry<input value={industry} onChange={e=>setIndustry(e.target.value)}/></label>
