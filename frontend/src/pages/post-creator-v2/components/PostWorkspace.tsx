@@ -106,6 +106,11 @@ function LocalCreative({doc,onApply}:{doc:PostDocument;onApply:(page:PostPage)=>
  const [photo,setPhoto]=useState<ImageElement|null>(()=>doc.pages[0]?.elements.find((e):e is ImageElement=>e.type==='image'&&e.source.kind==='asset')??null)
  const [draft,setDraft]=useState<PostPage[]>([])
  const [manual,setManual]=useState(false)
+ const [cutout,setCutout]=useState<ImageElement|null>(null)
+ const [subjectPosition,setSubjectPosition]=useState('Auto')
+ const [subjectScale,setSubjectScale]=useState(1)
+ const [subjectFlip,setSubjectFlip]=useState(false)
+ const [subjectBackground,setSubjectBackground]=useState('')
  const active=doc.pages[0]
  const snapshot=(pages:PostPage[])=>pages.map(p=>p.id===active?.id?active:p)
  const saveEdits=()=>{setDraft(snapshot);setRounds(old=>old.map(r=>({...r,pages:snapshot(r.pages)})));setManual(true)}
@@ -131,10 +136,11 @@ function LocalCreative({doc,onApply}:{doc:PostDocument;onApply:(page:PostPage)=>
    const grades:NonNullable<ImageElement['adjust']>[]=[{brightness:104,contrast:115,saturation:86,sepia:12},{brightness:112,contrast:87,saturation:78,sepia:8},{brightness:78,contrast:130,saturation:75},{contrast:122,saturation:125},{saturation:78,contrast:102},{sepia:22,saturation:90},{grayscale:100,contrast:118},{sepia:45,contrast:92},{brightness:108,saturation:105},{contrast:135,saturation:112},{brightness:113,saturation:70},{sepia:30,brightness:110},{contrast:118,saturation:88},{saturation:65,contrast:90},{contrast:110,saturation:115}]
    const floral=[0,1,5,10,11].includes(ti)&&/beauty|bridal|wellness|spa|flor/i.test(industry+' '+product)
    const ornaments=floral?Array.from({length:15},(_,j)=>{const flower=Math.floor(j/5),angle=(j%5)*Math.PI*2/5;return makeShape({name:'Floral petal',shape:'ellipse',x:.09+flower*.11+Math.cos(angle)*.025,y:.09+Math.sin(angle)*.025,width:.035,height:.055,fill:accent,rotation:j%5*72,opacity:.65})}):[3,9,14].includes(ti)?Array.from({length:4},(_,j)=>makeShape({name:'Modern geometric accent',shape:'rect',x:.02+j*.05,y:.03,width:.035,height:.12,rotation:35,fill:accent,opacity:.8})): [2,7,13].includes(ti)?Array.from({length:3},(_,j)=>makeShape({name:'Abstract accent',shape:'ellipse',x:.02+j*.08,y:.03,width:.12,height:.09,fill:accent,opacity:.2})): [makeShape({name:'Minimal accent line',x:.07,y:.09,width:.18,height:.004,fill:accent})]
-   const image=makeImage({name:'Original photograph',source:photo.source,fit:'cover',focal:photo.focal??{x:.5,y:.5},zoom:photo.zoom??(ti===2||ti===12?1.15:1),adjust:grades[ti],x:layout===3?0:stacked?.07:layout===1?.04:.53,y:layout===3?0:.05,width:layout===3?1:stacked?.86:.43,height:layout===3?1:stacked?.48:.9,rotation:layout===4?-2:0})
+   const original=makeImage({name:'Original photograph',source:photo.source,fit:'cover',focal:photo.focal??{x:.5,y:.5},zoom:photo.zoom??(ti===2||ti===12?1.15:1),adjust:grades[ti],x:layout===3?0:stacked?.07:layout===1?.04:.53,y:layout===3?0:.05,width:layout===3?1:stacked?.86:.43,height:layout===3?1:stacked?.48:.9,rotation:layout===4?-2:0})
+   const image=cutout?{...original,source:cutout.source,fit:'contain' as const,flipX:subjectFlip,x:subjectPosition==='Left'?0:subjectPosition==='Centre'?.25:subjectPosition==='Right'?.5:original.x,width:.5*subjectScale,height:.85*subjectScale,y:Math.max(0,1-.85*subjectScale)}:{...original,flipX:subjectFlip}
    const support=['Make a lasting impression.','Discover a different perspective.','Explore the possibilities.','Beauty in every detail.','A look to remember.','Make your vision a reality.','Celebrate your moment.','Find what feels right for you.','Imagine the possibilities.','Your needs come first.','Refined details. Individual style.','Discover our approach.','Celebrate your own style.','We are here to help.','Find your own expression.','Care in every detail.','Explore options that suit you.','Make it uniquely yours.','Discuss your needs with us.','Take the next step with confidence.','Know your options.','Keep it simple.','Learn what is possible.','Find an approach that suits you.','Explore your next step.','Plan your next step.','Check current availability.','Ask about available options.','Share your ideas with us.','Let us discuss your vision.'][oi]
    const cta=['Discover more','Explore the details','See what is possible','Explore the look','Discover more','Explore your options','Find out more','Connect with us','Explore your vision','Talk to us','Book a consultation','Learn more','Discover our approach','Get in touch','Explore more','Ask us','Request a quote','Enquire today','Talk to us','Ask a question','Learn more','Explore more','Learn more','Discuss your needs','Find out more','Enquire today','Check availability','Ask about options','Share your ideas','Enquire today'][oi]
-   return newSlide({kind:'solid',color:bg},[
+   return newSlide({kind:'solid',color:subjectBackground||bg},[
     image,
     ...(layout===3?[makeShape({name:'Contrast overlay',x:0,y:.57,width:1,height:.43,fill:'#171717',opacity:.78})]:[]),
     ...ornaments,
@@ -147,13 +153,13 @@ function LocalCreative({doc,onApply}:{doc:PostDocument;onApply:(page:PostPage)=>
   })
   return pages
  }
- useEffect(()=>{if(!photo||busy||rounds.length>=3||manual)return;const pages=generate();setDraft(pages);setCompare(false);if(pages[0])onApply(pages[0])},[photo,objective,treatment,industry,product,doc.format.width,doc.format.height,busy,manual])
+ useEffect(()=>{if(!photo||busy||rounds.length>=3||manual)return;const pages=generate();setDraft(pages);setCompare(false);if(pages[0])onApply(pages[0])},[photo,objective,treatment,industry,product,doc.format.width,doc.format.height,busy,manual,cutout,subjectPosition,subjectScale,subjectFlip,subjectBackground])
  return <section style={{display:'grid',gap:8,padding:8,minWidth:0}}>
  <strong>Creative Intelligence · no AI API</strong><small>Change either setting to preview three designs. Keep a selection to save its three alternatives for comparison ({rounds.length}/3).</small>
  <label>Industry<input value={industry} onChange={e=>setIndustry(e.target.value)}/></label>
  <label>Product or service<input value={product} maxLength={80} onChange={e=>setProduct(e.target.value)}/></label>
- <label>Original photograph<input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy||rounds.length>0} onChange={async e=>{const f=e.target.files?.[0];if(!f)return;setBusy(true);setError('');try{if(f.size>20*1024*1024)throw Error('Image exceeds 20 MB');const asset=(await uploadApi.upload(f)).data as Asset;setPhoto(makeImage({source:{kind:'asset',assetId:asset.id,url:storedUrlFor(asset)}}))}catch(err){setError(err instanceof Error?err.message:'Upload failed')}finally{setBusy(false)}}}/></label>
- <button type="button" disabled={rounds.length>0} onClick={()=>{const p=doc.pages[0]?.elements.find((e):e is ImageElement=>e.type==='image'&&e.source.kind==='asset');if(p)setPhoto(p);else setError('Add a photograph to the canvas first.')}}>Use canvas photograph</button>
+ <label>Original photograph<input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy||rounds.length>0} onChange={async e=>{const f=e.target.files?.[0];if(!f)return;setBusy(true);setError('');try{if(f.size>20*1024*1024)throw Error('Image exceeds 20 MB');const asset=(await uploadApi.upload(f)).data as Asset;setCutout(null);setPhoto(makeImage({source:{kind:'asset',assetId:asset.id,url:storedUrlFor(asset)}}))}catch(err){setError(err instanceof Error?err.message:'Upload failed')}finally{setBusy(false)}}}/></label>
+ <button type="button" disabled={rounds.length>0} onClick={()=>{const p=doc.pages[0]?.elements.find((e):e is ImageElement=>e.type==='image'&&e.source.kind==='asset');if(p){setCutout(null);setPhoto(p);}else setError('Add a photograph to the canvas first.')}}>Use canvas photograph</button>
  <label>Communication objective<select disabled={rounds.length>=3} value={objective} onChange={e=>setObjective(e.target.value)}>{creativeObjectives.map(o=><option key={o}>{o}</option>)}</select></label>
  <label>Visual treatment<select disabled={rounds.length>=3} value={treatment} onChange={e=>setTreatment(e.target.value)}>{treatments.map(t=><option key={t}>{t}</option>)}</select></label>
  <button type="button" disabled={!draft.length||busy||rounds.length>=3} onClick={()=>{setRounds(old=>[...old,{label:objective+' / '+treatment,pages:snapshot(draft)}]);if(rounds.length===2)setCompare(true)}}>Keep selection {Math.min(3,rounds.length+1)} · 3 designs</button>
