@@ -68,9 +68,32 @@ const creativeTechniques = ['Typography','Colour','Shapes','Composition','Scale'
 function ProfessionalPreview({doc,page,onApply}:{doc:PostDocument;page:PostPage;onApply:(p:PostPage)=>void}){
   const [platform,setPlatform]=useState('Instagram')
   const [compare,setCompare]=useState(false)
-  const texts=page.elements.filter(e=>e.type==='text')
+  const [finish,setFinish]=useState('Editorial')
+  const texts=page.elements.filter(e=>e.type==='text'&&e.visible)
   const small=texts.filter(e=>e.type==='text'&&e.style.fontSize<.035)
-  const candidate:PostPage={...page,elements:page.elements.map(e=>e.type==='text'&&!e.locked&&e.style.fontSize<.035?{...e,style:{...e.style,fontSize:.035,fontWeight:Math.max(500,e.style.fontWeight)}}:e)}
+  const candidate=useMemo<PostPage>(()=>{
+    const ctx=document.createElement('canvas').getContext('2d')
+    const short=Math.min(doc.format.width,doc.format.height)
+    const movable=page.elements.filter(e=>e.type==='text'&&e.visible&&!e.locked&&!e.dynamic&&e.rotation===0)
+    const largest=Math.max(0,...movable.map(e=>e.type==='text'?e.style.fontSize:0))
+    return {...page,elements:page.elements.map(e=>{
+      if(e.type!=='text'||!movable.includes(e))return e
+      const headline=e.style.fontSize>=largest*.85
+      const width=Math.min(.90,Math.max(e.width,finish==='Editorial'?.84:.76))
+      const x=finish==='Modern'? .05:Math.max(.05,Math.min(.95-width,e.x+(e.width-width)/2))
+      const font=typeof e.style.fontFamily==='string'?e.style.fontFamily:e.style.fontFamily.fallback
+      const weight=Math.max(e.style.fontWeight,headline?600:500)
+      let size=Math.min(.16,Math.max(e.style.fontSize,headline?.075:.04))
+      const padding=finish==='Contrast'?.012:0
+      if(ctx){for(let i=0;i<20;i++){
+        ctx.font=weight+' '+size*short+'px '+JSON.stringify(font)
+        const longest=Math.max(...e.content.split('\n').map(line=>ctx.measureText(line).width))
+        if(longest<=(width*doc.format.width-2*padding*short)||size<=.035)break
+        size=Math.max(.035,size-.004)
+      }}
+      return {...e,x,width,y:Math.max(.04,Math.min(e.y,.92-size*short/doc.format.height)),style:{...e.style,fontSize:size,fontWeight:weight,align:finish==='Modern'?'left':e.style.align,color:finish==='Contrast'?'#FFFFFF':e.style.color,shadow:{color:'#000000',blur:.008,offsetX:0,offsetY:.002}},...(finish==='Contrast'?{box:{...e.box,fill:'#211A14',paddingX:padding,paddingY:.005,radius:.006}}:{})}
+    })}
+  },[page,doc.format.width,doc.format.height,finish])
   const target=platform==='TikTok'?'9:16':platform==='Instagram'?'4:5':platform==='X'?'16:9':'1:1'
   return <div style={{display:'grid',gap:10}}>
     <strong>Mobile platform preview</strong>
@@ -82,11 +105,11 @@ function ProfessionalPreview({doc,page,onApply}:{doc:PostDocument;page:PostPage;
       <div style={{padding:10}}>{platform==='Instagram'?'♡  ◯  ➤':platform==='TikTok'?'♡  Comment  Share':'Like · Comment · Share'}</div>
     </div>
     <small>Illustrative interface, not a live platform rendering. Check cropping and interface overlays before publishing.</small>
-    <strong>Professional finishing review</strong>
+    <strong>Professional Finish · local design intelligence</strong>
     <p>{small.length} text layer(s) below suggested mobile readability size (3.5% of shorter canvas side).</p>
     <small>Review contrast over busy artwork, actual font loading, headline hierarchy, logo, safe margins, CTA and visual journey. These require visual judgment.</small>
-    <button type="button" onClick={()=>setCompare(v=>!v)}>{compare?'Hide comparison':'Preview larger supporting text'}</button>
-    {compare&&<><small>Before</small><SlideView doc={doc} pageId={page.id} style={{width:'100%'}}/><small>After — minimum text size and weight adjustment</small><SlideView doc={{...doc,pages:doc.pages.map(p=>p.id===page.id?candidate:p)}} pageId={page.id} style={{width:'100%'}}/><small>Check wrapping and overlap before applying. Locked layers are unchanged.</small><button type="button" onClick={()=>{onApply(candidate);setCompare(false)}}>Apply text finishing</button></>}
+    <button type="button" onClick={()=>setCompare(v=>!v)}>{compare?'Hide comparison':'Compare professional alternatives'}</button>
+    {compare&&<><label>Finishing direction<select value={finish} onChange={e=>setFinish(e.target.value)}>{['Editorial','Contrast','Modern'].map(v=><option key={v}>{v}</option>)}</select></label><small>Before</small><SlideView doc={doc} pageId={page.id} style={{width:'100%'}}/><small>After — editable typography, alignment and contrast treatment</small><SlideView doc={{...doc,pages:doc.pages.map(p=>p.id===page.id?candidate:p)}} pageId={page.id} style={{width:'100%'}}/><small>Check wrapping and overlap before applying. Locked layers are unchanged.</small><button type="button" onClick={()=>{onApply(candidate);setCompare(false)}}>Apply selected finish</button></>}
   </div>
 }
 
