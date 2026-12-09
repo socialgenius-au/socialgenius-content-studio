@@ -26,6 +26,7 @@ import { legacyStudioRedirectRoutes } from './routes/studioRedirects'
 const GuestHome = lazy(() => import('./pages/StudioShowcase').then(module => ({ default: module.GuestHome })))
 const RoleDashboard = lazy(() => import('./pages/RoleDashboard'))
 const StudioHomePreview = lazy(() => import('./pages/StudioHomePreview'))
+const CollageSplitter = lazy(() => import('./components/CollageSplitter'))
 const VirtualAssetLibrary = lazy(() => import('./components/VirtualAssetLibrary'))
 const ContentBriefPage = lazy(() => import('./pages/ContentBriefPage'))
 const ContentWorkflowPages = lazy(() => import('./pages/ContentWorkflowPages'))
@@ -148,6 +149,7 @@ function AppRoutes() {
       <Route path="/deconstructor-v3/:referenceVideoId?" element={<RequireAuth><Suspense fallback={<PageFallback />}><DeconstructorV3 /></Suspense></RequireAuth>} />
       <Route path="/reconstructor/assets" element={<RequireAuth><Suspense fallback={<PageFallback />}><ReconstructorAssetFinder /></Suspense></RequireAuth>} />
       <Route path="/create/:stage" element={<RequireAuth><Suspense fallback={<PageFallback />}><ContentWorkflowPages /></Suspense></RequireAuth>} />
+      <Route path="/collage-splitter" element={<RequireAuth><Suspense fallback={<PageFallback />}><CollageSplitter /></Suspense></RequireAuth>} />
       <Route path="/virtual-asset-library" element={<RequireAuth><Suspense fallback={<PageFallback />}><VirtualAssetLibrary /></Suspense></RequireAuth>} />
       <Route path="/create-brief" element={<RequireAuth><Suspense fallback={<PageFallback />}><ContentBriefPage /></Suspense></RequireAuth>} />
 
