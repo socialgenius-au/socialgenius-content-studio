@@ -336,18 +336,25 @@ function PostSizes({doc,onResize}:{doc:PostDocument;onResize:(d:PostDocument)=>v
  const [platform,setPlatform]=useState(doc.format.platformKey)
  const [custom,setCustom]=useState(false)
  const [w,setW]=useState(String(doc.format.width)),[h,setH]=useState(String(doc.format.height))
- const presets=options.filter(o=>o.platformKey===platform).slice(0,5)
+ const presets=options.filter(o=>o.platformKey===platform)
+ const platformLabel=presets[0]?.platformLabel.toLowerCase()??''
+ const ratio=platformLabel==='instagram'?'4:5':platformLabel==='tiktok'?'9:16':platformLabel==='x'?'16:9':'1:1'
+ const recommended=presets.find(p=>p.ratio===ratio&&/feed|photo|post/i.test(p.label)&&!/story|reel|video|cover|profile/i.test(p.label))??presets.find(p=>p.ratio===ratio)??presets[0]
+ const alternatives=presets.filter(p=>p!==recommended)
  const maxW=Math.max(0,...presets.map(p=>p.width)),maxH=Math.max(0,...presets.map(p=>p.height))
  const check=checkCustomSize(Number(w),Number(h))
  const above=Number(w)>maxW||Number(h)>maxH
  const below=Number(w)<Math.min(...presets.map(p=>p.width))*.6||Number(h)<Math.min(...presets.map(p=>p.height))*.6
  return <section style={{display:'grid',gap:8,padding:8}}><strong>Platform and size</strong><select value={platform} onChange={e=>{setPlatform(e.target.value);setCustom(false)}}>{[...new Map(options.map(o=>[o.platformKey,o.platformLabel]))].map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>
- {presets.map(p=><button key={p.formatKey} type="button" onClick={()=>{setCustom(false);onResize(resizeDocument(doc,p,'fit'))}}>{p.label} · {p.width} × {p.height}</button>)}
+ {recommended&&<button type="button" onClick={()=>{setCustom(false);onResize(resizeDocument(doc,recommended,'fit'))}}>Recommended · {recommended.label} · {recommended.width} × {recommended.height}</button>}
+ <details key={platform}><summary>Advanced sizes</summary><div style={{display:'grid',gap:8,paddingTop:8}}>
+ {alternatives.map(p=><button key={p.formatKey} type="button" onClick={()=>{setCustom(false);onResize(resizeDocument(doc,p,'fit'))}}>{p.label} · {p.width} × {p.height}</button>)}
  <button type="button" onClick={()=>setCustom(v=>!v)}>Custom size</button>
  {custom&&<><label>Width<input type="number" value={w} onChange={e=>setW(e.target.value)}/></label><label>Height<input type="number" value={h} onChange={e=>setH(e.target.value)}/></label>
  <small>Recommended design envelope: {maxW} × {maxH} px. This is not a verified platform upload limit.</small>
  {!check.ok&&<p role="alert">{check.error}</p>}{above&&<p role="alert">Above recommended dimensions; platform may rescale the artwork.</p>}{below&&<p role="alert">Low resolution: text may not be readable on mobile.</p>}
  <button type="button" disabled={!check.ok} onClick={()=>{if(check.ok)onResize(resizeDocument(doc,{...customFormat(check.width,check.height),platformKey:platform},'fit'))}}>Apply custom size</button></>}
+ </div></details>
  </section>
 }
 
