@@ -68,9 +68,9 @@ const creativeTechniques = ['Typography','Colour','Shapes','Composition','Scale'
 function ProfessionalPreview({doc,page,onApply}:{doc:PostDocument;page:PostPage;onApply:(p:PostPage)=>void}){
   const [platform,setPlatform]=useState('Instagram')
   const [compare,setCompare]=useState(false)
-  const texts=page.elements.filter(e=>e.kind==='text')
-  const small=texts.filter(e=>e.kind==='text'&&e.style.fontSize<.035)
-  const candidate:PostPage={...page,elements:page.elements.map(e=>e.kind==='text'&&!e.locked&&e.style.fontSize<.035?{...e,style:{...e.style,fontSize:.035,fontWeight:Math.max(500,e.style.fontWeight)}}:e)}
+  const texts=page.elements.filter(e=>e.type==='text')
+  const small=texts.filter(e=>e.type==='text'&&e.style.fontSize<.035)
+  const candidate:PostPage={...page,elements:page.elements.map(e=>e.type==='text'&&!e.locked&&e.style.fontSize<.035?{...e,style:{...e.style,fontSize:.035,fontWeight:Math.max(500,e.style.fontWeight)}}:e)}
   const target=platform==='TikTok'?'9:16':platform==='Instagram'?'4:5':platform==='X'?'16:9':'1:1'
   return <div style={{display:'grid',gap:10}}>
     <strong>Mobile platform preview</strong>
