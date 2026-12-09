@@ -74,27 +74,37 @@ function adaptPreview(doc:PostDocument,platform:string):PostDocument {
     const format=option?{platformKey:option.platformKey,formatKey:option.formatKey,width:option.width,height:option.height,ratio:option.ratio}:customFormat(dims[0],dims[1])
     const resized=resizeDocument(doc,format,'fit')
     const top=platform==='TikTok'?.10:.04,bottom=platform==='TikTok'?.20:.04,right=platform==='TikTok'?.16:.05
-    return {...resized,pages:resized.pages.map(p=>({...p,elements:p.elements.map(e=>{
+    return {...resized,pages:resized.pages.map(p=>{const elements=p.elements.map(e=>{
       const original=doc.pages.find(q=>q.id===p.id)?.elements.find(q=>q.id===e.id)
       if(!original||original.locked)return e
-      if(e.type==='image'&&original.type==='image'&&original.width>=.95&&typeof original.height==='number'&&original.height>=.95)return {...e,x:0,y:0,width:1,height:1,fit:'cover' as const}
+      if(e.type==='image'&&original.type==='image'&&original.width>=.95&&typeof original.height==='number'&&original.height>=.95)return {...e,fit:'contain' as const}
       if(e.type==='text'||e.type==='shape'&&e.name.startsWith('Professional scrim · ')){
         const width=Math.min(original.width,1-.05-right)
         const height=e.height==='auto'?Math.max(.04,e.type==='text'?e.style.fontSize*2: .08):e.height
         return {...e,width,x:Math.max(.05,Math.min(original.x,1-right-width)),y:Math.max(top,Math.min(top+original.y*(1-top-bottom),1-bottom-height))}
       }
       return e
-    })}))}
+    });
+    const ctx=document.createElement('canvas').getContext('2d'); const short=Math.min(format.width,format.height)
+    const texts=elements.filter(e=>e.type==='text'&&e.visible&&!e.locked&&!e.dynamic&&e.rotation===0).sort((a,b)=>a.y-b.y)
+    const heights=new Map<string,number>();
+    for(const e of texts){if(e.type!=='text')continue;const font=typeof e.style.fontFamily==='string'?e.style.fontFamily:e.style.fontFamily.fallback;const size=e.style.fontSize*short; if(ctx)ctx.font=e.style.fontWeight+' '+size+'px '+JSON.stringify(font);const lines=e.content.split('\n').reduce((n,line)=>n+Math.max(1,Math.ceil((ctx?.measureText(line).width??line.length*size*.6)/(e.width*format.width*.85))),0);heights.set(e.id,Math.max(typeof e.height==='number'?e.height:0,lines*size*Math.max(1.2,e.style.lineHeight)/format.height+.012))}
+    const gap=.012,available=1-top-bottom;const total=texts.reduce((n,e)=>n+(heights.get(e.id)??0),0);const scale=Math.min(1,Math.max(.1,(available-gap*Math.max(0,texts.length-1))/Math.max(total,.001)));let cursor=top;
+    const placed=new Map<string,{y:number;h:number}>();for(let i=0;i<texts.length;i++){const e=texts[i];const h=(heights.get(e.id)??0)*scale;const remaining=texts.slice(i+1).reduce((n,v)=>n+(heights.get(v.id)??0)*scale+gap,0);const y=Math.max(cursor,Math.min(e.y,1-bottom-h-remaining));placed.set(e.id,{y,h});cursor=y+h+gap}
+    return {...p,elements:elements.map(e=>{const pos=placed.get(e.id);if(e.type==='text'&&pos)return {...e,y:pos.y,height:'auto' as const,style:{...e.style,fontSize:e.style.fontSize*scale}};if(e.type==='shape'&&e.name.startsWith('Professional scrim · ')&&!e.locked){const id=e.name.slice('Professional scrim · '.length);const t=placed.get(id);if(t)return {...e,y:Math.max(0,t.y-.015),height:Math.min(1-Math.max(0,t.y-.015),t.h+.03)}}return e})}
+    })}
 }
 
-function ExpandedPreview({doc,pageId,platform:initialPlatform,onClose,onSave}:{doc:PostDocument;pageId:string;platform:string;onClose:()=>void;onSave:(d:PostDocument,p:string)=>void}){
-  const [draft,dispatch]=useReducer((state:ReturnType<typeof initialState>,action:EditorAction)=>editorReducer(state,action),doc,d=>initialState(structuredClone(d),'',pageId))
+function ExpandedPreview({doc,master,pageId,platform:initialPlatform,onClose,onSave}:{doc:PostDocument;master:PostDocument;pageId:string;platform:string;onClose:()=>void;onSave:(d:PostDocument,p:string)=>void}){
+  const [draft,dispatch]=useReducer((state:ReturnType<typeof initialState>,action:EditorAction)=>action.type==='load'?editorReducer(state,action):editorReducer(state,action),doc,d=>initialState(structuredClone(d),'',pageId))
   const [platform,setPlatform]=useState(initialPlatform)
+  const versions=useRef<Record<string,ReturnType<typeof initialState>>>({})
+  const changed=useRef(false)
   const [confirm,setConfirm]=useState(false)
-  const close=()=>{if(draft.dirty||platform!==initialPlatform)setConfirm(true);else onClose()}
+  const close=()=>{if(draft.dirty||changed.current||platform!==initialPlatform)setConfirm(true);else onClose()}
   return createPortal(<div style={{position:'fixed',inset:0,zIndex:10000,background:'rgba(0,0,0,.78)',display:'grid',placeItems:'center'}} onClick={e=>{if(e.target===e.currentTarget)close()}}>
     <section role="dialog" aria-modal="true" aria-label="Expanded editable preview" style={{width:'min(94vw,1200px)',height:'92dvh',background:'#211d17',color:'#fff5e5',border:'1px solid #c5a05a',borderRadius:12,display:'flex',flexDirection:'column',overflow:'hidden'}}>
-      <header style={{padding:12,display:'flex',gap:12,alignItems:'center',flexWrap:'wrap'}}><strong>Expanded editable preview</strong><label>Platform <select value={platform} onChange={e=>{const p=e.target.value;dispatch({type:'commitDoc',doc:adaptPreview(draft.doc,p),activeSlideId:pageId});setPlatform(p)}}>{['Instagram','Facebook','TikTok','LinkedIn','X'].map(p=><option key={p}>{p}</option>)}</select></label><small>{draft.doc.format.width} × {draft.doc.format.height}</small><small>Double-click text to edit · drag elements to move</small><button type="button" onClick={()=>dispatch({type:'undo'})} disabled={!draft.past.length}>Undo</button><button type="button" onClick={()=>dispatch({type:'redo'})} disabled={!draft.future.length}>Redo</button><button type="button" onClick={()=>onSave(draft.doc,platform)}>Save changes</button><button type="button" onClick={close}>Close ×</button></header>
+      <header style={{padding:12,display:'flex',gap:12,alignItems:'center',flexWrap:'wrap'}}><strong>Expanded editable preview</strong><label>Platform <select value={platform} onChange={e=>{const p=e.target.value;versions.current[platform]=draft;changed.current=changed.current||draft.dirty;dispatch({type:'load',doc:versions.current[p]?.doc??adaptPreview(master,p),themeId:'',activeSlideId:pageId});setPlatform(p)}}>{['Instagram','Facebook','TikTok','LinkedIn','X'].map(p=><option key={p}>{p}</option>)}</select></label><small>{draft.doc.format.width} × {draft.doc.format.height}</small><small>Double-click text to edit · drag elements to move</small><button type="button" onClick={()=>dispatch({type:'undo'})} disabled={!draft.past.length}>Undo</button><button type="button" onClick={()=>dispatch({type:'redo'})} disabled={!draft.future.length}>Redo</button><button type="button" onClick={()=>onSave(draft.doc,platform)}>Save changes</button><button type="button" onClick={close}>Close ×</button></header>
       <div style={{flex:1,minHeight:0,minWidth:0,position:'relative',overflow:'hidden',display:'flex'}}><div className="sg-post-stage" style={{flex:1,minHeight:0,minWidth:0}}><StageCanvas doc={draft.doc} pageId={pageId} selectedId={draft.selectedElementId} selectedIds={draft.selectedIds} fitHeight cornerHandles dispatch={dispatch}/></div></div>
       {draft.notice&&<small style={{padding:8}}>{draft.notice}</small>}
       {confirm&&<div style={{padding:16,background:'#352b1c',display:'flex',gap:12,alignItems:'center',flexWrap:'wrap'}}><strong>Save your preview changes?</strong><button type="button" onClick={()=>onSave(draft.doc,platform)}>Save changes</button><button type="button" onClick={onClose}>Discard changes</button><button type="button" onClick={()=>setConfirm(false)}>Continue editing</button></div>}
@@ -143,7 +153,7 @@ function ProfessionalPreview({doc,page,onApply,onAdapt}:{doc:PostDocument;page:P
   const [safe,setSafe]=useState(true)
   const adapted=useMemo(()=>adaptPreview(doc,platform),[doc,platform])
   return <div style={{display:'grid',gap:10}}>
-    <strong>Mobile platform preview</strong><button type="button" onClick={()=>setExpanded(true)}>Expand &amp; Edit</button>{expanded&&<ExpandedPreview doc={adapted} pageId={page.id} platform={platform} onClose={()=>setExpanded(false)} onSave={(d,p)=>{onAdapt(d);setPlatform(p);setExpanded(false)}}/>}
+    <strong>Mobile platform preview</strong><button type="button" onClick={()=>setExpanded(true)}>Expand &amp; Edit</button>{expanded&&<ExpandedPreview doc={adapted} master={doc} pageId={page.id} platform={platform} onClose={()=>setExpanded(false)} onSave={(d,p)=>{onAdapt(d);setPlatform(p);setExpanded(false)}}/>}
     <select value={platform} onChange={e=>setPlatform(e.target.value)}>{['Instagram','Facebook','TikTok','LinkedIn','X'].map(p=><option key={p}>{p}</option>)}</select>
     <small>Adapted format {target} · {adapted.format.width} × {adapted.format.height}. Original canvas unchanged until applied.</small>
     <div style={{maxWidth:480,width:'100%',margin:'auto',background:platform==='TikTok'?'#111':'#fff',color:platform==='TikTok'?'#fff':'#222',border:'5px solid #555',borderRadius:18,overflow:'hidden'}}>
