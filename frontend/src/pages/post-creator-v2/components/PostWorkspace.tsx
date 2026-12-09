@@ -69,6 +69,7 @@ function ProfessionalPreview({doc,page,onApply}:{doc:PostDocument;page:PostPage;
   const [platform,setPlatform]=useState('Instagram')
   const [compare,setCompare]=useState(false)
   const [finish,setFinish]=useState('Editorial')
+  const [scrim,setScrim]=useState(45)
   const texts=page.elements.filter(e=>e.type==='text'&&e.visible)
   const small=texts.filter(e=>e.type==='text'&&e.style.fontSize<.035)
   const candidate=useMemo<PostPage>(()=>{
@@ -76,7 +77,7 @@ function ProfessionalPreview({doc,page,onApply}:{doc:PostDocument;page:PostPage;
     const short=Math.min(doc.format.width,doc.format.height)
     const movable=page.elements.filter(e=>e.type==='text'&&e.visible&&!e.locked&&!e.dynamic&&e.rotation===0)
     const largest=Math.max(0,...movable.map(e=>e.type==='text'?e.style.fontSize:0))
-    return {...page,elements:page.elements.map(e=>{
+    return {...page,elements:page.elements.filter(e=>!(e.type==='shape'&&!e.locked&&e.name.startsWith('Professional scrim · '))).flatMap(e=>{
       if(e.type!=='text'||!movable.includes(e))return e
       const headline=e.style.fontSize>=largest*.85
       const width=Math.min(.90,Math.max(e.width,finish==='Editorial'?.84:.76))
@@ -84,16 +85,22 @@ function ProfessionalPreview({doc,page,onApply}:{doc:PostDocument;page:PostPage;
       const font=typeof e.style.fontFamily==='string'?e.style.fontFamily:e.style.fontFamily.fallback
       const weight=Math.max(e.style.fontWeight,headline?600:500)
       let size=Math.min(.16,Math.max(e.style.fontSize,headline?.075:.04))
-      const padding=finish==='Contrast'?.012:0
+      const padding=0
       if(ctx){for(let i=0;i<20;i++){
         ctx.font=weight+' '+size*short+'px '+JSON.stringify(font)
         const longest=Math.max(...e.content.split('\n').map(line=>ctx.measureText(line).width))
         if(longest<=(width*doc.format.width-2*padding*short)||size<=.035)break
         size=Math.max(.035,size-.004)
       }}
-      return {...e,x,width,y:Math.max(.04,Math.min(e.y,.92-size*short/doc.format.height)),style:{...e.style,fontSize:size,fontWeight:weight,align:finish==='Modern'?'left':e.style.align,color:finish==='Contrast'?'#FFFFFF':e.style.color,shadow:{color:'#000000',blur:.008,offsetX:0,offsetY:.002}},...(finish==='Contrast'?{box:{...e.box,fill:'#211A14',paddingX:padding,paddingY:.005,radius:.006}}:{})}
+      const next={...e,x,width,y:Math.max(.04,Math.min(e.y,.92-size*short/doc.format.height)),style:{...e.style,fontSize:size,fontWeight:weight,align:finish==='Modern'?'left':e.style.align,color:finish==='Contrast'?'#FFFFFF':e.style.color,shadow:{color:'#000000',blur:.008,offsetX:0,offsetY:.002}}}
+      if(finish!=='Contrast'||scrim===0)return next
+      const lineCount=Math.max(1,...[e.content.split('\n').length,Math.ceil((ctx?.measureText(e.content).width??0)/(width*doc.format.width))])
+      const textHeight=next.height==='auto'?lineCount*size*short/doc.format.height*next.style.lineHeight:next.height
+      const top=Math.max(0,next.y-.035),bottom=Math.min(1,next.y+textHeight+.035)
+      const shade=makeShape({name:'Professional scrim · '+e.id,x:Math.max(0,x-.04),y:top,width:Math.min(1-Math.max(0,x-.04),width+.08),height:Math.max(.01,bottom-top),opacity:scrim/100,fill:{kind:'gradient',angle:180,stops:[{offset:0,color:'#00000000'},{offset:.25,color:'#000000'},{offset:.75,color:'#000000'},{offset:1,color:'#00000000'}]}})
+      return [shade,next]
     })}
-  },[page,doc.format.width,doc.format.height,finish])
+  },[page,doc.format.width,doc.format.height,finish,scrim])
   const target=platform==='TikTok'?'9:16':platform==='Instagram'?'4:5':platform==='X'?'16:9':'1:1'
   return <div style={{display:'grid',gap:10}}>
     <strong>Mobile platform preview</strong>
@@ -109,7 +116,7 @@ function ProfessionalPreview({doc,page,onApply}:{doc:PostDocument;page:PostPage;
     <p>{small.length} text layer(s) below suggested mobile readability size (3.5% of shorter canvas side).</p>
     <small>Review contrast over busy artwork, actual font loading, headline hierarchy, logo, safe margins, CTA and visual journey. These require visual judgment.</small>
     <button type="button" onClick={()=>setCompare(v=>!v)}>{compare?'Hide comparison':'Compare professional alternatives'}</button>
-    {compare&&<><label>Finishing direction<select value={finish} onChange={e=>setFinish(e.target.value)}>{['Editorial','Contrast','Modern'].map(v=><option key={v}>{v}</option>)}</select></label><small>Before</small><SlideView doc={doc} pageId={page.id} style={{width:'100%'}}/><small>After — editable typography, alignment and contrast treatment</small><SlideView doc={{...doc,pages:doc.pages.map(p=>p.id===page.id?candidate:p)}} pageId={page.id} style={{width:'100%'}}/><small>Check wrapping and overlap before applying. Locked layers are unchanged.</small><button type="button" onClick={()=>{onApply(candidate);setCompare(false)}}>Apply selected finish</button></>}
+    {compare&&<><label>Finishing direction<select value={finish} onChange={e=>setFinish(e.target.value)}>{['Editorial','Contrast','Modern'].map(v=><option key={v}>{v}</option>)}</select></label>{finish==='Contrast'&&<label>Soft dark background · {scrim}%<input type="range" min={0} max={90} step={5} value={scrim} onChange={e=>setScrim(Number(e.target.value))}/></label>}<small>Before</small><SlideView doc={doc} pageId={page.id} style={{width:'100%'}}/><small>After — editable typography, alignment and contrast treatment</small><SlideView doc={{...doc,pages:doc.pages.map(p=>p.id===page.id?candidate:p)}} pageId={page.id} style={{width:'100%'}}/><small>Check wrapping and overlap before applying. Locked layers are unchanged.</small><button type="button" onClick={()=>{onApply(candidate);setCompare(false)}}>Apply selected finish</button></>}
   </div>
 }
 
