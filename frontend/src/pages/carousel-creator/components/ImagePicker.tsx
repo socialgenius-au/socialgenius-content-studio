@@ -27,13 +27,14 @@ export default function ImagePicker({ onPick, onPickMany }: { onPick: (img: Pick
   const multi = !!onPickMany
   const [ticked, setTicked] = useState<PickedImage[]>([])
   const [assets, setAssets] = useState<Asset[] | null>(null)
+  const [query, setQuery] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const input = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     let live = true
-    assetsApi.list({ file_type: 'image' }).then(r => { if (live) setAssets((r.data as Asset[]).slice(0, 24)) }).catch(() => { if (live) { setAssets([]); setError('Could not load your library.') } })
+    assetsApi.list({ file_type: 'image' }).then(r => { if (live) setAssets((r.data as Asset[])) }).catch(() => { if (live) { setAssets([]); setError('Could not load your library.') } })
     return () => { live = false }
   }, [])
 
@@ -72,8 +73,9 @@ export default function ImagePicker({ onPick, onPickMany }: { onPick: (img: Pick
       {assets && assets.length > 0 && (
         <>
           <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Or choose from your library</p>
-          <div className="grid max-h-40 grid-cols-4 gap-1.5 overflow-y-auto">
-            {assets.map(a => (
+          <input aria-label="Search your media library" placeholder="Search saved images…" value={query} onChange={e=>setQuery(e.target.value)} className="w-full rounded border border-border bg-background p-2 text-sm text-foreground" />
+          <div className="grid max-h-64 grid-cols-4 gap-1.5 overflow-y-auto">
+            {assets.filter(a=>a.original_filename.toLowerCase().includes(query.toLowerCase())).map(a => (
               <button key={a.id} type="button" title={a.original_filename} aria-pressed={multi ? ticked.some(t => t.assetId === a.id) : undefined} onClick={() => { const img = { assetId: a.id, url: storedUrlFor(a), name: a.original_filename }; if (multi) toggle(img); else onPick(img) }} className={`aspect-square overflow-hidden rounded border bg-muted hover:ring-2 hover:ring-primary ${ticked.some(t => t.assetId === a.id) ? 'border-primary ring-2 ring-primary' : 'border-border'}`} data-testid="library-image">
                 <img src={assetsApi.previewUrl(a.file_path)} alt={a.original_filename} className="h-full w-full object-cover" loading="lazy" />
               </button>
