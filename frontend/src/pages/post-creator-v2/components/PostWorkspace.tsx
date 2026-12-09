@@ -65,6 +65,31 @@ const propertyTabs = ['Edit', 'Effects', 'Animate'] as const
 const creativeObjectives = ['Attention','Curiosity','Surprise','Visual attraction','Memorability','Desire','Happiness','Belonging','Aspiration','Empathy','Sophistication','Authority','Authenticity','Approachability','Differentiation','Quality','Affordability','Exclusivity','Trust','Reassurance','Clarity','Simplicity','Education','Problem recognition','Solution confidence','Urgency','Scarcity','Incentive','Engagement','Conversion']
 const creativeTechniques = ['Typography','Colour','Shapes','Composition','Scale','Perspective','Lighting','Focus','Texture','Atmosphere','Depth','Space','Movement','Information graphics','Storytelling']
 
+function ProfessionalPreview({doc,page,onApply}:{doc:PostDocument;page:PostPage;onApply:(p:PostPage)=>void}){
+  const [platform,setPlatform]=useState('Instagram')
+  const [compare,setCompare]=useState(false)
+  const texts=page.elements.filter(e=>e.kind==='text')
+  const small=texts.filter(e=>e.kind==='text'&&e.style.fontSize<.035)
+  const candidate:PostPage={...page,elements:page.elements.map(e=>e.kind==='text'&&!e.locked&&e.style.fontSize<.035?{...e,style:{...e.style,fontSize:.035,fontWeight:Math.max(500,e.style.fontWeight)}}:e)}
+  const target=platform==='TikTok'?'9:16':platform==='Instagram'?'4:5':'1:1'
+  return <div style={{display:'grid',gap:10}}>
+    <strong>Mobile platform preview</strong>
+    <select value={platform} onChange={e=>setPlatform(e.target.value)}>{['Instagram','TikTok','Facebook'].map(p=><option key={p}>{p}</option>)}</select>
+    <small>Suggested format {target}. Current canvas {doc.format.width} × {doc.format.height}. Preview retains current aspect ratio; use Apps to resize.</small>
+    <div style={{maxWidth:320,width:'100%',margin:'auto',background:platform==='TikTok'?'#111':'#fff',color:platform==='TikTok'?'#fff':'#222',border:'5px solid #555',borderRadius:18,overflow:'hidden'}}>
+      <div style={{padding:10,fontWeight:700}}>{platform} · Business profile</div>
+      <SlideView doc={doc} pageId={page.id} style={{width:'100%'}}/>
+      <div style={{padding:10}}>{platform==='Instagram'?'♡  ◯  ➤':platform==='TikTok'?'♡  Comment  Share':'Like · Comment · Share'}</div>
+    </div>
+    <small>Illustrative interface, not a live platform rendering. Check cropping and interface overlays before publishing.</small>
+    <strong>Professional finishing review</strong>
+    <p>{small.length} text layer(s) below suggested mobile readability size (3.5% of shorter canvas side).</p>
+    <small>Review contrast over busy artwork, actual font loading, headline hierarchy, logo, safe margins, CTA and visual journey. These require visual judgment.</small>
+    <button type="button" onClick={()=>setCompare(v=>!v)}>{compare?'Hide comparison':'Preview larger supporting text'}</button>
+    {compare&&<><small>Before</small><SlideView doc={doc} pageId={page.id} style={{width:'100%'}}/><small>After — minimum text size and weight adjustment</small><SlideView doc={{...doc,pages:doc.pages.map(p=>p.id===page.id?candidate:p)}} pageId={page.id} style={{width:'100%'}}/><small>Check wrapping and overlap before applying. Locked layers are unchanged.</small><button type="button" onClick={()=>{onApply(candidate);setCompare(false)}}>Apply text finishing</button></>}
+  </div>
+}
+
 function CreativeStudio({ onImport, ratio }: { onImport: (file: File, layout: string, prompt: string) => Promise<void>; ratio: string }) {
   const [industry,setIndustry] = useState('Restaurants')
   const [product,setProduct] = useState('Biryani')
@@ -73,17 +98,19 @@ function CreativeStudio({ onImport, ratio }: { onImport: (file: File, layout: st
   const [objective,setObjective] = useState('Desire')
   const [character,setCharacter] = useState('Premium and authentic')
   const [techniques,setTechniques] = useState<string[]>(['Lighting','Perspective','Atmosphere'])
+  const [journey,setJourney] = useState('')
+  const [brandFonts,setBrandFonts] = useState('')
   const [layout,setLayout] = useState('')
   const [file,setFile] = useState<File|null>(null)
   const [message,setMessage] = useState('')
   const [busy,setBusy] = useState(false)
-  const prompt = 'Act as a senior art director. Create an exceptional social media post concept. Industry: '+industry+'; product: '+product+'; audience: '+(audience || 'relevant local customers')+'; business goal: '+goal+'; communication objective: '+objective+'; brand character: '+character+'; visual techniques: '+techniques.join(', ')+'; aspect ratio: '+ratio+'. Generate a text-free artwork image, no logos or lettering, with intentional negative space for editable typography. Separately provide only a JSON object in a code block with a layers array (maximum 12). Each layer has text, x, y, width, fontSize, fontWeight, color (hex), align (left/center/right), fontFamily. Geometry is normalized 0 to 1; fontSize is a fraction of the shorter canvas side, 0.015 to 0.2. Use compelling concise headline, supporting copy and CTA; avoid invented prices or claims. Make the layout fit the artwork and leave room for the brand logo.'
+  const prompt = 'Act as a senior art director. Create an exceptional social media post concept. Industry: '+industry+'; product: '+product+'; audience: '+(audience || 'relevant local customers')+'; business goal: '+goal+'; communication objective: '+objective+'; brand character: '+character+'; visual techniques: '+techniques.join(', ')+'; aspect ratio: '+ratio+'. Generate a text-free artwork image, no logos or lettering, with intentional negative space for editable typography. Separately provide a JSON object in a code block with a layers array (maximum 12). Each layer has text, x, y, width, fontSize, fontWeight, color (hex), align (left/center/right), fontFamily. Geometry is normalized 0 to 1; fontSize is a fraction of the shorter canvas side, 0.015 to 0.2. Use compelling concise headline, supporting copy and CTA; avoid invented prices or claims. Make the layout fit the artwork and leave room for the brand logo. Design for mobile readability: prioritize a dominant headline, concise supporting copy, minimum suggested supporting text size 0.035, strong contrast and quiet text areas. Avoid placing text over busy highlights. Keep key content clear of platform overlays. Provide professional finishing recommendations separately after the JSON: hierarchy, contrast, spacing, font loading, visual balance, platform adaptation and psychological journey. Do not add lettering to the artwork.' + ' Psychological journey: '+(journey||'Attention to desire')+'; approved fonts: '+(brandFonts||'Choose appropriate readable fonts')+'.'
   return <div className="sg-creative-studio" style={{display:'grid',gap:10,padding:8}}>
     <strong>AI Creative Studio</strong><small>ChatGPT hybrid workflow · no API calls</small>
     {([{label:'Industry',value:industry,set:setIndustry},{label:'Product / service',value:product,set:setProduct},{label:'Audience',value:audience,set:setAudience},{label:'Business objective',value:goal,set:setGoal},{label:'Brand character',value:character,set:setCharacter}]).map(f=><label key={f.label}>{f.label}<input style={{width:'100%',padding:8}} value={f.value} onChange={e=>f.set(e.target.value)}/></label>)}
     <label>Communication objective<select style={{width:'100%',padding:8}} value={objective} onChange={e=>setObjective(e.target.value)}>{creativeObjectives.map(o=><option key={o}>{o}</option>)}</select></label>
     <details><summary>Visual techniques ({techniques.length})</summary>{creativeTechniques.map(t=><label key={t} style={{display:'flex',gap:8}}><input type="checkbox" checked={techniques.includes(t)} onChange={e=>setTechniques(old=>e.target.checked?[...old,t]:old.filter(v=>v!==t))}/>{t}</label>)}</details>
-    <label>Creative prompt<textarea readOnly rows={7} style={{width:'100%',padding:8}} value={prompt}/></label>
+    <label>Psychological journey<textarea rows={2} value={journey} onChange={e=>setJourney(e.target.value)}/></label><label>Approved brand fonts<input value={brandFonts} onChange={e=>setBrandFonts(e.target.value)}/></label><label>Creative prompt<textarea readOnly rows={7} style={{width:'100%',padding:8}} value={prompt}/></label>
     <button type="button" onClick={()=>void navigator.clipboard.writeText(prompt).then(()=>setMessage('Prompt copied. Paste it into ChatGPT.')).catch(()=>setMessage('Select and copy the prompt manually.'))}>Copy creative prompt</button>
     <a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open ChatGPT ↗</a>
     <strong>Import creative result</strong><small>Save the generated artwork and paste the JSON layout below. Import replaces the working design.</small>
@@ -519,7 +546,7 @@ export default function PostWorkspace({ onProjects, templateRevision = 0, onTemp
 
         </div>
         {(notice || state.notice) && <div className="sg-post-canvas-message" role="status">{notice || state.notice}<button type="button" aria-label="Dismiss message" onClick={() => { setNotice(''); dispatch({ type: 'clearNotice' }) }}>×</button></div>}
-        <div style={{display:"flex",flex:1,minHeight:0,minWidth:0}}><div className="sg-post-stage" style={{flex:1,minWidth:0}} onDoubleClick={()=>showProperties("Edit")}><StageCanvas doc={doc} pageId={page.id} selectedId={state.selectedElementId} selectedIds={state.selectedIds} zoomFactor={zoom / 62} fitHeight cornerHandles dispatch={dispatch}/></div>{previewOpen&&<aside style={{width:"min(35%,320px)",overflow:"auto",padding:10,background:"#211d17"}}><button type="button" onClick={()=>setPreviewOpen(false)}>Close preview</button><p>{doc.format.platformKey} · {doc.format.width} × {doc.format.height}</p><div style={{background:"#fff",color:"#222",borderRadius:8,overflow:"hidden"}}><div style={{padding:8}}>◉ &nbsp; Business profile</div><SlideView doc={doc} pageId={page.id} style={{width:"100%"}}/><div style={{padding:8}}>{doc.format.platformKey==="instagram"?"♡  ◯  ➤":doc.format.platformKey==="linkedin"?"Like · Comment · Repost":"Like · Comment · Share"}</div></div><small>Illustrative platform preview</small></aside>}</div>
+        <div style={{display:"flex",flex:1,minHeight:0,minWidth:0}}><div className="sg-post-stage" style={{flex:1,minWidth:0}} onDoubleClick={()=>showProperties("Edit")}><StageCanvas doc={doc} pageId={page.id} selectedId={state.selectedElementId} selectedIds={state.selectedIds} zoomFactor={zoom / 62} fitHeight cornerHandles dispatch={dispatch}/></div>{previewOpen&&<aside style={{width:"min(35%,320px)",overflow:"auto",padding:10,background:"#211d17"}}><button type="button" onClick={()=>setPreviewOpen(false)}>Close preview</button><ProfessionalPreview doc={doc} page={page} onApply={p=>{dispatch({type:'commitDoc',doc:touch({...doc,pages:doc.pages.map(v=>v.id===p.id?p:v)}),activeSlideId:p.id});setNotice('Text finishing applied. Review layout; undo if needed.')}}/></aside>}</div>
         {selected&&!selected.locked&&guidance&&<section style={{padding:8,background:"#29251e",display:"grid",gap:5}}><div>Design guidance <button type="button" aria-label="Why this recommendation" onClick={()=>setWhy(v=>!v)}>ⓘ</button><button type="button" aria-label="Dismiss guidance" onClick={()=>setGuidance(false)}>×</button></div>{why&&<small>Margins and alignment create visual order and reduce clipping. These suggestions are geometric starting points, not a guarantee of visual balance.</small>}<div style={{display:"flex",gap:8}}>{[.07,Math.max(.07,(1-selected.width)/2)].map((x,i)=>{const y=Math.max(.05,Math.min(selected.y,.95-(typeof selected.height==="number"?selected.height:.15)));const nx=Math.max(0,Math.min(x,1-selected.width));const sample={...page,elements:page.elements.map(e=>e.id===selected.id?{...e,x:nx,y}:e)};return <button type="button" key={i} style={{width:110}} onClick={()=>dispatch({type:"updateElement",id:selected.id,patch:{x:nx,y}})}><SlideView doc={{...doc,pages:[sample]}} pageId={page.id} style={{width:"100%"}}/><small>{i===0?"Align to margin":"Centre horizontally"}</small></button>})}</div></section>}{!guidance&&<button type="button" onClick={()=>setGuidance(true)}>Show design guidance</button>}
         {notes && <label className="sg-post-notes">Project notes<textarea aria-label="Project notes" value={s.workflow.insights.notes} onChange={e => {
           const value = e.target.value
