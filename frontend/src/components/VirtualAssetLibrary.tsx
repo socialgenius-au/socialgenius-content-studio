@@ -140,6 +140,7 @@ export function VirtualAssetLibrary({ kind, onMedia, onReference, onClose }: Pro
     onClose?.()
   })
   return <section className="sg-stock" aria-label="Universal Asset Library">
+    {!onClose && <a className="sg-stock-launch" href="/collage-splitter">Intelligent Collage Splitter</a>}
     <header><h1>Universal Asset Library</h1>{onClose && <button type="button" onClick={onClose}>Close</button>}</header>
     <nav aria-label="Library views">
       <button type="button" aria-pressed={tab === 'search'} onClick={() => setTab('search')}>Discover assets</button>
