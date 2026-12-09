@@ -291,6 +291,30 @@ def validate_document(doc, expected_doc_id: str | None = None) -> tuple[dict, se
 
     if len(ids) > MAX_TOTAL_ELEMENTS:
         errors.append(f"document: has {len(ids)} elements; the limit is {MAX_TOTAL_ELEMENTS}")
+    # Independent platform snapshots share the master identity, but each has its own geometry and element IDs.
+    snapshots = (doc.get("context") or {}).get("platformVersions") if isinstance(doc.get("context"), dict) else None
+    if snapshots is not None:
+        if not isinstance(snapshots, dict) or not set(snapshots).issubset({"Instagram", "Facebook", "TikTok", "LinkedIn", "X"}):
+            errors.append("platformVersions: invalid platform map")
+        else:
+            for platform, snapshot in snapshots.items():
+                path = f"platformVersions.{platform}"
+                if not isinstance(snapshot, dict) or set(snapshot) != {"format", "pages"}:
+                    errors.append(f"{path}: expected format and pages only")
+                    continue
+                if not isinstance(snapshot["pages"], list) or len(snapshot["pages"]) != 1:
+                    errors.append(f"{path}: expected one post page")
+                    continue
+                expected = {"Instagram": (1080, 1350), "Facebook": (1080, 1080), "TikTok": (1080, 1920), "LinkedIn": (1080, 1080), "X": (1600, 900)}[platform]
+                vf = snapshot["format"]
+                if not isinstance(vf, dict) or (vf.get("width"), vf.get("height")) != expected:
+                    errors.append(f"{path}: invalid platform dimensions")
+                    continue
+                try:
+                    _, variant_assets = validate_document({"kind": "post", "schemaVersion": SCHEMA_VERSION, "id": did, "title": doc.get("title"), "format": vf, "pages": snapshot["pages"]})
+                    assets.update(variant_assets)
+                except CarouselValidationError as exc:
+                    errors.extend(f"{path}: {error}" for error in exc.errors)
     _walk_strings(doc, "document", errors)
     if errors:
         raise CarouselValidationError(errors)
