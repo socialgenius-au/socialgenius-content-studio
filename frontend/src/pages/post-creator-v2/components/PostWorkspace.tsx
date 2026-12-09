@@ -67,16 +67,37 @@ const propertyTabs = ['Edit', 'Effects', 'Animate'] as const
 const creativeObjectives = ['Attention','Curiosity','Surprise','Visual attraction','Memorability','Desire','Happiness','Belonging','Aspiration','Empathy','Sophistication','Authority','Authenticity','Approachability','Differentiation','Quality','Affordability','Exclusivity','Trust','Reassurance','Clarity','Simplicity','Education','Problem recognition','Solution confidence','Urgency','Scarcity','Incentive','Engagement','Conversion']
 const creativeTechniques = ['Typography','Colour','Shapes','Composition','Scale','Perspective','Lighting','Focus','Texture','Atmosphere','Depth','Space','Movement','Information graphics','Storytelling']
 
-function ExpandedPreview({doc,pageId,onClose,onSave}:{doc:PostDocument;pageId:string;onClose:()=>void;onSave:(d:PostDocument)=>void}){
+function adaptPreview(doc:PostDocument,platform:string):PostDocument {
+    const target=platform==='TikTok'?'9:16':platform==='Instagram'?'4:5':platform==='X'?'16:9':'1:1'
+    const option=allFormatOptions().find(o=>o.platformLabel.toLowerCase()===platform.toLowerCase()&&o.ratio===target)
+    const dims=platform==='TikTok'?[1080,1920]:platform==='Instagram'?[1080,1350]:platform==='X'?[1600,900]:[1080,1080]
+    const format=option?{platformKey:option.platformKey,formatKey:option.formatKey,width:option.width,height:option.height,ratio:option.ratio}:customFormat(dims[0],dims[1])
+    const resized=resizeDocument(doc,format,'fit')
+    const top=platform==='TikTok'?.10:.04,bottom=platform==='TikTok'?.20:.04,right=platform==='TikTok'?.16:.05
+    return {...resized,pages:resized.pages.map(p=>({...p,elements:p.elements.map(e=>{
+      const original=doc.pages.find(q=>q.id===p.id)?.elements.find(q=>q.id===e.id)
+      if(!original||original.locked)return e
+      if(e.type==='image'&&original.type==='image'&&original.width>=.95&&typeof original.height==='number'&&original.height>=.95)return {...e,x:0,y:0,width:1,height:1,fit:'cover' as const}
+      if(e.type==='text'||e.type==='shape'&&e.name.startsWith('Professional scrim · ')){
+        const width=Math.min(original.width,1-.05-right)
+        const height=e.height==='auto'?Math.max(.04,e.type==='text'?e.style.fontSize*2: .08):e.height
+        return {...e,width,x:Math.max(.05,Math.min(original.x,1-right-width)),y:Math.max(top,Math.min(top+original.y*(1-top-bottom),1-bottom-height))}
+      }
+      return e
+    })}))}
+}
+
+function ExpandedPreview({doc,pageId,platform:initialPlatform,onClose,onSave}:{doc:PostDocument;pageId:string;platform:string;onClose:()=>void;onSave:(d:PostDocument,p:string)=>void}){
   const [draft,dispatch]=useReducer((state:ReturnType<typeof initialState>,action:EditorAction)=>editorReducer(state,action),doc,d=>initialState(structuredClone(d),'',pageId))
+  const [platform,setPlatform]=useState(initialPlatform)
   const [confirm,setConfirm]=useState(false)
-  const close=()=>{if(draft.dirty)setConfirm(true);else onClose()}
+  const close=()=>{if(draft.dirty||platform!==initialPlatform)setConfirm(true);else onClose()}
   return createPortal(<div style={{position:'fixed',inset:0,zIndex:10000,background:'rgba(0,0,0,.78)',display:'grid',placeItems:'center'}} onClick={e=>{if(e.target===e.currentTarget)close()}}>
     <section role="dialog" aria-modal="true" aria-label="Expanded editable preview" style={{width:'min(94vw,1200px)',height:'92dvh',background:'#211d17',color:'#fff5e5',border:'1px solid #c5a05a',borderRadius:12,display:'flex',flexDirection:'column',overflow:'hidden'}}>
-      <header style={{padding:12,display:'flex',gap:12,alignItems:'center',flexWrap:'wrap'}}><strong>Expanded editable preview</strong><small>Double-click text to edit · drag elements to move</small><button type="button" onClick={()=>dispatch({type:'undo'})} disabled={!draft.past.length}>Undo</button><button type="button" onClick={()=>dispatch({type:'redo'})} disabled={!draft.future.length}>Redo</button><button type="button" onClick={()=>onSave(draft.doc)}>Save changes</button><button type="button" onClick={close}>Close ×</button></header>
+      <header style={{padding:12,display:'flex',gap:12,alignItems:'center',flexWrap:'wrap'}}><strong>Expanded editable preview</strong><label>Platform <select value={platform} onChange={e=>{const p=e.target.value;dispatch({type:'commitDoc',doc:adaptPreview(draft.doc,p),activeSlideId:pageId});setPlatform(p)}}>{['Instagram','Facebook','TikTok','LinkedIn','X'].map(p=><option key={p}>{p}</option>)}</select></label><small>{draft.doc.format.width} × {draft.doc.format.height}</small><small>Double-click text to edit · drag elements to move</small><button type="button" onClick={()=>dispatch({type:'undo'})} disabled={!draft.past.length}>Undo</button><button type="button" onClick={()=>dispatch({type:'redo'})} disabled={!draft.future.length}>Redo</button><button type="button" onClick={()=>onSave(draft.doc,platform)}>Save changes</button><button type="button" onClick={close}>Close ×</button></header>
       <div style={{flex:1,minHeight:0,minWidth:0,position:'relative',overflow:'hidden',display:'flex'}}><div className="sg-post-stage" style={{flex:1,minHeight:0,minWidth:0}}><StageCanvas doc={draft.doc} pageId={pageId} selectedId={draft.selectedElementId} selectedIds={draft.selectedIds} fitHeight cornerHandles dispatch={dispatch}/></div></div>
       {draft.notice&&<small style={{padding:8}}>{draft.notice}</small>}
-      {confirm&&<div style={{padding:16,background:'#352b1c',display:'flex',gap:12,alignItems:'center',flexWrap:'wrap'}}><strong>Save your preview changes?</strong><button type="button" onClick={()=>onSave(draft.doc)}>Save changes</button><button type="button" onClick={onClose}>Discard changes</button><button type="button" onClick={()=>setConfirm(false)}>Continue editing</button></div>}
+      {confirm&&<div style={{padding:16,background:'#352b1c',display:'flex',gap:12,alignItems:'center',flexWrap:'wrap'}}><strong>Save your preview changes?</strong><button type="button" onClick={()=>onSave(draft.doc,platform)}>Save changes</button><button type="button" onClick={onClose}>Discard changes</button><button type="button" onClick={()=>setConfirm(false)}>Continue editing</button></div>}
     </section>
   </div>,document.body)
 }
@@ -120,26 +141,9 @@ function ProfessionalPreview({doc,page,onApply,onAdapt}:{doc:PostDocument;page:P
   },[page,doc.format.width,doc.format.height,finish,scrim])
   const target=platform==='TikTok'?'9:16':platform==='Instagram'?'4:5':platform==='X'?'16:9':'1:1'
   const [safe,setSafe]=useState(true)
-  const adapted=useMemo(()=>{
-    const option=allFormatOptions().find(o=>o.platformLabel.toLowerCase()===platform.toLowerCase()&&o.ratio===target)
-    const dims=platform==='TikTok'?[1080,1920]:platform==='Instagram'?[1080,1350]:platform==='X'?[1600,900]:[1080,1080]
-    const format=option?{platformKey:option.platformKey,formatKey:option.formatKey,width:option.width,height:option.height,ratio:option.ratio}:customFormat(dims[0],dims[1])
-    const resized=resizeDocument(doc,format,'fit')
-    const top=platform==='TikTok'?.10:.04,bottom=platform==='TikTok'?.20:.04,right=platform==='TikTok'?.16:.05
-    return {...resized,pages:resized.pages.map(p=>({...p,elements:p.elements.map(e=>{
-      const original=doc.pages.find(q=>q.id===p.id)?.elements.find(q=>q.id===e.id)
-      if(!original||original.locked)return e
-      if(e.type==='image'&&original.type==='image'&&original.width>=.95&&typeof original.height==='number'&&original.height>=.95)return {...e,x:0,y:0,width:1,height:1,fit:'cover' as const}
-      if(e.type==='text'||e.type==='shape'&&e.name.startsWith('Professional scrim · ')){
-        const width=Math.min(original.width,1-.05-right)
-        const height=e.height==='auto'?Math.max(.04,e.type==='text'?e.style.fontSize*2: .08):e.height
-        return {...e,width,x:Math.max(.05,Math.min(original.x,1-right-width)),y:Math.max(top,Math.min(top+original.y*(1-top-bottom),1-bottom-height))}
-      }
-      return e
-    })}))}
-  },[doc,platform,target])
+  const adapted=useMemo(()=>adaptPreview(doc,platform),[doc,platform])
   return <div style={{display:'grid',gap:10}}>
-    <strong>Mobile platform preview</strong><button type="button" onClick={()=>setExpanded(true)}>Expand &amp; Edit</button>{expanded&&<ExpandedPreview doc={adapted} pageId={page.id} onClose={()=>setExpanded(false)} onSave={d=>{onAdapt(d);setExpanded(false)}}/>}
+    <strong>Mobile platform preview</strong><button type="button" onClick={()=>setExpanded(true)}>Expand &amp; Edit</button>{expanded&&<ExpandedPreview doc={adapted} pageId={page.id} platform={platform} onClose={()=>setExpanded(false)} onSave={(d,p)=>{onAdapt(d);setPlatform(p);setExpanded(false)}}/>}
     <select value={platform} onChange={e=>setPlatform(e.target.value)}>{['Instagram','Facebook','TikTok','LinkedIn','X'].map(p=><option key={p}>{p}</option>)}</select>
     <small>Adapted format {target} · {adapted.format.width} × {adapted.format.height}. Original canvas unchanged until applied.</small>
     <div style={{maxWidth:480,width:'100%',margin:'auto',background:platform==='TikTok'?'#111':'#fff',color:platform==='TikTok'?'#fff':'#222',border:'5px solid #555',borderRadius:18,overflow:'hidden'}}>
