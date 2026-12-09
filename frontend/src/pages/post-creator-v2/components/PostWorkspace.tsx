@@ -74,7 +74,12 @@ function adaptPreview(doc:PostDocument,platform:string):PostDocument {
     const format=option?{platformKey:option.platformKey,formatKey:option.formatKey,width:option.width,height:option.height,ratio:option.ratio}:customFormat(dims[0],dims[1])
     const resized=resizeDocument(doc,format,'fit')
     const top=platform==='TikTok'?.10:.04,bottom=platform==='TikTok'?.20:.04,right=platform==='TikTok'?.16:.05
-    return {...resized,pages:resized.pages.map(p=>{const elements=p.elements.map(e=>{
+    return {...resized,pages:resized.pages.map(p=>{
+      const masterPage=doc.pages.find(q=>q.id===p.id)
+      const hero=masterPage?.elements.find(e=>e.type==='image'&&e.visible&&e.width>=.95&&typeof e.height==='number'&&e.height>=.95)
+      // Preserve the complete hero photograph; extend the canvas with a darkened cover of the same image.
+      const background:PostPage['background']=hero?.type==='image'?{kind:'image',source:hero.source,fit:'cover',focal:hero.focal,adjust:{...hero.adjust,blur:.035,brightness:48},overlay:{color:'#17110C',opacity:.48}}:p.background
+      const elements=p.elements.map(e=>{
       const original=doc.pages.find(q=>q.id===p.id)?.elements.find(q=>q.id===e.id)
       if(!original||original.locked)return e
       if(e.type==='image'&&original.type==='image'&&original.width>=.95&&typeof original.height==='number'&&original.height>=.95)return {...e,fit:'contain' as const}
@@ -91,7 +96,7 @@ function adaptPreview(doc:PostDocument,platform:string):PostDocument {
     for(const e of texts){if(e.type!=='text')continue;const font=typeof e.style.fontFamily==='string'?e.style.fontFamily:e.style.fontFamily.fallback;const size=e.style.fontSize*short; if(ctx)ctx.font=e.style.fontWeight+' '+size+'px '+JSON.stringify(font);const lines=e.content.split('\n').reduce((n,line)=>n+Math.max(1,Math.ceil((ctx?.measureText(line).width??line.length*size*.6)/(e.width*format.width*.85))),0);heights.set(e.id,Math.max(typeof e.height==='number'?e.height:0,lines*size*Math.max(1.2,e.style.lineHeight)/format.height+.012))}
     const gap=.012,available=1-top-bottom;const total=texts.reduce((n,e)=>n+(heights.get(e.id)??0),0);const scale=Math.min(1,Math.max(.1,(available-gap*Math.max(0,texts.length-1))/Math.max(total,.001)));let cursor=top;
     const placed=new Map<string,{y:number;h:number}>();for(let i=0;i<texts.length;i++){const e=texts[i];const h=(heights.get(e.id)??0)*scale;const remaining=texts.slice(i+1).reduce((n,v)=>n+(heights.get(v.id)??0)*scale+gap,0);const y=Math.max(cursor,Math.min(e.y,1-bottom-h-remaining));placed.set(e.id,{y,h});cursor=y+h+gap}
-    return {...p,elements:elements.map(e=>{const pos=placed.get(e.id);if(e.type==='text'&&pos)return {...e,y:pos.y,height:'auto' as const,style:{...e.style,fontSize:e.style.fontSize*scale}};if(e.type==='shape'&&e.name.startsWith('Professional scrim · ')&&!e.locked){const id=e.name.slice('Professional scrim · '.length);const t=placed.get(id);if(t)return {...e,y:Math.max(0,t.y-.015),height:Math.min(1-Math.max(0,t.y-.015),t.h+.03)}}return e})}
+    return {...p,background,elements:elements.map(e=>{const pos=placed.get(e.id);if(e.type==='text'&&pos)return {...e,y:pos.y,height:'auto' as const,style:{...e.style,fontSize:e.style.fontSize*scale,...(hero?{shadow:{color:'#000000',blur:.006,offsetX:0,offsetY:.002}}:{})}};if(e.type==='shape'&&e.name.startsWith('Professional scrim · ')&&!e.locked){const id=e.name.slice('Professional scrim · '.length);const t=placed.get(id);if(t)return {...e,y:Math.max(0,t.y-.015),height:Math.min(1-Math.max(0,t.y-.015),t.h+.03)}}return e})}
     })}
 }
 
@@ -166,17 +171,18 @@ function ProfessionalPreview({doc,page,onApply,onAdapt}:{doc:PostDocument;page:P
   },[page,doc.format.width,doc.format.height,finish,scrim])
   const target=platform==='TikTok'?'9:16':platform==='Instagram'?'4:5':platform==='X'?'16:9':'1:1'
   const [safe,setSafe]=useState(true)
-  const adapted=useMemo(()=>previewVersion(doc,platform),[doc,platform])
+  const [regenerate,setRegenerate]=useState(false)
+  const adapted=useMemo(()=>regenerate?adaptPreview(doc,platform):previewVersion(doc,platform),[doc,platform,regenerate])
   return <div style={{display:'grid',gap:10}}>
-    <strong>Mobile platform preview</strong><button type="button" onClick={()=>setExpanded(true)}>Expand &amp; Edit</button>{expanded&&<ExpandedPreview doc={adapted} master={doc} pageId={page.id} platform={platform} onClose={()=>setExpanded(false)} onSave={(d,p)=>{onAdapt(saveVersions(doc,d));setPlatform(p);setExpanded(false)}}/>}
-    <select value={platform} onChange={e=>setPlatform(e.target.value)}>{['Instagram','Facebook','TikTok','LinkedIn','X'].map(p=><option key={p}>{p}</option>)}</select>
+    <strong>Mobile platform preview</strong><button type="button" onClick={()=>setExpanded(true)}>Expand &amp; Edit</button>{expanded&&<ExpandedPreview doc={adapted} master={doc} pageId={page.id} platform={platform} onClose={()=>setExpanded(false)} onSave={(d,p)=>{onAdapt(saveVersions(doc,d));setRegenerate(false);setPlatform(p);setExpanded(false)}}/>}
+    <select value={platform} onChange={e=>{setRegenerate(false);setPlatform(e.target.value)}}>{['Instagram','Facebook','TikTok','LinkedIn','X'].map(p=><option key={p}>{p}</option>)}</select>
     <small>Adapted format {target} · {adapted.format.width} × {adapted.format.height}. Master canvas remains unchanged. {savedVersions(doc)[platform]?'Saved version':'Unsaved preview'}.</small>
     <div style={{maxWidth:480,width:'100%',margin:'auto',background:platform==='TikTok'?'#111':'#fff',color:platform==='TikTok'?'#fff':'#222',border:'5px solid #555',borderRadius:18,overflow:'hidden'}}>
       <div style={{padding:10,fontWeight:700}}>{platform} · Business profile</div>
       <div style={{position:'relative'}}><SlideView doc={adapted} pageId={page.id} style={{width:'100%'}}/>{safe&&<div style={{position:'absolute',top:platform==='TikTok'?'10%':'4%',bottom:platform==='TikTok'?'20%':'4%',left:'5%',right:platform==='TikTok'?'16%':'5%',border:'1px dashed #E5B96B',pointerEvents:'none'}}/>}</div>
       <div style={{padding:10}}>{platform==='Instagram'?'♡  ◯  ➤':platform==='TikTok'?'♡  Comment  Share':'Like · Comment · Share'}</div>
     </div>
-    <label><input type="checkbox" checked={safe} onChange={e=>setSafe(e.target.checked)}/> Show suggested safe area</label><button type="button" onClick={()=>{onAdapt(saveVersions(doc,{[platform]:{format:adapted.format,pages:adapted.pages}}))}}>Save platform version</button><small>Approximate platform interface and safe areas. Review crop, locked elements and text overlap before publishing.</small>
+    <label><input type="checkbox" checked={safe} onChange={e=>setSafe(e.target.checked)}/> Show suggested safe area</label><button type="button" onClick={()=>{onAdapt(saveVersions(doc,{[platform]:{format:adapted.format,pages:adapted.pages}}))}} >Save platform version</button><button type="button" onClick={()=>setRegenerate(true)}>Re-adapt from master</button><small>Approximate platform interface and safe areas. Review crop, locked elements and text overlap before publishing.</small>
     <strong>Professional Finish · local design intelligence</strong>
     <p>{small.length} text layer(s) below suggested mobile readability size (3.5% of shorter canvas side).</p>
     <small>Review contrast over busy artwork, actual font loading, headline hierarchy, logo, safe margins, CTA and visual journey. These require visual judgment.</small>
