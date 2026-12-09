@@ -101,6 +101,14 @@ function Editor({ server, onCreate, onOpen }: { server: CarouselServer; onCreate
   }
   const [busy, setBusy] = useState(false)
   const formats = allFormatOptions()
+  const recommended = ['Instagram','Facebook','TikTok','LinkedIn','X'].flatMap(platform=>{
+    const options=formats.filter(f=>f.platformLabel.toLowerCase()===platform.toLowerCase())
+    const ratio=platform==='Instagram'?'4:5':platform==='TikTok'?'9:16':platform==='X'?'16:9':'1:1'
+    const f=options.find(p=>p.ratio===ratio&&/feed|photo|post/i.test(p.label)&&!/story|reel|video|cover|profile/i.test(p.label))??options.find(p=>p.ratio===ratio)??options[0]
+    return f?[f]:[]
+  })
+  const advancedFormats=formats.filter(f=>!recommended.includes(f))
+  const [advancedPreview,setAdvancedPreview]=useState(false)
   const [targets,setTargets] = useState<string[]>([])
   const [previewKey,setPreviewKey] = useState('')
   const [previewPage,setPreviewPage] = useState(0)
@@ -221,7 +229,7 @@ function Editor({ server, onCreate, onOpen }: { server: CarouselServer; onCreate
     </div>}
     <div className="sg-new-post-main"><PostWorkspace onProjects={() => setDialog('projects')} templateRevision={templateRevision} onTemplateSelected={setSelectedTemplate} selectedTemplateId={selectedTemplate?.id ?? null}/></div>
     {dialog === 'preview' && <PostDialog title="Social media preview" onClose={()=>setDialog(null)}>
-      <label>Platform and placement<select value={previewKey} onChange={e=>setPreviewKey(e.target.value)}><option value="">Current format</option>{formats.map(f=><option key={formatKey(f)} value={formatKey(f)}>{f.platformLabel} · {f.label}</option>)}</select></label>
+      <label>Platform and placement<select value={previewKey} onChange={e=>setPreviewKey(e.target.value)}><option value="">Current format</option>{(advancedPreview?formats:formats.filter(f=>recommended.includes(f)||formatKey(f)===previewKey)).map(f=><option key={formatKey(f)} value={formatKey(f)}>{f.platformLabel} · {f.label}</option>)}</select></label><label><input type="checkbox" checked={advancedPreview} onChange={e=>setAdvancedPreview(e.target.checked)}/> Show advanced sizes</label>
       <div style={{background:'#fff',color:'#171717',borderRadius:14,overflow:'hidden',maxWidth:380,margin:'12px auto',border:'1px solid #aaa'}}>
         <div style={{padding:12,fontWeight:700}}>{previewFormat?.platformLabel||previewDoc.format.platformKey} · Feed preview</div>
         <div style={{padding:10}}>● Social Genius · Sponsored preview</div>
@@ -234,7 +242,7 @@ function Editor({ server, onCreate, onOpen }: { server: CarouselServer; onCreate
     </PostDialog>}
     {dialog === 'platforms' && <PostDialog title="Save or export platform versions" onClose={()=>setDialog(null)}>
       <p>Select placements, or leave all unchecked to save the current format. Fit preserves proportions; review each version before publishing.</p>
-      <div style={{maxHeight:300,overflow:'auto'}}>{formats.map(f=><label key={formatKey(f)} style={{display:'flex',gap:8,alignItems:'center'}}><input type="checkbox" checked={targets.includes(formatKey(f))} onChange={e=>setTargets(old=>e.target.checked?[...old,formatKey(f)]:old.filter(k=>k!==formatKey(f)))}/>{f.platformLabel} · {f.label} · {f.width} × {f.height}</label>)}</div>
+      <div style={{maxHeight:300,overflow:'auto'}}>{recommended.map(f=><label key={formatKey(f)} style={{display:'flex',gap:8,alignItems:'center'}}><input type="checkbox" checked={targets.includes(formatKey(f))} onChange={e=>setTargets(old=>e.target.checked?[...old,formatKey(f)]:old.filter(k=>k!==formatKey(f)))}/>{f.platformLabel} · {f.label} · {f.width} × {f.height}</label>)}<details><summary>Advanced sizes</summary>{advancedFormats.map(f=><label key={formatKey(f)} style={{display:'flex',gap:8,alignItems:'center'}}><input type="checkbox" checked={targets.includes(formatKey(f))} onChange={e=>setTargets(old=>e.target.checked?[...old,formatKey(f)]:old.filter(k=>k!==formatKey(f)))}/>{f.platformLabel} · {f.label} · {f.width} × {f.height}</label>)}</details></div>
       <button type="button" disabled={busy} onClick={()=>void saveVariants('project')}>Save editable project versions</button>
       <button type="button" disabled={busy} onClick={()=>void saveVariants('export')}>Download ready-to-post versions</button>
       {notice&&<p role="status">{notice}</p>}
@@ -242,7 +250,7 @@ function Editor({ server, onCreate, onOpen }: { server: CarouselServer; onCreate
     {dialog === 'export' && <PostDialog title="Export design" onClose={() => setDialog(null)}><BrandTokensContext.Provider value={s.tokens}><ExportPanel doc={s.doc} activeIndex={activeIndex}/></BrandTokensContext.Provider></PostDialog>}
     {dialog === 'projects' && <PostDialog title="Projects" onClose={() => setDialog(null)}><label className="sg-post-project-name">Current project name<input value={s.doc.title} maxLength={80} onChange={e => s.updateBrief({ title: e.target.value })}/></label><ProjectList server={server} onCreate={() => ensureSaved(onCreate)} onOpen={id => ensureSaved(() => onOpen(id))}/></PostDialog>}
     {dialog === 'template' && <PostDialog title="Save as template" onClose={() => setDialog(null)}><form className="sg-new-post-template-form" onSubmit={e => { e.preventDefault(); void saveTemplate() }}>
-      <details><summary>Platform versions (optional)</summary><p>Leave unchecked for current format only.</p><div style={{maxHeight:220,overflow:'auto'}}>{formats.map(f=><label key={formatKey(f)} style={{display:'flex',gap:8}}><input type="checkbox" checked={targets.includes(formatKey(f))} onChange={e=>setTargets(old=>e.target.checked?[...old,formatKey(f)]:old.filter(k=>k!==formatKey(f)))}/>{f.platformLabel} · {f.label} · {f.width} × {f.height}</label>)}</div></details>
+      <details><summary>Platform versions (optional)</summary><p>Leave unchecked for current format only.</p><div style={{maxHeight:220,overflow:'auto'}}>{recommended.map(f=><label key={formatKey(f)} style={{display:'flex',gap:8}}><input type="checkbox" checked={targets.includes(formatKey(f))} onChange={e=>setTargets(old=>e.target.checked?[...old,formatKey(f)]:old.filter(k=>k!==formatKey(f)))}/>{f.platformLabel} · {f.label} · {f.width} × {f.height}</label>)}<details><summary>Advanced sizes</summary>{advancedFormats.map(f=><label key={formatKey(f)} style={{display:'flex',gap:8}}><input type="checkbox" checked={targets.includes(formatKey(f))} onChange={e=>setTargets(old=>e.target.checked?[...old,formatKey(f)]:old.filter(k=>k!==formatKey(f)))}/>{f.platformLabel} · {f.label} · {f.width} × {f.height}</label>)}</details></div></details>
       <label>Template name<input autoFocus required maxLength={120} value={templateName} onChange={e => { setTemplateName(e.target.value); setNameConflict([]) }}/></label>
       {notice && <p role="alert">{notice}</p>}
       <label>Industries (optional, comma separated)<input maxLength={180} value={templateIndustries} onChange={e => setTemplateIndustries(e.target.value)} placeholder="Restaurants, Catering, Retail"/></label>
