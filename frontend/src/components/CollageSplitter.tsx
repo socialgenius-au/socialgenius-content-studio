@@ -24,6 +24,18 @@ function spans(data: Uint8ClampedArray, w: number, h: number, vertical: boolean)
   }
   return out
 }
+type Rect = [number,number,number,number]
+function detect(ctx:CanvasRenderingContext2D,x:number,y:number,w:number,h:number,depth=0):Rect[]{
+  if(depth>=6||w<64||h<64)return [[x,y,w,h]]
+  const pixels=ctx.getImageData(x,y,w,h).data
+  const xs=spans(pixels,w,h,true),ys=spans(pixels,w,h,false)
+  if(xs.length>1||ys.length>1){
+    const out:Rect[]=[]
+    for(const [a,b] of ys.length?ys:[[0,h]])for(const [c,d] of xs.length?xs:[[0,w]])out.push(...detect(ctx,x+c,y+a,d-c,b-a,depth+1))
+    return out
+  }
+  return [[x,y,w,h]]
+}
 function grid(n:number,count:number,gap:number):Span[]{
   return Array.from({length:count},(_,i)=>[Math.round(i*n/count)+(i?Math.ceil(gap/2):0),Math.round((i+1)*n/count)-(i<count-1?Math.floor(gap/2):0)])
 }
@@ -42,7 +54,7 @@ export default function CollageSplitter(){
       try{
         if(img.width*img.height>24000000)throw Error('Image exceeds 24 megapixels.')
         const c=source.current!;c.width=img.width;c.height=img.height;c.getContext('2d')!.drawImage(img,0,0)
-        setBase(file.name.replace(/\.[^.]+$/,'').replace(/[^a-zA-Z0-9_-]/g,'_').slice(0,80)||'collage');setReady(true)
+        setBase(file.name.replace(/\.[^.]+$/,'').replace(/[^a-zA-Z0-9_-]/g,'_').slice(0,80)||'collage');setRows(1);setCols(1);setGap(0);setReady(true)
       }finally{img.close()}
     }catch(e){setStatus(String(e))}finally{setBusy(false)}
   }
@@ -51,17 +63,22 @@ export default function CollageSplitter(){
     const made:Tile[]=[]
     try{
       const c=source.current!,ctx=c.getContext('2d')!,w=c.width,h=c.height
-      const pixels=auto?ctx.getImageData(0,0,w,h).data:null
-      const xs=pixels?spans(pixels,w,h,true):grid(w,cols,gap),ys=pixels?spans(pixels,w,h,false):grid(h,rows,gap)
-      if(xs.length*ys.length<2||xs.length*ys.length>100)throw Error('No reliable grid detected. Use manual rows, columns and separator width.')
-      for(const [y,b] of ys)for(const [x,r] of xs){
-        if(r<=x||b<=y)throw Error('Separator is too wide.')
-        const tile=document.createElement('canvas');tile.width=r-x;tile.height=b-y
-        tile.getContext('2d')!.putImageData(ctx.getImageData(x,y,r-x,b-y),0,0)
-        const blob=await new Promise<Blob>((resolve,reject)=>tile.toBlob(v=>v?resolve(v):reject(Error('PNG encoding failed')),'image/png'))
-        made.push({name:base+'_'+String(made.length+1).padStart(2,'0')+'.png',url:URL.createObjectURL(blob),blob,width:r-x,height:b-y})
+      const xs=grid(w,cols,gap),ys=grid(h,rows,gap)
+      const rects:Rect[]=auto?detect(ctx,0,0,w,h):ys.flatMap(([y,b])=>xs.map(([x,r]):Rect=>[x,y,r-x,b-y]))
+      if(rects.length<2||rects.length>100)throw Error('No reliable rectangular separators detected. This collage may have diagonal or overlapping panels. Use a regular collage or manually choose a grid.')
+      if(auto){
+        const bands=new Set(rects.map(r=>r[1]))
+        const counts=Array.from(bands).map(y=>rects.filter(r=>r[1]===y).length)
+        if(counts.every(n=>n===counts[0])&&bands.size*counts[0]===rects.length){setRows(bands.size);setCols(counts[0])}
       }
-      setTiles(made);setSelected(made.map((_,i)=>i));setStatus(made.length+' images extracted at native pixel dimensions.')
+      for(const [x,y,tw,th] of rects){
+        if(tw<=0||th<=0)throw Error('Separator is too wide.')
+        const tile=document.createElement('canvas');tile.width=tw;tile.height=th
+        tile.getContext('2d')!.putImageData(ctx.getImageData(x,y,tw,th),0,0)
+        const blob=await new Promise<Blob>((resolve,reject)=>tile.toBlob(v=>v?resolve(v):reject(Error('PNG encoding failed')),'image/png'))
+        made.push({name:base+'_'+String(made.length+1).padStart(2,'0')+'.png',url:URL.createObjectURL(blob),blob,width:tw,height:th})
+      }
+      setTiles(made);setSelected(made.map((_,i)=>i));setStatus(made.length+' images extracted at native pixel dimensions. Review boundaries before saving; diagonal panels are not automatically separated.')
     }catch(e){made.forEach(t=>URL.revokeObjectURL(t.url));setStatus(String(e))}finally{setBusy(false)}
   }
   async function save(){
