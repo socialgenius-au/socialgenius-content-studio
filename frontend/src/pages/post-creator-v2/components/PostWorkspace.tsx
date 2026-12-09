@@ -65,7 +65,7 @@ const propertyTabs = ['Edit', 'Effects', 'Animate'] as const
 const creativeObjectives = ['Attention','Curiosity','Surprise','Visual attraction','Memorability','Desire','Happiness','Belonging','Aspiration','Empathy','Sophistication','Authority','Authenticity','Approachability','Differentiation','Quality','Affordability','Exclusivity','Trust','Reassurance','Clarity','Simplicity','Education','Problem recognition','Solution confidence','Urgency','Scarcity','Incentive','Engagement','Conversion']
 const creativeTechniques = ['Typography','Colour','Shapes','Composition','Scale','Perspective','Lighting','Focus','Texture','Atmosphere','Depth','Space','Movement','Information graphics','Storytelling']
 
-function ProfessionalPreview({doc,page,onApply}:{doc:PostDocument;page:PostPage;onApply:(p:PostPage)=>void}){
+function ProfessionalPreview({doc,page,onApply,onAdapt}:{doc:PostDocument;page:PostPage;onApply:(p:PostPage)=>void;onAdapt:(d:PostDocument)=>void}){
   const [platform,setPlatform]=useState('Instagram')
   const [compare,setCompare]=useState(false)
   const [finish,setFinish]=useState('Editorial')
@@ -102,16 +102,35 @@ function ProfessionalPreview({doc,page,onApply}:{doc:PostDocument;page:PostPage;
     })}
   },[page,doc.format.width,doc.format.height,finish,scrim])
   const target=platform==='TikTok'?'9:16':platform==='Instagram'?'4:5':platform==='X'?'16:9':'1:1'
+  const [safe,setSafe]=useState(true)
+  const adapted=useMemo(()=>{
+    const option=allFormatOptions().find(o=>o.platformLabel.toLowerCase()===platform.toLowerCase()&&o.ratio===target)
+    const dims=platform==='TikTok'?[1080,1920]:platform==='Instagram'?[1080,1350]:platform==='X'?[1600,900]:[1080,1080]
+    const format=option?{platformKey:option.platformKey,formatKey:option.formatKey,width:option.width,height:option.height,ratio:option.ratio}:customFormat(dims[0],dims[1])
+    const resized=resizeDocument(doc,format,'fit')
+    const top=platform==='TikTok'?.10:.04,bottom=platform==='TikTok'?.20:.04,right=platform==='TikTok'?.16:.05
+    return {...resized,pages:resized.pages.map(p=>({...p,elements:p.elements.map(e=>{
+      const original=doc.pages.find(q=>q.id===p.id)?.elements.find(q=>q.id===e.id)
+      if(!original||original.locked)return e
+      if(e.type==='image'&&original.type==='image'&&original.width>=.95&&typeof original.height==='number'&&original.height>=.95)return {...e,x:0,y:0,width:1,height:1,fit:'cover' as const}
+      if(e.type==='text'||e.type==='shape'&&e.name.startsWith('Professional scrim · ')){
+        const width=Math.min(original.width,1-.05-right)
+        const height=e.height==='auto'?Math.max(.04,e.type==='text'?e.style.fontSize*2: .08):e.height
+        return {...e,width,x:Math.max(.05,Math.min(original.x,1-right-width)),y:Math.max(top,Math.min(top+original.y*(1-top-bottom),1-bottom-height))}
+      }
+      return e
+    })}))}
+  },[doc,platform,target])
   return <div style={{display:'grid',gap:10}}>
     <strong>Mobile platform preview</strong>
     <select value={platform} onChange={e=>setPlatform(e.target.value)}>{['Instagram','Facebook','TikTok','LinkedIn','X'].map(p=><option key={p}>{p}</option>)}</select>
-    <small>Suggested format {target}. Current canvas {doc.format.width} × {doc.format.height}. Preview retains current aspect ratio; use Apps to resize.</small>
+    <small>Adapted format {target} · {adapted.format.width} × {adapted.format.height}. Original canvas unchanged until applied.</small>
     <div style={{maxWidth:480,width:'100%',margin:'auto',background:platform==='TikTok'?'#111':'#fff',color:platform==='TikTok'?'#fff':'#222',border:'5px solid #555',borderRadius:18,overflow:'hidden'}}>
       <div style={{padding:10,fontWeight:700}}>{platform} · Business profile</div>
-      <SlideView doc={doc} pageId={page.id} style={{width:'100%'}}/>
+      <div style={{position:'relative'}}><SlideView doc={adapted} pageId={page.id} style={{width:'100%'}}/>{safe&&<div style={{position:'absolute',top:platform==='TikTok'?'10%':'4%',bottom:platform==='TikTok'?'20%':'4%',left:'5%',right:platform==='TikTok'?'16%':'5%',border:'1px dashed #E5B96B',pointerEvents:'none'}}/>}</div>
       <div style={{padding:10}}>{platform==='Instagram'?'♡  ◯  ➤':platform==='TikTok'?'♡  Comment  Share':'Like · Comment · Share'}</div>
     </div>
-    <small>Illustrative interface, not a live platform rendering. Check cropping and interface overlays before publishing.</small>
+    <label><input type="checkbox" checked={safe} onChange={e=>setSafe(e.target.checked)}/> Show suggested safe area</label><button type="button" onClick={()=>{if(window.confirm('Apply this platform format to the current project? Save a separate copy first if you need both versions.'))onAdapt(adapted)}}>Apply platform adaptation</button><small>Approximate platform interface and safe areas. Review crop, locked elements and text overlap before publishing.</small>
     <strong>Professional Finish · local design intelligence</strong>
     <p>{small.length} text layer(s) below suggested mobile readability size (3.5% of shorter canvas side).</p>
     <small>Review contrast over busy artwork, actual font loading, headline hierarchy, logo, safe margins, CTA and visual journey. These require visual judgment.</small>
@@ -578,7 +597,7 @@ export default function PostWorkspace({ onProjects, templateRevision = 0, onTemp
 
         </div>
         {(notice || state.notice) && <div className="sg-post-canvas-message" role="status">{notice || state.notice}<button type="button" aria-label="Dismiss message" onClick={() => { setNotice(''); dispatch({ type: 'clearNotice' }) }}>×</button></div>}
-        <div style={{display:"flex",flex:1,minHeight:0,minWidth:0}}><div className="sg-post-stage" style={{flex:1,minWidth:0}} onDoubleClick={()=>showProperties("Edit")}><StageCanvas doc={doc} pageId={page.id} selectedId={state.selectedElementId} selectedIds={state.selectedIds} zoomFactor={zoom / 62} fitHeight cornerHandles dispatch={dispatch}/></div>{previewOpen&&<aside style={{width:previewWidth,maxWidth:"65%",flexShrink:0,position:"relative",overflow:"auto",padding:12,background:"#211d17"}}><div role="separator" aria-label="Resize live preview" aria-orientation="vertical" aria-valuemin={220} aria-valuemax={720} aria-valuenow={previewWidth} tabIndex={0} title="Drag to resize; double-click to reset" style={{position:'absolute',left:0,top:0,bottom:0,width:8,cursor:'col-resize',touchAction:'none',zIndex:20,background:'rgba(190,150,70,.25)'}} onDoubleClick={()=>setPreviewWidth(320)} onKeyDown={e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();setPreviewWidth(w=>Math.max(220,Math.min(720,w+(e.key==='ArrowLeft'?24:-24))))}}} onPointerDown={e=>{e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId)}} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId)){const right=e.currentTarget.parentElement?.getBoundingClientRect().right??e.clientX;setPreviewWidth(Math.max(220,Math.min(720,right-e.clientX)))}}} onPointerUp={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId)}}/><button type="button" onClick={()=>setPreviewOpen(false)}>Close preview</button><ProfessionalPreview doc={doc} page={page} onApply={p=>{dispatch({type:'commitDoc',doc:touch({...doc,pages:doc.pages.map(v=>v.id===p.id?p:v)}),activeSlideId:p.id});setNotice('Text finishing applied. Review layout; undo if needed.')}}/></aside>}</div>
+        <div style={{display:"flex",flex:1,minHeight:0,minWidth:0}}><div className="sg-post-stage" style={{flex:1,minWidth:0}} onDoubleClick={()=>showProperties("Edit")}><StageCanvas doc={doc} pageId={page.id} selectedId={state.selectedElementId} selectedIds={state.selectedIds} zoomFactor={zoom / 62} fitHeight cornerHandles dispatch={dispatch}/></div>{previewOpen&&<aside style={{width:previewWidth,maxWidth:"65%",flexShrink:0,position:"relative",overflow:"auto",padding:12,background:"#211d17"}}><div role="separator" aria-label="Resize live preview" aria-orientation="vertical" aria-valuemin={220} aria-valuemax={720} aria-valuenow={previewWidth} tabIndex={0} title="Drag to resize; double-click to reset" style={{position:'absolute',left:0,top:0,bottom:0,width:8,cursor:'col-resize',touchAction:'none',zIndex:20,background:'rgba(190,150,70,.25)'}} onDoubleClick={()=>setPreviewWidth(320)} onKeyDown={e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();setPreviewWidth(w=>Math.max(220,Math.min(720,w+(e.key==='ArrowLeft'?24:-24))))}}} onPointerDown={e=>{e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId)}} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId)){const right=e.currentTarget.parentElement?.getBoundingClientRect().right??e.clientX;setPreviewWidth(Math.max(220,Math.min(720,right-e.clientX)))}}} onPointerUp={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId)}}/><button type="button" onClick={()=>setPreviewOpen(false)}>Close preview</button><ProfessionalPreview doc={doc} page={page} onAdapt={d=>{dispatch({type:'commitDoc',doc:d,activeSlideId:page.id});setNotice('Platform adaptation applied. Review crop and text; undo if needed.')}} onApply={p=>{dispatch({type:'commitDoc',doc:touch({...doc,pages:doc.pages.map(v=>v.id===p.id?p:v)}),activeSlideId:p.id});setNotice('Text finishing applied. Review layout; undo if needed.')}}/></aside>}</div>
         {selected&&!selected.locked&&guidance&&<section style={{padding:8,background:"#29251e",display:"grid",gap:5}}><div>Design guidance <button type="button" aria-label="Why this recommendation" onClick={()=>setWhy(v=>!v)}>ⓘ</button><button type="button" aria-label="Dismiss guidance" onClick={()=>setGuidance(false)}>×</button></div>{why&&<small>Margins and alignment create visual order and reduce clipping. These suggestions are geometric starting points, not a guarantee of visual balance.</small>}<div style={{display:"flex",gap:8}}>{[.07,Math.max(.07,(1-selected.width)/2)].map((x,i)=>{const y=Math.max(.05,Math.min(selected.y,.95-(typeof selected.height==="number"?selected.height:.15)));const nx=Math.max(0,Math.min(x,1-selected.width));const sample={...page,elements:page.elements.map(e=>e.id===selected.id?{...e,x:nx,y}:e)};return <button type="button" key={i} style={{width:110}} onClick={()=>dispatch({type:"updateElement",id:selected.id,patch:{x:nx,y}})}><SlideView doc={{...doc,pages:[sample]}} pageId={page.id} style={{width:"100%"}}/><small>{i===0?"Align to margin":"Centre horizontally"}</small></button>})}</div></section>}{!guidance&&<button type="button" onClick={()=>setGuidance(true)}>Show design guidance</button>}
         {notes && <label className="sg-post-notes">Project notes<textarea aria-label="Project notes" value={s.workflow.insights.notes} onChange={e => {
           const value = e.target.value
