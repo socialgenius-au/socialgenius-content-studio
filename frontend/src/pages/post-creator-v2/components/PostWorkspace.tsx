@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { editorReducer, initialState, type EditorAction } from '../../carousel-creator/editorState'
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { ArrowRight, CirclePlay, Crop, FolderOpen, Grid2X2, Image, Layers, LayoutTemplate, Lock, Maximize, Menu, Search, Shapes, SlidersHorizontal, Sparkles, StickyNote, Target, Type, Unlock, UploadCloud, X } from 'lucide-react'
 import { assetsApi, carouselTemplatesApi, uploadApi } from '../../../api/client'
 import { BrandTokensContext } from '../../../lib/carousel/brandContext'
@@ -65,7 +67,22 @@ const propertyTabs = ['Edit', 'Effects', 'Animate'] as const
 const creativeObjectives = ['Attention','Curiosity','Surprise','Visual attraction','Memorability','Desire','Happiness','Belonging','Aspiration','Empathy','Sophistication','Authority','Authenticity','Approachability','Differentiation','Quality','Affordability','Exclusivity','Trust','Reassurance','Clarity','Simplicity','Education','Problem recognition','Solution confidence','Urgency','Scarcity','Incentive','Engagement','Conversion']
 const creativeTechniques = ['Typography','Colour','Shapes','Composition','Scale','Perspective','Lighting','Focus','Texture','Atmosphere','Depth','Space','Movement','Information graphics','Storytelling']
 
+function ExpandedPreview({doc,pageId,onClose,onSave}:{doc:PostDocument;pageId:string;onClose:()=>void;onSave:(d:PostDocument)=>void}){
+  const [draft,dispatch]=useReducer((state:ReturnType<typeof initialState>,action:EditorAction)=>editorReducer(state,action),doc,d=>initialState(structuredClone(d),'',pageId))
+  const [confirm,setConfirm]=useState(false)
+  const close=()=>{if(draft.dirty)setConfirm(true);else onClose()}
+  return createPortal(<div style={{position:'fixed',inset:0,zIndex:10000,background:'rgba(0,0,0,.78)',display:'grid',placeItems:'center'}} onClick={e=>{if(e.target===e.currentTarget)close()}}>
+    <section role="dialog" aria-modal="true" aria-label="Expanded editable preview" style={{width:'min(94vw,1200px)',height:'92dvh',background:'#211d17',color:'#fff5e5',border:'1px solid #c5a05a',borderRadius:12,display:'flex',flexDirection:'column',overflow:'hidden'}}>
+      <header style={{padding:12,display:'flex',gap:12,alignItems:'center',flexWrap:'wrap'}}><strong>Expanded editable preview</strong><small>Double-click text to edit · drag elements to move</small><button type="button" onClick={()=>dispatch({type:'undo'})} disabled={!draft.past.length}>Undo</button><button type="button" onClick={()=>dispatch({type:'redo'})} disabled={!draft.future.length}>Redo</button><button type="button" onClick={()=>onSave(draft.doc)}>Save changes</button><button type="button" onClick={close}>Close ×</button></header>
+      <div style={{flex:1,minHeight:0,minWidth:0,position:'relative',overflow:'hidden',display:'flex'}}><div className="sg-post-stage" style={{flex:1,minHeight:0,minWidth:0}}><StageCanvas doc={draft.doc} pageId={pageId} selectedId={draft.selectedElementId} selectedIds={draft.selectedIds} fitHeight cornerHandles dispatch={dispatch}/></div></div>
+      {draft.notice&&<small style={{padding:8}}>{draft.notice}</small>}
+      {confirm&&<div style={{padding:16,background:'#352b1c',display:'flex',gap:12,alignItems:'center',flexWrap:'wrap'}}><strong>Save your preview changes?</strong><button type="button" onClick={()=>onSave(draft.doc)}>Save changes</button><button type="button" onClick={onClose}>Discard changes</button><button type="button" onClick={()=>setConfirm(false)}>Continue editing</button></div>}
+    </section>
+  </div>,document.body)
+}
+
 function ProfessionalPreview({doc,page,onApply,onAdapt}:{doc:PostDocument;page:PostPage;onApply:(p:PostPage)=>void;onAdapt:(d:PostDocument)=>void}){
+  const [expanded,setExpanded]=useState(false)
   const [platform,setPlatform]=useState('Instagram')
   const [compare,setCompare]=useState(false)
   const [finish,setFinish]=useState('Editorial')
@@ -122,7 +139,7 @@ function ProfessionalPreview({doc,page,onApply,onAdapt}:{doc:PostDocument;page:P
     })}))}
   },[doc,platform,target])
   return <div style={{display:'grid',gap:10}}>
-    <strong>Mobile platform preview</strong>
+    <strong>Mobile platform preview</strong><button type="button" onClick={()=>setExpanded(true)}>Expand &amp; Edit</button>{expanded&&<ExpandedPreview doc={adapted} pageId={page.id} onClose={()=>setExpanded(false)} onSave={d=>{onAdapt(d);setExpanded(false)}}/>}
     <select value={platform} onChange={e=>setPlatform(e.target.value)}>{['Instagram','Facebook','TikTok','LinkedIn','X'].map(p=><option key={p}>{p}</option>)}</select>
     <small>Adapted format {target} · {adapted.format.width} × {adapted.format.height}. Original canvas unchanged until applied.</small>
     <div style={{maxWidth:480,width:'100%',margin:'auto',background:platform==='TikTok'?'#111':'#fff',color:platform==='TikTok'?'#fff':'#222',border:'5px solid #555',borderRadius:18,overflow:'hidden'}}>
