@@ -1,4 +1,5 @@
 import { useState, useRef } from 'react'
+import './VirtualAssetLibrary.css'
 import { uploadApi } from '../api/client'
 
 type Span = [number, number]
@@ -31,7 +32,8 @@ export default function CollageSplitter(){
   const [ready,setReady]=useState(false),[rows,setRows]=useState(2),[cols,setCols]=useState(3),[gap,setGap]=useState(0)
   const [tiles,setTiles]=useState<Tile[]>([]),[selected,setSelected]=useState<number[]>([]),[busy,setBusy]=useState(false),[status,setStatus]=useState('')
   const [base,setBase]=useState('collage')
-  function clear(){setTiles(old=>{old.forEach(t=>URL.revokeObjectURL(t.url));return []});setSelected([])}
+  const [saved,setSaved]=useState<number[]>([])
+  function clear(){setTiles(old=>{old.forEach(t=>URL.revokeObjectURL(t.url));return []});setSelected([]);setSaved([])}
   async function load(file:File){
     setBusy(true);setReady(false);clear();setStatus('')
     try{
@@ -64,14 +66,14 @@ export default function CollageSplitter(){
   }
   async function save(){
     setBusy(true);let count=0
-    try{for(const i of selected){const t=tiles[i];await uploadApi.upload(new File([t.blob],t.name,{type:'image/png'}));count++}setStatus(count+' images uploaded to your media assets.')}
+    try{for(const i of selected.filter(i=>!saved.includes(i))){const t=tiles[i];await uploadApi.upload(new File([t.blob],t.name,{type:'image/png'}));setSaved(old=>[...old,i]);count++}setStatus(count+' images uploaded to your media assets.')}
     catch(e){setStatus(count+' images uploaded before failure: '+String(e))}finally{setBusy(false)}
   }
-  return <section className="sg-stock" style={{padding:24,maxWidth:1200,margin:'auto'}}>
-    <a href="/virtual-asset-library">← Universal Asset Library</a>
+  return <section className="sg-stock" style={{padding:24,minHeight:'100vh'}}>
+    <header><a href="/virtual-asset-library">← Universal Asset Library</a><a href="/post-creator-v2">Open Post Creator →</a></header>
     <h1>Intelligent Collage Splitter</h1><p>Extract original pixels locally. No AI charges, resizing or lossy export.</p>
     <input aria-label="Upload collage" type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f)void load(f)}}/>
-    <canvas ref={source} style={{display:ready?'block':'none',maxWidth:'100%',maxHeight:420,objectFit:'contain',margin:'16px 0'}}/>
+    <canvas ref={source} style={{display:ready?'block':'none',maxWidth:'100%',maxHeight:320,objectFit:'contain',margin:'16px 0'}}/>
     <div className="sg-stock-controls">
       <button disabled={!ready||busy} onClick={()=>void split(true)}>Auto detect separators</button>
       <label>Rows<input type="number" min={1} max={10} value={rows} onChange={e=>setRows(Math.max(1,Math.min(10,Math.floor(Number(e.target.value)||1))))}/></label>
@@ -80,7 +82,7 @@ export default function CollageSplitter(){
       <button disabled={!ready||busy} onClick={()=>void split(false)}>Split manual grid</button>
     </div>
     <p role="status">{busy?'Working…':status}</p>
-    <button disabled={busy||!selected.length} onClick={()=>void save()}>Save selected to media assets</button>
-    <div className="sg-stock-grid">{tiles.map((t,i)=><article className="sg-stock-card" key={t.url}><img src={t.url} alt={t.name} style={{width:'100%'}}/><div className="sg-stock-details"><label><input type="checkbox" disabled={busy} checked={selected.includes(i)} onChange={e=>setSelected(old=>e.target.checked?[...old,i]:old.filter(j=>j!==i))}/> {t.name}</label><p>{t.width} × {t.height}</p><a href={t.url} download={t.name}>Download PNG</a></div></article>)}</div>
+    <div className="sg-stock-actions" style={{marginBottom:16}}><button disabled={busy||!selected.some(i=>!saved.includes(i))} onClick={()=>void save()}>Save selected to media assets ({selected.filter(i=>!saved.includes(i)).length})</button><button disabled={busy||!tiles.length} onClick={()=>setSelected(tiles.map((_,i)=>i))}>Select all</button><button disabled={busy||!tiles.length} onClick={()=>setSelected([])}>Deselect all</button></div>
+    <div className="sg-stock-grid">{tiles.map((t,i)=><article className="sg-stock-card" key={t.url}><div className="sg-stock-preview" style={{aspectRatio:'1 / 1'}}><img src={t.url} alt={t.name}/></div><div className="sg-stock-details"><label><input type="checkbox" disabled={busy} checked={selected.includes(i)} onChange={e=>setSelected(old=>e.target.checked?[...old,i]:old.filter(j=>j!==i))}/> {t.name}</label><p>{t.width} × {t.height} {saved.includes(i)?' · Saved to library':' · Not saved'}</p><a href={t.url} download={t.name}>Download PNG</a></div></article>)}</div>
   </section>
 }
