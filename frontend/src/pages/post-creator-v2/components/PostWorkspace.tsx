@@ -297,54 +297,23 @@ const treatments = ['Luxury editorial','Soft romantic','Dark cinematic','Bold co
 const palettes = [['#10372c','#f7e7c6','#c7a46b'],['#f4e4e1','#592d42','#ad647e'],['#161820','#f7f0e6','#a6a8b8'],['#902a45','#ffffff','#ffd67d'],['#f5f3ed','#202522','#807b69'],['#532c24','#fff1cf','#d6ad61'],['#171717','#ffffff','#bcbcbc'],['#634936','#fff0d6','#d5aa7b'],['#e8eee2','#233e32','#64886b'],['#10213e','#ffffff','#f4ba42'],['#eee4f2','#473651','#a77ca9'],['#503a21','#fff4dc','#e4b75e'],['#20232b','#ffffff','#e2c2a2'],['#e5ded3','#39302a','#8e735d'],['#164a53','#ffffff','#e9b76b']]
 const headlines = ['Discover {p}','What makes {p} different?','Meet a fresh take on {p}','Discover the beauty of {p}','Make {p} memorable','Your ideal {p}','Find joy in {p}','Find your place with {p}','Imagine more with {p}','Made with you in mind','Timeless elegance','Discover our approach','Rooted in authenticity','Here for you','A different approach to {p}','Every detail matters','Explore value in {p}','Beyond the ordinary','Confidence in every detail','Here to help','Discover {p} clearly','Simply {p}','Get to know {p}','Looking for {p}?','Find your next step','Ready for your next step?','Ask about availability','Explore your options','Tell us what matters','Your journey starts here']
 
-function GuidedCreative({doc,page,onApply,onClose}:{doc:PostDocument;page:PostPage;onApply:(p:PostPage)=>void;onClose:()=>void}){
- const [step,setStep]=useState(0),[brief,setBrief]=useState(''),[headline,setHeadline]=useState(''),[support,setSupport]=useState(''),[brand,setBrand]=useState(''),[style,setStyle]=useState('Elegant')
- const [drafts,setDrafts]=useState<PostPage[]>([]),[chosen,setChosen]=useState(0),[photo,setPhoto]=useState<PickedImage|null>(null)
- const [round]=useState(0)
- const panel={background:'#171612',border:'1px solid #66532d',borderRadius:14,padding:20}
- const button={background:'#d9b45b',color:'#16130e',border:0,borderRadius:8,padding:'12px 20px',fontWeight:700,cursor:'pointer'}
- const input={background:'#22211e',color:'#fff',border:'1px solid #77633c',borderRadius:8,padding:12,width:'100%',boxSizing:'border-box' as const}
- const wellness=/wellness|flourish|kelly|health|balance/i.test(brief)
- const founder=/founder|introduc|meet kelly/i.test(brief)
- const names=["Vogue","Golden Signature","Timeless Elegance","Art Deco","Quiet Luxury","Botanical Heritage","Organic Harmony","Artisan Bloom","Nature’s Grace","Mediterranean","Swiss Studio","Bold Statement","Modern Geometry","Pure Minimal","Contemporary Chic","Meet the Founder","My Story","Inspirational Voice","Lifestyle Journal","Signature Portrait","Premium Offer","Product Spotlight","Service Showcase","Event Announcement","Call to Action"]
- const [all,setAll]=useState(false)
- const [mix,setMix]=useState({background:'',typography:'',decoration:''})
- const sample=photo?{kind:'asset' as const,assetId:photo.assetId,url:photo.url}:{kind:'asset' as const,url:'/post-creator-v2/art/portrait.webp'}
- function generate(n=round){
-  const extract=(key:string)=>brief.match(new RegExp(key+'\\s*:\\s*([^\\n.]+)','i'))?.[1]?.trim()
-  const title=headline.trim()||extract('Headline')||(wellness?(founder?'Meet Kelly':'Wellness for real life'):brief.trim().slice(0,65))
-  const sub=support.trim()||extract('Supporting message')||(wellness?'Build your foundations. Age with confidence. Flourish for life.':'Discover more.')
-  const name=brand.trim()||extract('Brand')||(wellness?'Flourish Wellness':'')
-  const colors=[['#f5eee1','#344b3b','#b99b63'],['#233d32','#f6f0e5','#d5bb80'],['#e2e8db','#263b30','#82947a'],['#e9d9c2','#493a2c','#b99b63'],['#ffffff','#344b3b','#82947a'],['#252e28','#fff5e4','#c3a16b'],['#d9e0cc','#293b30','#a48c56'],['#f4e7dc','#4b3930','#bd956a'],['#b9c7ad','#263b30','#f5eee1']]
-  const boxes=[[.51,.05,.44,.90],[.05,.05,.43,.90],[.08,.07,.84,.45],[.12,.43,.76,.51],[.20,.08,.60,.45],[.47,.12,.48,.76],[.06,.10,.42,.66],[.08,.08,.84,.40],[.12,.49,.76,.45],[.25,.06,.50,.48]]
-  const pages=names.map((label,i)=>{
-   const [bg,fg,accent]=colors[i%colors.length], b=boxes[i%10], side=i%10===0||i%10===1||i%10===5||i%10===6
-   const right=b[0]>.4, tx=side?(right?.055:.53):.08, tw=side?.40:.84, ty=side?.19:b[1]>.4?.055:.56
-   const font=['Bodoni Moda, Georgia, serif','Cormorant Garamond, Georgia, serif','Playfair Display, Georgia, serif','Cinzel, Georgia, serif','Georgia, serif','Fraunces, Georgia, serif','Lora, Georgia, serif','Italiana, Georgia, serif','Montserrat, Arial, sans-serif','Arial, sans-serif'][i%10]
-   const t=(label:string,content:string,y:number,size:number,weight:number)=>makeText(doc.format,{name:label,content,x:tx,y,width:tw,style:{fontFamily:label==='Headline'?font:'Montserrat, Arial, sans-serif',fontSize:size,fontWeight:weight,lineHeight:1.12,align:side?'left':'center',color:fg,letterSpacing:label==='Brand'?.003:0}})
-   const decor=[makeShape({name:'Decoration · frame',x:.025,y:.025,width:.95,height:.95,fill:undefined,stroke:{color:accent,width:.002}}),makeShape({name:'Decoration · accent',shape:i%3===0?'ellipse':'rect',x:side?tx:.40,y:Math.min(.92,ty+.31),width:side?.12:.20,height:.008,fill:accent})]
-   if(i%5===1||i%5===2)decor.push(makeShape({name:'Decoration · organic form',shape:'ellipse',x:right?.72:.03,y:.03,width:.24,height:.24,fill:accent,opacity:.35}))
-   const picture=makeImage({name:'Replaceable photograph',source:sample,fit:'cover',x:b[0],y:b[1],width:b[2],height:b[3],mask:i%5===1?'rounded':i%5===4?'circle':'none',cornerRadius:.035})
-   return newSlide({kind:'solid',color:bg},[...decor,picture,...(name?[t('Brand',name,ty,.023,600)]:[]),t('Headline',title,ty+.055,Math.min(.085,Math.max(.035,tw/(Math.max(title.length,10)*.38))),i%5===0?700:400),t('Supporting message',sub,ty+.18,.026,400)],label)
-  })
-  const preferred=wellness?[5,4,15,6,8,18,0,19,7]:/restaurant|food|retail|sale|product/i.test(brief)?[21,20,24,22,23,11,12,0,14]:style==='Modern'||style==='Minimal'?[10,11,12,13,14,15,20,21,22]:[0,1,2,3,4,15,19,20,22]
-  const order=[...preferred,...pages.map((_,i)=>i).filter(i=>!preferred.includes(i))]
-  setDrafts(order.map(i=>pages[i]));setChosen(n%25);setAll(n>0);setMix({background:'',typography:'',decoration:''});setStep(1)
- }
- const base=drafts[chosen]
- const donor=(id:string)=>drafts.find(p=>p.id===id)
- const selected=base?{...base,background:donor(mix.background)?.background??base.background,elements:[...(mix.decoration?donor(mix.decoration)?.elements.filter(e=>e.name.startsWith('Decoration'))??[]:base.elements.filter(e=>e.name.startsWith('Decoration'))),...base.elements.filter(e=>!e.name.startsWith('Decoration')).map(e=>{const d=donor(mix.typography)?.elements.find(x=>x.name===e.name);return e.type==='text'&&d?.type==='text'?{...e,style:{...d.style,align:e.style.align}}:e})]}:undefined
- const preview=(p:PostPage)=><SlideView doc={{...doc,pages:[p]}} pageId={p.id} style={{width:'100%'}}/>
- const replace=(img:PickedImage)=>{setPhoto(img);setDrafts(old=>old.map(p=>({...p,elements:p.elements.map(e=>e.name==='Photograph placeholder'||e.name==='Replaceable photograph'?e.type==='image'?{...e,source:{kind:'asset' as const,assetId:img.assetId,url:img.url}}:e:e)})))}
- return <div role="dialog" aria-label="Guided creative workspace" style={{position:'fixed',inset:0,zIndex:1000,background:'#10100e',color:'#fff5df',overflow:'auto',padding:'24px clamp(16px,4vw,64px)'}}>
- <header style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,borderBottom:'1px solid #66532d',paddingBottom:16}}><strong style={{color:'#e5c26c',fontSize:20}}>Social Genius · Content Studio · AI Tools</strong><button style={button} onClick={onClose}>Return to editor</button></header>
- <div style={{display:'flex',gap:12,flexWrap:'wrap',justifyContent:'center',margin:'24px 0'}}>{['Describe','Choose design','Personalise','Enhance','Finalise'].map((v,i)=><span key={v} style={{color:i===step?'#f3ce75':'#aaa',fontWeight:i===step?700:400}}>{i+1}. {v}</span>)}</div>
- {step===0&&<section style={{...panel,maxWidth:760,margin:'7vh auto',display:'grid',gap:18}}><Sparkles size={40} color="#e5c26c"/><h1 style={{fontSize:36,margin:0}}>What would you like to create today?</h1><p>Turn your ideas into beautiful, editable content.</p><textarea style={input} rows={5} value={brief} onChange={e=>setBrief(e.target.value)} placeholder="Create an elegant wellness post introducing Kelly, founder of Flourish Wellness…"/><div style={{display:'flex',gap:8,flexWrap:'wrap'}}>{['Elegant','Modern','Minimal','Luxury'].map(v=><button key={v} style={{...button,background:style===v?'#d9b45b':'#38332a',color:style===v?'#111':'#fff'}} onClick={()=>setStyle(v)}>{v}</button>)}</div><details><summary>Optional copy and brand details</summary><input style={input} placeholder="Headline" value={headline} onChange={e=>setHeadline(e.target.value)}/><input style={input} placeholder="Supporting message" value={support} onChange={e=>setSupport(e.target.value)}/><input style={input} placeholder="Brand name" value={brand} onChange={e=>setBrand(e.target.value)}/></details><button style={button} disabled={!brief.trim()} onClick={()=>generate()}>Generate nine designs</button><small>Local design generation · no AI API calls. A generic sample portrait is included; replace it with your own photograph.</small></section>}
- {step===1&&<div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,340px),1fr))',gap:24}}><section style={panel}><h2>Choose a design</h2><details><summary>Choose a sample photograph</summary><ImagePicker onPick={replace}/></details><div style={{display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:10}}>{(all?drafts:drafts.slice(0,9)).map((p,i)=><button key={p.id} onClick={()=>{setChosen(i);setMix({background:'',typography:'',decoration:''})}} style={{padding:4,background:'#222',color:'#fff',border:i===chosen?'2px solid #e5c26c':'1px solid #66532d',borderRadius:8,minWidth:0}}>{preview(p)}<small>{p.name}</small></button>)}</div><button style={button} onClick={()=>setAll(!all)}>{all?'Show recommended nine':'View all 25 templates'}</button> <button style={button} onClick={()=>setStep(0)}>Back</button></section><section style={panel}><h2>Selected design</h2>{selected&&preview(selected)}<h3>Mix &amp; Match</h3>{(['background','typography','decoration'] as const).map(k=><label key={k} style={{display:'block',margin:8}}>{k}<select style={input} value={mix[k]} onChange={e=>setMix(m=>({...m,[k]:e.target.value}))}><option value="">Original</option>{drafts.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>)}<button style={button} onClick={()=>setStep(2)}>Use this design</button></section></div>}
- {step===2&&selected&&<div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,340px),1fr))',gap:24}}><section style={panel}><h2>Make it yours</h2><ImagePicker onPick={replace}/><p>Apply your existing Brand Kit in the editor, or continue to creative enhancement.</p><button style={button} onClick={()=>{onApply(selected);setStep(3)}}>Continue to enhancement</button> <button style={button} onClick={()=>setStep(1)}>Back</button></section><section style={panel}>{preview(selected)}</section></div>}
- {step===3&&<div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,340px),1fr))',gap:24}}><section style={panel}><h2>Enhance your post</h2><ExternalCreativeAssistant page={page} doc={doc} onApply={onApply}/><button style={button} onClick={()=>setStep(4)}>Finalise</button></section><section style={panel}>{preview(page)}</section></div>}
- {step===4&&<section style={{...panel,maxWidth:700,margin:'auto'}}><h2>Your finished post</h2>{preview(page)}<p>Use the existing editor to save, export or make advanced adjustments.</p><button style={button} onClick={onClose}>Open professional editor / export</button></section>}
- </div>
+function GuidedCreative({doc,onApply,onClose}:{doc:PostDocument;page:PostPage;onApply:(p:PostPage)=>void;onClose:()=>void}){
+ const designs=[
+ ['A New Chapter','Your story is still unfolding.',.55,.19,.41,.077,'#14283e','#b65e68'],
+ ['Find your balance','Own every season.',.69,.32,.28,.058,'#fff4d9','#e5c98d'],
+ ['Meet Kelly','Founder · Flourish Wellness',.54,.22,.43,.095,'#fff8ed','#fff8ed'],
+ ['Bloom','In your own time.',.08,.78,.84,.072,'#fff9e9','#fff9e9'],
+ ['The art of becoming','Flourish for life.',.08,.79,.84,.058,'#fff4d2','#fff4d2'],
+ ['Flourish','Age with confidence.',.06,.05,.88,.105,'#fff8ed','#fff8ed']
+ ] as const
+ const [pages]=useState(()=>designs.map(([title,sub,x,y,w,size,color,accent],i)=>{
+ const image=makeImage({name:'Replaceable artwork',source:{kind:'asset',url:'/post-creator-v2/art/flourish-0'+(i+1)+'.webp'},fit:'cover',x:0,y:0,width:1,height:1})
+ const text=(name:string,content:string,yy:number,sz:number,c:string,italic=false)=>makeText(doc.format,{name,content,x,y:yy,width:w,style:{fontFamily:'Baskerville, Georgia, serif',fontSize:sz,fontWeight:400,italic,lineHeight:1.05,align:'center',color:c,letterSpacing:0}})
+ return newSlide({kind:'solid',color:'#f6f0e5'},[image,text('Headline',title,y,size,color),text('Supporting message',sub,y+size*2.1,.028,accent,true)],title)
+ }))
+ return <div role="dialog" aria-label="Finished design gallery" style={{position:'fixed',inset:0,zIndex:1000,background:'#10100e',color:'#fff5df',overflow:'auto',padding:'24px clamp(16px,4vw,64px)'}}>
+ <header style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}><h1>Flourish Wellness · Finished designs</h1><button onClick={onClose}>Return to editor</button></header><p>Choose a design to edit its text and replace its artwork in the manual editor.</p>
+ <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,280px),1fr))',gap:24}}>{pages.map(p=><button key={p.id} onClick={()=>{onApply(p);onClose()}} style={{background:'#222',color:'#fff',border:'1px solid #66532d',borderRadius:10,padding:8,cursor:'pointer',minWidth:0}}><SlideView doc={{...doc,pages:[p]}} pageId={p.id} style={{width:'100%'}}/><h3>{p.name}</h3><span>Edit this design</span></button>)}</div></div>
 }
 
 function LocalCreative({doc,onApply}:{doc:PostDocument;onApply:(page:PostPage)=>void}){
