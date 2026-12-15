@@ -309,7 +309,24 @@ function GuidedCreative({doc,onApply,onClose}:{doc:PostDocument;page:PostPage;on
  const page=(name:string,color:string,elements:PostPage['elements'])=>newSlide({kind:'solid',color},elements,name)
  const ink='#263747',rose='#b66e79',gold='#aa8b54',ivory='#faf3e7',green='#254b40'
  return [
- page('The Founder · Luxury editorial',ivory,[r('Warm photo surround',.49,.035,.48,.78,'#e4d6c5'),p(.51,.055,.44,.74),frame(.025,.025,.95,.95,gold),t('✧',.05,.045,.39,.08,gold,elegant),t('FLOURISH WELLNESS',.04,.15,.41,.025,gold,sans),line(.12,.21,.25,gold),t('MEET',.05,.26,.39,.036,gold,elegant),t('KELLY',.03,.32,.43,.105,ink,elegant),t('Your health\nis my priority',.05,.47,.39,.053,gold,elegant,true),t('Build your foundations.\nAge with confidence.',.05,.65,.39,.032,ink,elegant),r('Footer band',.025,.83,.95,.145,'#f0e4d6'),...['✧','♡','☼','✿'].flatMap((v,k)=>[t(v,.04+k*.24,.845,.20,.045,gold,elegant),t(['Wellness','Confidence','Balance','Care'][k],.04+k*.24,.92,.20,.021,ink,sans)])]),
+ page('The Founder · Luxury editorial', '#fbf8f1',[
+ r('Warm editorial backdrop',.48,0,.52,.835,'#e8ded0'),
+ e('Soft architectural arch',.49,.045,.50,.79,'#d7c5af'),
+ r('Architectural column',.91,0,.09,.835,'#c5b49e'),
+ p(.40,.035,.60,.80),
+ t('♧',.075,.035,.32,.105,'#a38a53',elegant),
+ t('F L O U R I S H',.035,.145,.43,.036,'#9a8050',elegant),
+ t('W E L L N E S S',.035,.19,.43,.019,'#9a8050',sans),
+ line(.14,.232,.22,'#c5b28c'),
+ t('M E E T',.035,.275,.43,.032,'#a38a53',elegant),
+ t('KELLY',.018,.325,.46,.117,'#29372f',elegant),
+ t('Your health\nis my priority',.065,.465,.37,.062,'#9a8050',elegant,true,'left'),
+ t('Guiding you towards a life\nof balance, confidence\nand lasting wellbeing.',.065,.635,.35,.035,'#41463b',elegant,false,'left'),
+ r('Ivory footer',0,.835,1,.165,'#f5eee3'),
+ line(.04,.837,.92,'#d9cbb3'),
+ ...['✧','♧','☼','♡'].flatMap((v,k)=>[t(v,.025+k*.25,.85,.20,.061,'#a38a53',elegant),t(['Build your\nfoundations','Nurture your\nwellbeing','Age with\nconfidence','Flourish\nfor life'][k],.025+k*.25,.921,.20,.025,'#41463b',elegant)]),
+ ...[.25,.50,.75].map(x=>r('Footer divider',x,.86,.0015,.115,'#d9cbb3'))
+ ]),
  page('The Story · Natural elegance','#a29485',[e('Soft halo',.38,.08,.58,.72,'#c4b5a4'),p(.45,.12,.51,.76,'rounded'),t('About\nMe',.06,.07,.39,.12,'#fff8ed',script,true,'left'),line(.07,.42,.26,'#eee2d2'),t('My mission is to\ninspire gentle rituals,\nconscious care and\nconfidence through\nsimplicity.',.07,.53,.34,.037,'#fff8ed',elegant,false,'left'),t('FLOURISH / 01',.07,.92,.35,.022,'#fff8ed',sans,false,'left')]),
  page('The Message · Premium lifestyle',ivory,[r('Rose photo mat',.025,.22,.43,.73,'#ead4d1'),p(.04,.24,.40,.69,'rounded'),r('Audience label',.50,.06,.42,.05,'#efd9d6'),t('WOMEN OVER 50',.50,.073,.42,.024,ink,sans),t('You Cannot',.46,.15,.52,.077,ink),t('Heal What\nYou',.46,.25,.52,.082,rose),t('Refuse to Feel',.46,.46,.52,.059,ink,elegant,true),line(.53,.59,.36,rose),t('♥',.67,.57,.08,.036,rose),t('K E L L Y',.48,.65,.48,.046,ink,elegant),t('FLOURISH WELLNESS',.48,.73,.48,.023,ink,sans),r('Footer label',.49,.85,.46,.06,'#efd9d6'),t('WISDOM · CLARITY · CARE',.49,.868,.46,.019,ink,sans)]),
  page('The Muse · Botanical editorial',green,[e('Organic surround',.12,.17,.76,.65,'#e9e6d8'),e('Organic accent',.07,.35,.25,.28,'#e9e6d8'),e('Organic accent',.69,.21,.23,.30,'#e9e6d8'),p(.20,.22,.60,.60,'circle'),t('Quality',.05,.025,.90,.13,'#fff8ed',elegant,true),t('Makers',.05,.80,.90,.13,'#fff8ed',elegant,true),r('Pink label',.05,.32,.22,.055,'#efd9d6'),t('Kelly',.05,.33,.22,.032,green,elegant),r('Pink label',.73,.66,.22,.055,'#efd9d6'),t('Flourish',.73,.67,.22,.032,green,elegant)]),
