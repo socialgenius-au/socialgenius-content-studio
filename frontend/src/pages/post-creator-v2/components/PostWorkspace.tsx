@@ -2,7 +2,7 @@ import { createPortal } from 'react-dom'
 import { editorReducer, initialState, type EditorAction } from '../../carousel-creator/editorState'
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { ArrowRight, CirclePlay, Crop, FolderOpen, Grid2X2, Image, Layers, LayoutTemplate, Lock, Maximize, Menu, Search, Shapes, SlidersHorizontal, Sparkles, StickyNote, Target, Type, Unlock, UploadCloud, X } from 'lucide-react'
-import { assetsApi, carouselTemplatesApi, uploadApi } from '../../../api/client'
+import { assetsApi, carouselTemplatesApi, uploadApi, generateApi } from '../../../api/client'
 import { BrandTokensContext } from '../../../lib/carousel/brandContext'
 import { makeBrandLogo, makeBrandName } from '../../../lib/carousel/brandKit'
 import { CAROUSEL_THEMES, LAYOUTS, themeById } from '../../../lib/carousel/layouts'
@@ -188,6 +188,30 @@ function ProfessionalPreview({doc,page,onApply,onAdapt}:{doc:PostDocument;page:P
     <small>Review contrast over busy artwork, actual font loading, headline hierarchy, logo, safe margins, CTA and visual journey. These require visual judgment.</small>
     <button type="button" onClick={()=>setCompare(v=>!v)}>{compare?'Hide comparison':'Compare professional alternatives'}</button>
     {compare&&<><label>Finishing direction<select value={finish} onChange={e=>setFinish(e.target.value)}>{['Editorial','Contrast','Modern'].map(v=><option key={v}>{v}</option>)}</select></label>{finish==='Contrast'&&<label>Soft dark background · {scrim}%<input type="range" min={0} max={90} step={5} value={scrim} onChange={e=>setScrim(Number(e.target.value))}/></label>}<small>Before</small><SlideView doc={doc} pageId={page.id} style={{width:'100%'}}/><small>After — editable typography, alignment and contrast treatment</small><SlideView doc={{...doc,pages:doc.pages.map(p=>p.id===page.id?candidate:p)}} pageId={page.id} style={{width:'100%'}}/><small>Check wrapping and overlap before applying. Locked layers are unchanged.</small><button type="button" onClick={()=>{onApply(candidate);setCompare(false)}}>Apply selected finish</button></>}
+  </div>
+}
+
+function PromptImageCreator({ratio,onInsert}:{ratio:string;onInsert:(file:File)=>Promise<void>}) {
+  const [mode,setMode]=useState<'simple'|'advanced'>('simple')
+  const [idea,setIdea]=useState('')
+  const [approved,setApproved]=useState('')
+  const [review,setReview]=useState(false)
+  const [busy,setBusy]=useState(false)
+  const [error,setError]=useState('')
+  const [result,setResult]=useState<Blob|null>(null)
+  const [preview,setPreview]=useState('')
+  useEffect(()=>{if(!result){setPreview('');return}const url=URL.createObjectURL(result);setPreview(url);return()=>URL.revokeObjectURL(url)},[result])
+  async function run(task:()=>Promise<void>){setBusy(true);setError('');try{await task()}catch(e){const data=(e as {response?:{data?:unknown}}).response?.data;const parsed=data instanceof Blob?await data.text().then(t=>JSON.parse(t)).catch(()=>null):data;const detail=(parsed as {detail?:unknown}|null)?.detail;setError(typeof detail==='string'?detail:e instanceof Error?e.message:'Request failed')}finally{setBusy(false)}}
+  function enhance(){void run(async()=>{const response=await generateApi.prompt({instruction:'Rewrite the following image idea as one detailed image generation prompt. Preserve intent; specify composition, lighting, style and negative space for editable text. No embedded lettering or watermark. Return only the prompt. Idea: '+idea,context:{aspect_ratio:ratio}});const p=response.data.prompt;if(typeof p!=='string'||!p.trim())throw Error('No prompt returned');setApproved(p.slice(0,4000));setReview(true)})}
+  function generate(){void run(async()=>{setResult(null);const response=await generateApi.image(approved.trim());if(!(response.data instanceof Blob)||!response.data.type.startsWith('image/'))throw Error('No image returned');setResult(response.data);setReview(false)})}
+  return <div style={{display:'grid',gap:10,padding:8}}>
+    <strong>AI Image Creator</strong><small>Generate artwork without embedded text. AI requests may consume your allowance.</small>
+    <label>Prompt mode<select disabled={busy} value={mode} onChange={e=>{setMode(e.target.value==='advanced'?'advanced':'simple');setReview(false)}}><option value="simple">Simple English</option><option value="advanced">Advanced Prompt</option></select></label>
+    <textarea aria-label="Image idea" rows={5} maxLength={3500} disabled={busy} value={idea} onChange={e=>setIdea(e.target.value)} placeholder="Describe the image you want"/>
+    <button type="button" disabled={busy||!idea.trim()} onClick={()=>{if(mode==='simple')enhance();else{setApproved(idea);setReview(true)}}}>{busy?'Working…':mode==='simple'?'Enhance prompt':'Review prompt'}</button>
+    {review&&createPortal(<div style={{position:'fixed',inset:0,zIndex:11000,background:'rgba(0,0,0,.75)',display:'grid',placeItems:'center'}}><section role="dialog" aria-modal="true" aria-label="Review image prompt" style={{background:'#211d17',color:'#fff5e5',padding:20,borderRadius:12,width:'min(90vw,650px)',maxHeight:'90vh',overflow:'auto',display:'grid',gap:12}}><strong>Review and approve your image prompt</strong><textarea aria-label="Approved image prompt" rows={10} maxLength={4000} disabled={busy} value={approved} onChange={e=>setApproved(e.target.value)}/><small>Image generation may incur AI charges. Approve only when satisfied.</small>{error&&<p role="alert">{error}</p>}<button type="button" disabled={busy||!approved.trim()} onClick={generate}>{busy?'Generating…':'Approve & generate image'}</button><button type="button" disabled={busy} onClick={()=>setReview(false)}>Cancel</button></section></div>,document.body)}
+    {preview&&<><img src={preview} alt="Generated artwork preview" style={{width:'100%',objectFit:'contain'}}/><button type="button" disabled={busy} onClick={()=>{if(result)void run(async()=>{await onInsert(new File([result],'ai-artwork.png',{type:'image/png'}));setResult(null)})}}>Use image in canvas</button><button type="button" disabled={busy} onClick={()=>setReview(true)}>Refine / regenerate prompt</button></>}
+    {error&&!review&&<p role="alert">{error}</p>}
   </div>
 }
 
@@ -608,7 +632,7 @@ export default function PostWorkspace({ onProjects, templateRevision = 0, onTemp
             }}><span style={{ background: style.background, borderColor: style.accent }}/>{style.label}</button>)}</div>
             : tool === 'Brand Kit' ? <BrandPanel kit={s.kit} missingKitId={s.missingKit} kits={s.kits} error={s.kitError} busy={s.kitBusy} report={s.kitReport} onChooseKit={id => void s.chooseKit(id)} onApply={s.applyKit} onDetach={() => void s.chooseKit(null)} onManage={() => window.open('/create-brief','_blank','noopener')} onAddLogo={logo => dispatch({ type: 'addPrepared', element: makeBrandLogo(logo) })} onAddName={name => dispatch({ type: 'addPrepared', element: makeBrandName(name, doc.format, theme) })}/>
             : tool === 'Apps' ? <PostSizes key={doc.format.width + 'x' + doc.format.height} doc={doc} onResize={d=>dispatch({type:"commitDoc",doc:d})}/>
-            : tool === 'AI Tools' ? <><details open><summary style={{cursor:'pointer',padding:'10px 4px',fontWeight:600}}>Creative Intelligence — Show / Hide</summary><LocalCreative key={doc.format.width+'x'+doc.format.height} doc={doc} onApply={p=>{dispatch({type:'commitDoc',doc:touch({...doc,pages:[p]}),activeSlideId:p.id,selectIds:[]});setNotice('Creative alternative applied.')}}/></details><details><summary style={{cursor:'pointer',padding:'10px 4px',fontWeight:600}}>Optional ChatGPT artwork import</summary><CreativeStudio ratio={doc.format.width+':'+doc.format.height} onImport={async (file,layout)=>{
+            : tool === 'AI Tools' ? <><PromptImageCreator ratio={doc.format.width+':'+doc.format.height} onInsert={async file=>{const asset=(await uploadApi.upload(file)).data as Asset;dispatch({type:'addPrepared',element:makeImage({name:'AI artwork',source:{kind:'asset',assetId:asset.id,url:storedUrlFor(asset)},origin:'ai_generated'})});setNotice('AI image added to canvas.')}}/><details open><summary style={{cursor:'pointer',padding:'10px 4px',fontWeight:600}}>Creative Intelligence — Show / Hide</summary><LocalCreative key={doc.format.width+'x'+doc.format.height} doc={doc} onApply={p=>{dispatch({type:'commitDoc',doc:touch({...doc,pages:[p]}),activeSlideId:p.id,selectIds:[]});setNotice('Creative alternative applied.')}}/></details><details><summary style={{cursor:'pointer',padding:'10px 4px',fontWeight:600}}>Optional ChatGPT artwork import</summary><CreativeStudio ratio={doc.format.width+':'+doc.format.height} onImport={async (file,layout)=>{
               const parsed = JSON.parse(layout.trim().replace(/^\x60\x60\x60(?:json)?\s*/i,'').replace(/\s*\x60\x60\x60$/,''))
               if (!Array.isArray(parsed.layers) || parsed.layers.length<1 || parsed.layers.length>12) throw new Error('Layout must contain 1–12 text layers.')
               const layers = parsed.layers.map((v: Record<string,unknown>)=>{
