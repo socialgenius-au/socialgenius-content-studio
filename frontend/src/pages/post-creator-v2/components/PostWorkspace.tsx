@@ -309,7 +309,7 @@ function GuidedCreative({doc,page,onApply,onClose}:{doc:PostDocument;page:PostPa
  const names=["Vogue","Golden Signature","Timeless Elegance","Art Deco","Quiet Luxury","Botanical Heritage","Organic Harmony","Artisan Bloom","Nature’s Grace","Mediterranean","Swiss Studio","Bold Statement","Modern Geometry","Pure Minimal","Contemporary Chic","Meet the Founder","My Story","Inspirational Voice","Lifestyle Journal","Signature Portrait","Premium Offer","Product Spotlight","Service Showcase","Event Announcement","Call to Action"]
  const [all,setAll]=useState(false)
  const [mix,setMix]=useState({background:'',typography:'',decoration:''})
- const sample=photo?{kind:'asset' as const,assetId:photo.assetId,url:storedUrlFor(photo)}:{kind:'asset' as const,url:'/post-creator-v2/art/portrait.webp'}
+ const sample=photo?{kind:'asset' as const,assetId:photo.assetId,url:photo.url}:{kind:'asset' as const,url:'/post-creator-v2/art/portrait.webp'}
  function generate(n=round){
   const extract=(key:string)=>brief.match(new RegExp(key+'\\s*:\\s*([^\\n.]+)','i'))?.[1]?.trim()
   const title=headline.trim()||extract('Headline')||(wellness?(founder?'Meet Kelly':'Wellness for real life'):brief.trim().slice(0,65))
@@ -335,7 +335,7 @@ function GuidedCreative({doc,page,onApply,onClose}:{doc:PostDocument;page:PostPa
  const donor=(id:string)=>drafts.find(p=>p.id===id)
  const selected=base?{...base,background:donor(mix.background)?.background??base.background,elements:[...(mix.decoration?donor(mix.decoration)?.elements.filter(e=>e.name.startsWith('Decoration'))??[]:base.elements.filter(e=>e.name.startsWith('Decoration'))),...base.elements.filter(e=>!e.name.startsWith('Decoration')).map(e=>{const d=donor(mix.typography)?.elements.find(x=>x.name===e.name);return e.type==='text'&&d?.type==='text'?{...e,style:{...d.style,align:e.style.align}}:e})]}:undefined
  const preview=(p:PostPage)=><SlideView doc={{...doc,pages:[p]}} pageId={p.id} style={{width:'100%'}}/>
- const replace=(img:PickedImage)=>{setPhoto(img);setDrafts(old=>old.map(p=>({...p,elements:p.elements.map(e=>e.name==='Photograph placeholder'||e.name==='Replaceable photograph'?e.type==='image'?{...e,source:{kind:'asset' as const,assetId:img.assetId,url:storedUrlFor(img)}}:e:e)})))}
+ const replace=(img:PickedImage)=>{setPhoto(img);setDrafts(old=>old.map(p=>({...p,elements:p.elements.map(e=>e.name==='Photograph placeholder'||e.name==='Replaceable photograph'?e.type==='image'?{...e,source:{kind:'asset' as const,assetId:img.assetId,url:img.url}}:e:e)})))}
  return <div role="dialog" aria-label="Guided creative workspace" style={{position:'fixed',inset:0,zIndex:1000,background:'#10100e',color:'#fff5df',overflow:'auto',padding:'24px clamp(16px,4vw,64px)'}}>
  <header style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,borderBottom:'1px solid #66532d',paddingBottom:16}}><strong style={{color:'#e5c26c',fontSize:20}}>Social Genius · Content Studio · AI Tools</strong><button style={button} onClick={onClose}>Return to editor</button></header>
  <div style={{display:'flex',gap:12,flexWrap:'wrap',justifyContent:'center',margin:'24px 0'}}>{['Describe','Choose design','Personalise','Enhance','Finalise'].map((v,i)=><span key={v} style={{color:i===step?'#f3ce75':'#aaa',fontWeight:i===step?700:400}}>{i+1}. {v}</span>)}</div>
