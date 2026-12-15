@@ -297,3 +297,11 @@
 .sg-texture-harmonies{display:grid;grid-template-columns:repeat(8,1fr);gap:4px}
 .sg-texture-harmonies button{height:19px;border-radius:4px;padding:0;border:1px solid #ffffff50}
 .sg-texture-editor a{color:#e6c688;text-decoration:underline}
+
+/* Keep desktop grid tracks stable when either optional sidebar is hidden. */
+@media (min-width: 1001px) {
+  .sg-post-workspace > .sg-post-rail { grid-column: 1; grid-row: 1; }
+  .sg-post-workspace > .sg-post-library { grid-column: 2; grid-row: 1; }
+  .sg-post-workspace > .sg-post-centre { grid-column: 3; grid-row: 1; min-width: 0; }
+  .sg-post-workspace > .sg-post-properties { grid-column: 4; grid-row: 1; min-width: 0; }
+}
