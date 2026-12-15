@@ -299,17 +299,17 @@ const headlines = ['Discover {p}','What makes {p} different?','Meet a fresh take
 
 function GuidedCreative({doc,onApply,onClose}:{doc:PostDocument;page:PostPage;onApply:(p:PostPage)=>void;onClose:()=>void}){
  const designs=[
- ['A New Chapter','Your story is still unfolding.',.55,.19,.41,.077,'#14283e','#b65e68'],
- ['Find your balance','Own every season.',.69,.32,.28,.058,'#fff4d9','#e5c98d'],
- ['Meet Kelly','Founder · Flourish Wellness',.54,.22,.43,.095,'#fff8ed','#fff8ed'],
- ['Bloom','In your own time.',.08,.78,.84,.072,'#fff9e9','#fff9e9'],
- ['The art of becoming','Flourish for life.',.08,.79,.84,.058,'#fff4d2','#fff4d2'],
- ['Flourish','Age with confidence.',.06,.05,.88,.105,'#fff8ed','#fff8ed']
+ {name:'A New Chapter',lines:[['A NEW',.49,.17,.49,.087,'#172b40',false],['CHAPTER',.49,.265,.49,.083,'#b76572',false],['Your story is\nstill unfolding.',.52,.40,.43,.047,'#172b40',true]]},
+ {name:'Wisdom Looks Good on You',lines:[['WISDOM\nLOOKS GOOD\nON YOU',.65,.37,.33,.052,'#fff5df',false],['Own every season.',.65,.58,.33,.026,'#f2d5a0',true]]},
+ {name:'She Knew Her Worth',lines:[['SHE\nKNEW\nHER',.53,.12,.44,.103,'#fff8ed',false],['WORTH',.53,.44,.44,.095,'#ead39d',false],['And everything\nchanged.',.55,.59,.40,.044,'#fff8ed',true]]},
+ {name:'Bloom in Your Own Time',lines:[['BLOOM',.49,.69,.48,.073,'#fff5df',false],['IN YOUR OWN TIME',.49,.78,.48,.039,'#fff5df',false],['There is no rush.',.49,.85,.48,.032,'#fff5df',true]]},
+ {name:'The Art of Becoming',lines:[['THE ART OF\nBECOMING',.10,.72,.80,.058,'#f4d99a',false],['A life shaped with intention.',.12,.86,.76,.029,'#f4d99a',true]]},
+ {name:'Still Becoming',lines:[['STILL\nBECOMING',.54,.20,.44,.066,'#fff8ed',true],['And that is beautiful.',.54,.37,.44,.032,'#fff8ed',true]]}
  ] as const
- const [pages]=useState(()=>designs.map(([title,sub,x,y,w,size,color,accent],i)=>{
+ const [pages]=useState(()=>designs.map(({name,lines},i)=>{
  const image=makeImage({name:'Replaceable artwork',source:{kind:'asset',url:'/post-creator-v2/art/flourish-0'+(i+1)+'.webp'},fit:'cover',x:0,y:0,width:1,height:1})
- const text=(name:string,content:string,yy:number,sz:number,c:string,italic=false)=>makeText(doc.format,{name,content,x,y:yy,width:w,style:{fontFamily:'Baskerville, Georgia, serif',fontSize:sz,fontWeight:400,italic,lineHeight:1.05,align:'center',color:c,letterSpacing:0}})
- return newSlide({kind:'solid',color:'#f6f0e5'},[image,text('Headline',title,y,size,color),text('Supporting message',sub,y+size*2.1,.028,accent,true)],title)
+ const layers=lines.map(([content,x,y,width,fontSize,color,italic],index)=>makeText(doc.format,{name:index===lines.length-1?'Supporting message':'Headline '+(index+1),content,x,y,width,style:{fontFamily:'Baskerville, Georgia, serif',fontSize,fontWeight:400,italic,lineHeight:1.02,align:'center',color,letterSpacing:0}}))
+ return newSlide({kind:'solid',color:'#f6f0e5'},[image,...layers],name)
  }))
  return <div role="dialog" aria-label="Finished design gallery" style={{position:'fixed',inset:0,zIndex:1000,background:'#10100e',color:'#fff5df',overflow:'auto',padding:'24px clamp(16px,4vw,64px)'}}>
  <header style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}><h1>Flourish Wellness · Finished designs</h1><button onClick={onClose}>Return to editor</button></header><p>Choose a design to edit its text and replace its artwork in the manual editor.</p>
