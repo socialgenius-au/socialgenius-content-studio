@@ -219,6 +219,7 @@ function PromptImageCreator({ratio,onInsert}:{ratio:string;onInsert:(file:File)=
 function ExternalCreativeAssistant({page,doc,onApply}:{page:PostPage;doc:PostDocument;onApply:(p:PostPage)=>void}){
  const [request,setRequest]=useState('Improve the headline and message while keeping the design consistent with my brand.')
  const [raw,setRaw]=useState('')
+ const [geminiBusy,setGeminiBusy]=useState(false)
  const [status,setStatus]=useState('')
  const [review,setReview]=useState<{base:PostPage;next:PostPage;notes:string}|null>(null)
  const [brand,setBrand]=useState('')
@@ -245,13 +246,14 @@ function ExternalCreativeAssistant({page,doc,onApply}:{page:PostPage;doc:PostDoc
    setReview({base:page,next:{...page,elements},notes:typeof parsed.notes==='string'?parsed.notes.slice(0,4000):''});setStatus('')
   }catch(e){setReview(null);setStatus(e instanceof Error?e.message:'Invalid response')}
  }
- return <details open><summary style={{fontWeight:600,cursor:'pointer'}}>ChatGPT Creative Assistant — External Mode</summary><div style={{display:'grid',gap:8,padding:8}}>
- <small>Use your own ChatGPT account. No API calls. Direct subscription connection is not enabled.</small>
+ return <details open><summary style={{fontWeight:600,cursor:'pointer'}}>Creative Assistant — Gemini / ChatGPT</summary><div style={{display:'grid',gap:8,padding:8}}>
+ <small>Gemini sends prepared text and brand guidance to Google. Use non-confidential content only. ChatGPT external mode makes no API calls.</small>
  <label>What would you like to improve?<textarea rows={3} value={request} onChange={e=>setRequest(e.target.value)}/></label>
  <label>Brand guidance (optional)<textarea rows={2} value={brand} onChange={e=>setBrand(e.target.value)}/></label>
  <label>Prepared prompt<textarea readOnly rows={4} value={prompt}/></label>
  <button type="button" onClick={()=>void navigator.clipboard.writeText(prompt).then(()=>setStatus('Prompt copied.')).catch(()=>setStatus('Copy the prompt manually.'))}>Copy enhancement prompt</button>
  <a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open ChatGPT ↗</a>
+ <button type="button" disabled={geminiBusy||!request.trim()} onClick={()=>{setGeminiBusy(true);setReview(null);setStatus('');void generateApi.geminiEnhance(prompt).then(r=>{if(typeof r.data.content!=='string')throw Error('Invalid Gemini response');setRaw(r.data.content);setStatus('Gemini response ready. Review proposed changes.')}).catch(e=>setStatus(e?.response?.data?.detail||'Gemini unavailable. Use ChatGPT External Mode.')).finally(()=>setGeminiBusy(false))}}>{geminiBusy?'Gemini is working…':'Enhance with Gemini'}</button>
  <label>Paste response JSON<textarea rows={5} value={raw} onChange={e=>{setRaw(e.target.value);setReview(null)}}/></label>
  <button type="button" disabled={!raw.trim()} onClick={prepare}>Review proposed changes</button>
  {review&&<div style={{display:'grid',gap:8}}><small>Proposed editable design</small><SlideView doc={{...doc,pages:[review.next]}} pageId={review.next.id} style={{width:'100%'}}/><p style={{whiteSpace:'pre-wrap'}}>{review.notes}</p><button type="button" disabled={review.base!==page} onClick={()=>{onApply(review.next);setReview(null);setStatus('Changes applied. Use Undo to restore.')}}>Apply changes</button><button type="button" onClick={()=>setReview(null)}>Discard</button>{review.base!==page&&<small>Design changed. Review again before applying.</small>}</div>}
