@@ -298,19 +298,27 @@ const palettes = [['#10372c','#f7e7c6','#c7a46b'],['#f4e4e1','#592d42','#ad647e'
 const headlines = ['Discover {p}','What makes {p} different?','Meet a fresh take on {p}','Discover the beauty of {p}','Make {p} memorable','Your ideal {p}','Find joy in {p}','Find your place with {p}','Imagine more with {p}','Made with you in mind','Timeless elegance','Discover our approach','Rooted in authenticity','Here for you','A different approach to {p}','Every detail matters','Explore value in {p}','Beyond the ordinary','Confidence in every detail','Here to help','Discover {p} clearly','Simply {p}','Get to know {p}','Looking for {p}?','Find your next step','Ready for your next step?','Ask about availability','Explore your options','Tell us what matters','Your journey starts here']
 
 function GuidedCreative({doc,onApply,onClose}:{doc:PostDocument;page:PostPage;onApply:(p:PostPage)=>void;onClose:()=>void}){
- const designs=[
- {name:'A New Chapter',lines:[['A NEW',.49,.17,.49,.087,'#172b40',false],['CHAPTER',.49,.265,.49,.083,'#b76572',false],['Your story is\nstill unfolding.',.52,.40,.43,.047,'#172b40',true]]},
- {name:'Wisdom Looks Good on You',lines:[['WISDOM\nLOOKS GOOD\nON YOU',.65,.37,.33,.052,'#fff5df',false],['Own every season.',.65,.58,.33,.026,'#f2d5a0',true]]},
- {name:'She Knew Her Worth',lines:[['SHE\nKNEW\nHER',.53,.12,.44,.103,'#fff8ed',false],['WORTH',.53,.44,.44,.095,'#ead39d',false],['And everything\nchanged.',.55,.59,.40,.044,'#fff8ed',true]]},
- {name:'Bloom in Your Own Time',lines:[['BLOOM',.49,.69,.48,.073,'#fff5df',false],['IN YOUR OWN TIME',.49,.78,.48,.039,'#fff5df',false],['There is no rush.',.49,.85,.48,.032,'#fff5df',true]]},
- {name:'The Art of Becoming',lines:[['THE ART OF\nBECOMING',.10,.72,.80,.058,'#f4d99a',false],['A life shaped with intention.',.12,.86,.76,.029,'#f4d99a',true]]},
- {name:'Still Becoming',lines:[['STILL\nBECOMING',.54,.20,.44,.066,'#fff8ed',true],['And that is beautiful.',.54,.37,.44,.032,'#fff8ed',true]]}
- ] as const
- const [pages]=useState(()=>designs.map(({name,lines},i)=>{
- const image=makeImage({name:'Replaceable artwork',source:{kind:'asset',url:'/post-creator-v2/art/flourish-0'+(i+1)+'.webp'},fit:'cover',x:0,y:0,width:1,height:1})
- const layers=lines.map(([content,x,y,width,fontSize,color,italic],index)=>makeText(doc.format,{name:index===lines.length-1?'Supporting message':'Headline '+(index+1),content,x,y,width,style:{fontFamily:'Baskerville, Georgia, serif',fontSize,fontWeight:400,italic,lineHeight:1.02,align:'center',color,letterSpacing:0}}))
- return newSlide({kind:'solid',color:'#f6f0e5'},[image,...layers],name)
- }))
+ const [pages]=useState(()=>{
+ const serif='Playfair Display, Georgia, serif', elegant='Cormorant Garamond, Georgia, serif', sans='Montserrat, Arial, sans-serif', script='Great Vibes, cursive'
+ const t=(content:string,x:number,y:number,width:number,fontSize:number,color:string,fontFamily=serif,italic=false,align:'left'|'center'|'right'='center')=>makeText(doc.format,{name:content.slice(0,40),content,x,y,width,style:{fontFamily,fontSize,fontWeight:400,italic,lineHeight:1.05,align,color,letterSpacing:0}})
+ const p=(n:number,x:number,y:number,width:number,height:number,mask:'none'|'circle'|'rounded'='none')=>makeImage({name:'Replaceable photograph',source:{kind:'asset',url:'/post-creator-v2/art/flourish-0'+n+'.webp'},fit:'cover',x,y,width,height,mask,cornerRadius:.06})
+ const rect=(name:string,x:number,y:number,width:number,height:number,fill:string)=>makeShape({name,shape:'rect',x,y,width,height,fill})
+ const rule=(x:number,y:number,w:number,c:string)=>rect('Decorative rule',x,y,w,.0025,c)
+ const circle=(x:number,y:number,w:number,c:string)=>makeShape({name:'Decorative circle',shape:'ellipse',x,y,width:w,height:w,fill:c})
+ const page=(name:string,color:string,elements:PostPage['elements'])=>newSlide({kind:'solid',color},elements,name)
+ const navy='#172b40',pink='#b76572',gold='#a28b50',cream='#fbf5eb',forest='#254d43'
+ return [
+ page('Luxury editorial',cream,[p(3,.48,0,.52,.83),rect('Footer panel',0,.83,1,.17,'#f7eee3'),t('✧',.05,.035,.40,.075,gold,elegant),t('FLOURISH WELLNESS',.035,.13,.43,.027,gold,sans),t('MEET',.04,.25,.42,.035,gold,elegant),t('KELLY',.02,.30,.46,.10,navy,elegant),t('Your health\nis my priority',.045,.43,.41,.048,gold,elegant,true),t('Build your foundations.\nAge with confidence.\nFlourish for life.',.06,.59,.38,.029,navy,elegant),...['✧','♡','☼','✿'].flatMap((v,k)=>[t(v,.02+k*.25,.845,.21,.047,gold,elegant),t(['Wellness','Confidence','Balance','Care'][k],.02+k*.25,.925,.21,.023,navy,sans)])]),
+ page('Natural elegance','#9c8d80',[p(6,.40,0,.60,1),t('About\nMe',.06,.075,.40,.115,'#fff9ef',script,true,'left'),t('My mission is to\ninspire gentle rituals,\nconscious care and\nconfidence through\nsimplicity.',.07,.61,.32,.034,'#fff9ef',elegant,false,'left')]),
+ page('Premium lifestyle',cream,[p(1,0,.19,.45,.81),rect('Pink label',.49,.06,.43,.055,'#efd9d6'),t('WOMEN OVER 50',.50,.075,.41,.026,navy,sans),t('You Cannot',.44,.16,.55,.080,navy,serif),t('Heal What\nYou',.44,.27,.55,.085,pink,serif),t('Refuse to Feel',.44,.48,.55,.061,navy,elegant,true),rule(.51,.60,.37,pink),t('♥',.65,.58,.10,.036,pink),t('K E L L Y',.49,.66,.47,.045,navy,elegant),t('FLOURISH WELLNESS',.49,.73,.47,.023,navy,sans),rect('Footer label',.48,.85,.48,.06,'#efd9d6'),t('WISDOM · CLARITY · CARE',.49,.87,.46,.018,navy,sans)]),
+ page('Botanical editorial',forest,[circle(.10,.17,.80,'#e8e5d8'),p(2,.15,.22,.70,.60,'circle'),t('Quality',.04,.035,.92,.12,'#fff9ef',elegant,true),t('Makers',.04,.78,.92,.12,'#fff9ef',elegant,true),rect('Name label',.07,.30,.22,.055,'#efd9d6'),t('Kelly',.07,.31,.22,.032,forest,elegant),rect('Name label',.72,.66,.23,.055,'#efd9d6'),t('Flourish',.72,.67,.23,.032,forest,elegant)]),
+ page('Magazine cover','#686b4d',[t('FLOURISH',.015,.06,.97,.15,'#fff9eb',elegant),p(6,.25,.25,.50,.70),t('MAGAZINE',.70,.02,.27,.024,'#fff9eb',sans),t('SPECIAL ISSUE',.72,.22,.26,.018,'#fff9eb',sans),t('Confidence\nis timeless.',.73,.47,.25,.043,'#fff9eb',script,true),rule(.04,.94,.92,'#e0cda4')]),
+ page('Artisan bloom','#f1e6d2',[p(4,.10,.06,.80,.61,'rounded'),rule(.13,.71,.74,gold),t('BLOOM',.08,.73,.84,.087,forest,elegant),t('In your own time.',.08,.84,.84,.055,forest,script,true),t('FLOURISH WELLNESS',.08,.94,.84,.021,gold,sans)]),
+ page('Golden heritage','#233d32',[rect('Gold outer frame',.025,.025,.95,.95,'#b99b63'),rect('Inner background',.035,.035,.93,.93,'#233d32'),p(5,.10,.09,.80,.59,'rounded'),t('THE ART OF\nBECOMING',.07,.70,.86,.071,'#f4d99a',elegant),t('A life shaped with intention.',.08,.88,.84,.035,'#f4d99a',elegant,true)]),
+ page('Quiet luxury','#e9dfd3',[p(3,.04,.04,.50,.92),rule(.59,.18,.32,gold),t('SHE KNEW\nHER WORTH',.56,.29,.40,.067,navy,elegant),t('And everything\nchanged.',.58,.55,.36,.044,navy,elegant,true),rule(.59,.75,.32,gold),t('FLOURISH',.56,.82,.40,.027,gold,sans)]),
+ page('Modern wellness','#e0e6d8',[p(2,.53,.04,.43,.60,'rounded'),p(1,.04,.43,.43,.53,'rounded'),t('STILL\nBECOMING',.04,.10,.46,.075,forest,elegant),t('And that is\nbeautiful.',.53,.72,.43,.056,forest,script,true),t('FLOURISH FOR LIFE',.53,.91,.43,.022,forest,sans),circle(.43,.36,.10,'#bca477')])
+ ]
+ })
  return <div role="dialog" aria-label="Finished design gallery" style={{position:'fixed',inset:0,zIndex:1000,background:'#10100e',color:'#fff5df',overflow:'auto',padding:'24px clamp(16px,4vw,64px)'}}>
  <header style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}><h1>Flourish Wellness · Finished designs</h1><button onClick={onClose}>Return to editor</button></header><p>Choose a design to edit its text and replace its artwork in the manual editor.</p>
  <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,280px),1fr))',gap:24}}>{pages.map(p=><button key={p.id} onClick={()=>{onApply(p);onClose()}} style={{background:'#222',color:'#fff',border:'1px solid #66532d',borderRadius:10,padding:8,cursor:'pointer',minWidth:0}}><SlideView doc={{...doc,pages:[p]}} pageId={p.id} style={{width:'100%'}}/><h3>{p.name}</h3><span>Edit this design</span></button>)}</div></div>
