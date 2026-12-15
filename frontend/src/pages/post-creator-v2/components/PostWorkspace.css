@@ -289,3 +289,11 @@
 .sg-gradient-check input{accent-color:#d9b66e}
 .sg-gradient-editor .sg-color-custom{grid-template-columns:27px minmax(0,1fr) auto}
 @media(max-width:700px){.sg-gradient-palettes,.sg-gradient-styles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.sg-texture-library{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;max-height:288px;overflow:auto;padding:2px;overscroll-behavior:contain}
+.sg-texture-library button{display:grid;gap:4px;font-size:10px;text-align:left;line-height:1.15;padding:4px;min-width:0}
+.sg-texture-library i,.sg-texture-surface{display:block;position:relative;overflow:hidden;border:1px solid #ffffff40;border-radius:4px;height:47px}
+.sg-texture-library b,.sg-texture-surface b{position:absolute;inset:0;display:block}
+.sg-texture-surface{height:52px}
+.sg-texture-harmonies{display:grid;grid-template-columns:repeat(8,1fr);gap:4px}
+.sg-texture-harmonies button{height:19px;border-radius:4px;padding:0;border:1px solid #ffffff50}
+.sg-texture-editor a{color:#e6c688;text-decoration:underline}

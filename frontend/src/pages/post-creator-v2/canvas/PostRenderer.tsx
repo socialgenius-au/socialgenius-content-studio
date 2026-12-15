@@ -1,3 +1,4 @@
+import TextureLayer from './TextureLayer'
 // PostRenderer draws a PostDocument's first page. It contains NO creative content: every string, colour, size and position comes from the
 // document. Geometry is canvas-relative (percentages of the canvas box); typography, strokes and radii are fractions of the canvas's shorter
 // side, rendered with container-query units (cqmin) of the enclosing canvas box, which must be a size container (see PostCanvas and the CSS).
@@ -179,7 +180,7 @@ function renderImage(el: ImageElement, resolve: ResolveUrl = identity, tokens?: 
 
 function renderShape(el: ShapeElement, tokens?: BrandTokens): ReactNode {
   const poly = polygonOf(el.shape)
-  const inside = el.text && el.text.content !== '' ? <span style={{ ...textStyleCss(el.text.style, tokens), whiteSpace: 'pre-wrap', overflowWrap: 'break-word', maxWidth: '90%', pointerEvents: 'none' }}>{el.text.content}</span> : null
+  const inside = el.text && el.text.content !== '' ? <span style={{ ...textStyleCss(el.text.style, tokens), whiteSpace: 'pre-wrap', overflowWrap: 'break-word', maxWidth: '90%', pointerEvents: 'none', position:'relative' }}>{el.text.content}</span> : null
   if (!poly) {
     const css: CSSProperties = { ...frameStyle(el) }
     if (el.fill) css.background = paintCss(el.fill, tokens)
@@ -187,12 +188,13 @@ function renderShape(el: ShapeElement, tokens?: BrandTokens): ReactNode {
     if (el.shape === 'ellipse') css.borderRadius = '50%'
     else if (el.cornerRadius) css.borderRadius = u(el.cornerRadius)
     if (inside) { css.display = 'flex'; css.alignItems = 'center'; css.justifyContent = 'center' }
-    return <div key={el.id} {...attrs(el)} style={css}>{inside}</div>
+    return <div key={el.id} {...attrs(el)} style={css}>{el.texture&&<TextureLayer texture={el.texture} tokens={tokens} clip={{borderRadius:css.borderRadius}}/>}{inside}</div>
   }
   // A polygon shape: the fill is clipped to the polygon, the outline is an SVG drawn on top (so the clip cannot cut it in half), and any text sits in the middle.
   return (
     <div key={el.id} {...attrs(el)} style={{ ...frameStyle(el), display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
       <div style={{ position: 'absolute', inset: 0, clipPath: clipPathOf(el.shape), background: el.fill ? paintCss(el.fill, tokens) : undefined }} />
+      {el.texture&&<TextureLayer texture={el.texture} tokens={tokens} clip={{clipPath:clipPathOf(el.shape)}}/>}
       {el.stroke && el.stroke.width > 0 && (
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible' }} aria-hidden>
           <polygon points={svgPoints(poly, 100, 100)} fill="none" stroke={resolveColor(el.stroke.color, tokens)} strokeLinejoin="round" vectorEffect="non-scaling-stroke" style={{ strokeWidth: u(el.stroke.width) }} />
@@ -227,9 +229,10 @@ export default function PostRenderer({ document: doc, brandTokens, pageId, resol
       data-document-id={doc.id}
       data-page-id={page.id}
       data-page-count={doc.pages.length}
-      style={{ position: 'absolute', inset: 0, overflow: 'hidden', ...backgroundStyle(page.background, brandTokens) }}
+      style={{ position: 'absolute', inset: 0, overflow: 'hidden', isolation:'isolate', ...backgroundStyle(page.background, brandTokens) }}
     >
       {page.background.kind === 'image' && <BackgroundLayer bg={page.background} tokens={brandTokens} resolve={resolveUrl ?? identity} />}
+      {page.texture&&<TextureLayer texture={page.texture} tokens={brandTokens}/>}
       {/* Array order IS paint order: later siblings paint on top. */}
       {page.elements.map(el => renderElement(el, brandTokens, resolveUrl, timeMs))}
     </div>

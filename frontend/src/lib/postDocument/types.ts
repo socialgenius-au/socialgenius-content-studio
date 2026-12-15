@@ -42,6 +42,18 @@ export interface Gradient {
 }
 export type Paint = ColorRef | Gradient
 
+/** Independent, non-destructive surface texture. Tile size and offsets are fractions of the canvas shorter side. */
+export interface TextureOverlay {
+  id: string
+  tint: ColorRef
+  opacity: number
+  intensity: 1 | 2 | 3
+  scale: number
+  rotation: number
+  position: Point
+  blend: 'normal' | 'multiply' | 'soft-light' | 'overlay'
+}
+
 export interface Point { x: number; y: number }
 export interface Rect { x: number; y: number; width: number; height: number }
 
@@ -268,6 +280,7 @@ export interface ImageElement extends ElementBase {
 export interface ShapeElement extends ElementBase {
   type: 'shape'
   shape: 'rect' | 'ellipse' | 'line' | PolygonShapeKind
+  texture?: TextureOverlay
   /** Text shown inside the shape, centred. */
   text?: { content: string; style: TextStyle }
   fill?: Paint
@@ -292,6 +305,7 @@ export interface PostPage {
   id: string
   name?: string
   background: Background
+  texture?: TextureOverlay
   /** PAINT ORDER, back -> front. The single authority for layering. */
   elements: PostElement[]
   /** Motion: how this slide arrives, how long it is held, and how its element animations are sequenced. */

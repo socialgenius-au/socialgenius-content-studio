@@ -106,6 +106,7 @@ function contains(e:PostElement,u:number,v:number):boolean{
 function backdrop(page:PostPage,format:DocumentFormat,x:number,y:number,before:number,tokens?:BrandTokens):RGBA|null{
  const bg=page.background,W=format.width,H=format.height
  let result:RGBA|null=bg.kind==='solid'?composite(rgba(literal(bg.color,tokens)),white):bg.kind==='gradient'?composite(samplePaint(bg,x*W,y*H,W,H,tokens),white):null
+ if(page.texture&&page.texture.opacity>0)result=null // a texture adds a spatially varying pigment; review visually
  for(let i=0;i<=before;i++){
   const e=page.elements[i];if(!e.visible)continue
   const bounds=elementBox(e,format),w=bounds.w*W,h=bounds.h*H
@@ -119,6 +120,7 @@ function backdrop(page:PostPage,format:DocumentFormat,x:number,y:number,before:n
     const c=samplePaint(paint,u*w,v*h,w,h,tokens);c[3]*=e.opacity
     result=c[3]>=.999?c:result?composite(c,result):null
   }
+  if(e.type==='shape'&&e.texture&&e.texture.opacity>0)result=null
  }
  return result
 }

@@ -1,3 +1,5 @@
+import {drawTexture} from './textureRaster'
+import {textureUrl} from './textureCatalog'
 // Carousel Creator — draws one slide of a PostDocument onto a 2D canvas (for PNG / JPEG / PDF export).
 //
 // It follows the SAME rules as PostRenderer (the on-screen renderer): geometry is canvas-relative (a group's children are relative to the group's box), typography, strokes and
@@ -25,6 +27,8 @@ export interface Ctx2D {
   strokeStyle: unknown
   lineWidth: number
   globalAlpha: number
+  globalCompositeOperation?: GlobalCompositeOperation
+  drawTexturePattern?(img:DrawableImage,tint:string,intensity:number,blend:string,size:number,x:number,y:number,extent:number):void
   font: string
   textBaseline: string
   textAlign: string
@@ -155,11 +159,14 @@ interface Box { x: number; y: number; w: number; h: number }
 export function collectImageUrls(doc: PostDocument, pageIndex: number): string[] {
   const urls = new Set<string>()
   const page = doc.pages[pageIndex]
+  const addTexture=(id:string|undefined)=>{const url=id&&textureUrl(id);if(url)urls.add(url)}
+  addTexture(page.texture?.id)
   if (page.background.kind === 'image' && page.background.source.kind === 'asset' && page.background.source.url) urls.add(page.background.source.url)
   const walk = (els: PostElement[]) => {
     for (const e of els) {
       if (!e.visible) continue
       if (e.type === 'image' && e.source.kind === 'asset' && e.source.url) urls.add(e.source.url)
+      if (e.type === 'shape')addTexture(e.texture?.id)
       if (e.type === 'group') walk(e.children)
     }
   }
@@ -194,6 +201,7 @@ export async function drawSlide(ctx: Ctx2D, doc: PostDocument, pageIndex: number
     }
     if (bg.overlay && bg.overlay.opacity > 0) { ctx.globalAlpha = bg.overlay.opacity; ctx.fillStyle = resolveColor(bg.overlay.color, opts.tokens); ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1 }
   }
+  if(page.texture){ctx.beginPath();ctx.rect(0,0,W,H);ctx.clip();drawTexture(ctx,page.texture,{x:0,y:0,w:W,h:H},S,images,opts.tokens)}
   ctx.restore()
 
   const drawEl = (el: PostElement, parent: Box, motion: MotionState | null = null) => {
@@ -220,7 +228,7 @@ export async function drawSlide(ctx: Ctx2D, doc: PostDocument, pageIndex: number
     }
     switch (el.type) {
       case 'text': drawText(ctx, el, x, y, w, heightPx, S, opts.tokens, motion?.reveal ?? null, displayText(el, opts.timeMs ?? 0, opts.now)); break
-      case 'shape': drawShape(ctx, el, { x, y, w, h: heightPx }, S, opts.tokens); break
+      case 'shape': drawShape(ctx, el, { x, y, w, h: heightPx }, S, images, opts.tokens); break
       case 'image': drawImageEl(ctx, el, { x, y, w, h: heightPx }, S, images, opts.tokens); break
       case 'group': {
         const box: Box = { x, y, w, h: heightPx }
@@ -285,12 +293,14 @@ function polygonPath(ctx: Ctx2D, pts: [number, number][], b: Box) {
   ctx.closePath()
 }
 
-function drawShape(ctx: Ctx2D, el: ShapeElement, b: Box, S: number, tokens?: BrandTokens) {
+function drawShape(ctx: Ctx2D, el: ShapeElement, b: Box, S: number, images:Map<string,DrawableImage|null>, tokens?: BrandTokens) {
   const poly = polygonOf(el.shape)
-  if (poly) polygonPath(ctx, poly, b)
+  const path=()=>{if (poly) polygonPath(ctx, poly, b)
   else if (el.shape === 'ellipse') { ctx.beginPath(); ctx.ellipse(b.x + b.w / 2, b.y + b.h / 2, b.w / 2, b.h / 2, 0, 0, Math.PI * 2) }
-  else roundedRectPath(ctx, b.x, b.y, b.w, b.h, (el.cornerRadius ?? 0) * S)
+  else roundedRectPath(ctx, b.x, b.y, b.w, b.h, (el.cornerRadius ?? 0) * S)}
+  path()
   if (el.fill) { drawPaint(ctx,el.fill,b.x,b.y,b.w,b.h,()=>ctx.fill(),tokens) }
+  if(el.texture){ctx.save();ctx.clip();drawTexture(ctx,el.texture,b,S,images,tokens);ctx.restore();path()}
   if (el.stroke && el.stroke.width > 0) { ctx.strokeStyle = resolveColor(el.stroke.color, tokens); ctx.lineWidth = el.stroke.width * S; ctx.lineJoin = 'round'; ctx.stroke() }
   if (el.text && el.text.content !== '') {
     const box = { style: { ...el.text.style, align: el.text.style.align }, box: undefined, autoSize: 'fixed' as const, height: 1, maxLines: undefined, content: el.text.content }

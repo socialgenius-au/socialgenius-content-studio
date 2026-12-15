@@ -59,6 +59,7 @@ export function colorFields(page:PostPage,tokens?:BrandTokens):ColorField[]{
   else if(bg.kind==='gradient')paint(bg,p,null,'Canvas background')
   else if(bg.kind==='pattern'){add(bg.background,[...p,'background'],null,'Pattern background');add(bg.color,[...p,'color'],null,'Pattern colour')}
   else if(bg.kind==='image')add(bg.overlay?.color,[...p,'overlay','color'],null,'Background image overlay')
+  add(page.texture?.tint,['texture','tint'],null,'Canvas texture tint')
   const walk=(elements:PostElement[],path:Path,parent?:string,ancestor='')=>elements.forEach((e,i)=>{
     if(e.locked||!e.visible)return
     const at=[...path,i],owner=parent??e.id,label=ancestor+e.name
@@ -69,6 +70,7 @@ export function colorFields(page:PostPage,tokens?:BrandTokens):ColorField[]{
       add(e.box?.stroke?.color,[...at,'box','stroke','color'],owner,label+' · box border')
     }else if(e.type==='shape'){
       paint(e.fill,[...at,'fill'],owner,label+' · fill')
+      add(e.texture?.tint,[...at,'texture','tint'],owner,label+' · texture tint')
       add(e.stroke?.color,[...at,'stroke','color'],owner,label+' · border')
       if(e.text)style(e.text.style,[...at,'text','style'],owner,label)
     }else if(e.type==='image')add(e.frameFill,[...at,'frameFill'],owner,label+' · frame')

@@ -8,7 +8,7 @@ import {ensureCreativeFonts} from './loadCreativeFonts'
 import { trackToSpec } from './audio'
 import { buildTimeline, elementMotion, planFrame, sequenceOffsets, transitionLayers, type Timeline, type TransitionLayer } from './animation'
 import { ExportCancelled, type RasterBackend, type RasterSurface } from './exporter'
-import { drawSlide, type Ctx2D, type DrawableImage } from './rasterize'
+import { collectImageUrls,drawSlide, type Ctx2D, type DrawableImage } from './rasterize'
 
 export interface FrameContext {
   doc: PostDocument
@@ -30,8 +30,7 @@ export async function prepareFrameContext(doc: PostDocument, backend: RasterBack
   const width = opts.size?.width ?? Math.max(2, Math.round(doc.format.width * scale))
   const height = opts.size?.height ?? Math.max(2, Math.round(doc.format.height * scale))
   const urls = new Set<string>()
-  const walk = (els: PostDocument['pages'][number]['elements']) => { for (const e of els) { if (e.type === 'image' && e.source.kind === 'asset' && e.source.url) urls.add(e.source.url); if (e.type === 'group') walk(e.children) } }
-  for (const p of doc.pages) { if (p.background.kind === 'image' && p.background.source.kind === 'asset' && p.background.source.url) urls.add(p.background.source.url); walk(p.elements) }
+  doc.pages.forEach((_,i)=>collectImageUrls(doc,i).forEach(u=>urls.add(u)))
   const images = new Map<string, DrawableImage | null>()
   await Promise.all([...urls].map(async u => { images.set(u, await backend.loadImage(opts.resolveUrl ? opts.resolveUrl(u) : u).catch(() => null)) }))
   return { doc, timeline: buildTimeline(doc), backend, width, height, tokens: opts.tokens, images, main: backend.createSurface(width, height), a: backend.createSurface(width, height), b: backend.createSurface(width, height) }

@@ -209,6 +209,15 @@ export class SvgContext implements Ctx2D {
     // the transform, opacity and filter sit on a wrapping group: older renderers ignore them on a nested <svg>
     this.body.push(`<g${alpha}${this.matrixAttr(this.m)}${this.cssFilter(true)}><svg x="${n(dx)}" y="${n(dy)}" width="${n(dw)}" height="${n(dh)}" viewBox="${n(sx)} ${n(sy)} ${n(sw)} ${n(sh)}" preserveAspectRatio="none" overflow="hidden"><image width="${n(src.width)}" height="${n(src.height)}" href="${esc(href)}" xlink:href="${esc(href)}"/></svg></g>`)
   }
+  drawTexturePattern(img:DrawableImage,tint:string,intensity:number,blend:string,size:number,x:number,y:number,extent:number):void {
+    const href=(img as {href?:string}).href??this.opts.imageHref?.(img)
+    if(!href){this.stats.imagesSkipped++;return}
+    const id=`texture${++this.ids}`,mask=id+'mask',source=id+'source',c=svgColor(tint)
+    // Embed a single source and reuse it in the repeating editable mask.
+    this.defs.push(`<image id="${source}" width="${n(size)}" height="${n(size)}" href="${esc(href)}" xlink:href="${esc(href)}"/><mask id="${mask}" maskUnits="userSpaceOnUse" x="0" y="0" width="${n(size)}" height="${n(size)}" style="mask-type:alpha">${Array.from({length:intensity},()=>`<use href="#${source}" xlink:href="#${source}"/>`).join('')}</mask><pattern id="${id}" patternUnits="userSpaceOnUse" x="${n(x)}" y="${n(y)}" width="${n(size)}" height="${n(size)}"><rect width="${n(size)}" height="${n(size)}" fill="${c.color}" fill-opacity="${n(c.opacity)}" mask="url(#${mask})"/></pattern>`)
+    this.body.push(`<rect x="${n(-extent)}" y="${n(-extent)}" width="${n(extent*2)}" height="${n(extent*2)}" fill="url(#${id})" opacity="${n(this.globalAlpha)}"${this.matrixAttr(this.m)} style="mix-blend-mode:${esc(blend)}"/>`)
+    this.stats.images++
+  }
   createLinearGradient(x0: number, y0: number, x1: number, y1: number): GradientLike {
     const g: Grad = { x0, y0, x1, y1, stops: [], addColorStop(offset, color) { this.stops.push({ offset, color }) } }
     return g
@@ -250,6 +259,7 @@ export async function slideToSvg(doc: PostDocument, index: number, backend: SvgB
   const svg = ctx.toSvg(width, height, { title: `${doc.title} - slide ${index + 1}`, links })
   const w: string[] = []
   const page = doc.pages[index]
+  if(page.texture||page.elements.some(e=>e.type==='shape'&&e.texture))w.push('Texture masks and blend modes are editable SVG effects; some vector editors may render blends differently.')
   if (ctx.stats.text) w.push(`Slide ${index + 1}: text is kept as editable text, so the fonts (${[...ctx.stats.fonts].filter(f => !/^(sans-serif|serif|monospace|system-ui)$/i.test(f)).slice(0, 4).join(', ') || 'the ones you chose'}) must be installed where the SVG is opened, or another font is substituted.`)
   let adjusted = false
   const check = (e: PostElement) => { if (e.type === 'image' && hasAdjust(e.adjust)) adjusted = true }

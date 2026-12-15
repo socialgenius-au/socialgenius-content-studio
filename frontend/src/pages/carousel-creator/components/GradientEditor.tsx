@@ -73,7 +73,7 @@ export default function GradientEditor({page,format,owner,onClose,onPreview,onAp
   <div className="sg-gradient-apply"><button type="button" className="sg-gradient-primary" onClick={apply}>Apply gradient</button><button type="button" onClick={()=>{setDraft(null);setHexInput(null);setSelectedStop(0);onPreview(null)}}>Reset</button></div>
   {mode==='theme'&&<label className="sg-gradient-check"><input type="checkbox" checked={autoContrast} onChange={e=>{setAutoContrast(e.target.checked);onPreview(build(g,seed,mode,e.target.checked))}}/> Improve text contrast</label>}
   {review.low.length>0&&<small role="status" style={{color:'#f4c787'}}>Readability review: {review.low.join(', ')}. Adjust their colours or soften the gradient.</small>}
-  {review.unknown&&<small>Check text over photos or grouped artwork manually.</small>}
+  {review.unknown&&<small>Check text over photos, textured surfaces or grouped artwork manually.</small>}
   <small>Hover to preview. Choose a palette and style, then apply.</small>
   <div className="sg-gradient-palettes" aria-label="Gradient palettes">
    {GRADIENT_PALETTES.map(item=>{

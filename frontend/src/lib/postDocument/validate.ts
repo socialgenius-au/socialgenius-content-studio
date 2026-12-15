@@ -1,4 +1,5 @@
 // Post Document — validation. Returns every problem found (with a path), never throws.
+import {texturePreset} from '../carousel/textureCatalog'
 import { walkElements } from './helpers'
 import { isPostElementRole, isTextSlotCode } from './roles'
 import { isSafeLinkUrl } from './links'
@@ -18,6 +19,16 @@ const ORIGINS = ['manual', 'template', 'ai_generated', 'imported', 'adapted']
 function colorOk(v: unknown): boolean {
   if (isStr(v)) return HEX.test(v)
   return isObj(v) && isStr(v.token) && v.token.length > 0 && isStr(v.fallback) && HEX.test(v.fallback)
+}
+
+function textureOk(v: unknown): boolean {
+  return isObj(v) && isStr(v.id) && !!texturePreset(v.id) && colorOk(v.tint)
+    && unitNum(v.opacity) && [1,2,3].includes(v.intensity as number)
+    && isNum(v.scale) && v.scale >= .2 && v.scale <= 2.5
+    && isNum(v.rotation) && Math.abs(v.rotation) <= 360
+    && isObj(v.position) && isNum(v.position.x) && Math.abs(v.position.x) <= 1
+    && isNum(v.position.y) && Math.abs(v.position.y) <= 1
+    && ['normal','multiply','soft-light','overlay'].includes(String(v.blend))
 }
 
 function gradientOk(v: unknown): boolean {
@@ -204,6 +215,7 @@ function validateElement(el: unknown, path: string, errors: string[], ids: Set<s
     case 'shape': {
       if (!['rect', 'ellipse', 'line', ...POLYGON_SHAPES].includes(e.shape as string)) errors.push(`${path}.shape: invalid`)
       if (e.text !== undefined && !(isObj(e.text) && isStr(e.text.content) && e.text.content.length <= 2000 && isObj(e.text.style) && isNum(e.text.style.fontSize) && e.text.style.fontSize > 0 && e.text.style.fontSize <= 1 && colorOk(e.text.style.color))) errors.push(`${path}.text: invalid text inside the shape`)
+      if (e.texture !== undefined && (e.shape === 'line' || !textureOk(e.texture))) errors.push(`${path}.texture: invalid surface texture`)
       if (e.fill !== undefined && !paintOk(e.fill)) errors.push(`${path}.fill: invalid paint`)
       if (e.stroke !== undefined && !(isObj(e.stroke) && colorOk(e.stroke.color) && isNum(e.stroke.width) && e.stroke.width >= 0)) errors.push(`${path}.stroke: invalid`)
       break
@@ -250,6 +262,7 @@ export function validatePostDocument(doc: unknown): ValidationResult {
     else if (pageIds.has(p.id)) errors.push(`${path}.id: duplicate page id "${p.id}"`)
     else pageIds.add(p.id)
     if (!backgroundOk(p.background)) errors.push(`${path}.background: invalid`)
+    if (p.texture !== undefined && !textureOk(p.texture)) errors.push(`${path}.texture: invalid surface texture`)
     validatePageMotion(p, path, errors)
     if (!Array.isArray(p.elements)) errors.push(`${path}.elements: must be an array`)
     else p.elements.forEach((el, j) => validateElement(el, `${path}.elements[${j}]`, errors, elementIds))
