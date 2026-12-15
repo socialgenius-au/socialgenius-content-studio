@@ -215,6 +215,50 @@ function PromptImageCreator({ratio,onInsert}:{ratio:string;onInsert:(file:File)=
   </div>
 }
 
+
+function ExternalCreativeAssistant({page,doc,onApply}:{page:PostPage;doc:PostDocument;onApply:(p:PostPage)=>void}){
+ const [request,setRequest]=useState('Improve the headline and message while keeping the design consistent with my brand.')
+ const [raw,setRaw]=useState('')
+ const [status,setStatus]=useState('')
+ const [review,setReview]=useState<{base:PostPage;next:PostPage;notes:string}|null>(null)
+ const [brand,setBrand]=useState('')
+ const prompt='Act as a professional creative director. Improve the existing editable post according to the request. Do not invent claims or prices. Return only JSON: {"changes":[{"id":"existing layer id","text":"optional replacement text","color":"optional #RRGGBB","fontSize":0.06,"x":0.1,"y":0.1,"width":0.8}],"notes":"branding, logo placement and marketing recommendations"}. Only include fields that need changing. Geometry is normalized; fontSize is a fraction of the shorter side. Only change unlocked text layers. Do not add or remove layers. Request: '+request+'; brand guidance: '+brand+'; canvas: '+doc.format.width+'x'+doc.format.height+'; existing text layers: '+JSON.stringify(page.elements.flatMap(e=>e.type==='text'&&!e.locked?[{id:e.id,name:e.name,text:e.content,x:e.x,y:e.y,width:e.width,fontSize:e.style.fontSize,color:e.style.color,fontFamily:e.style.fontFamily}]:[]))
+ function prepare(){
+  try{
+   const parsed=JSON.parse(raw.trim().replace(/^\x60\x60\x60(?:json)?\s*/i,'').replace(/\s*\x60\x60\x60$/,''))
+   if(!parsed||!Array.isArray(parsed.changes)||parsed.changes.length>50)throw Error('Expected a changes array with at most 50 entries.')
+   const changes=new Map<string,Record<string,unknown>>()
+   for(const v of parsed.changes){
+    if(!v||typeof v.id!=='string'||changes.has(v.id)||!page.elements.some(e=>e.id===v.id&&e.type==='text'&&!e.locked))throw Error('Unknown, duplicate or locked text layer.')
+    if(Object.keys(v).some(k=>!['id','text','color','fontSize','x','y','width'].includes(k)))throw Error('Unsupported change field.')
+    if(v.text!==undefined&&(typeof v.text!=='string'||!v.text.trim()||v.text.length>500))throw Error('Invalid text.')
+    if(v.color!==undefined&&(typeof v.color!=='string'||!/^#[0-9a-f]{6}$/i.test(v.color)))throw Error('Invalid colour.')
+    for(const [k,min,max] of [['fontSize',.015,.2],['x',0,.98],['y',0,.98],['width',.02,1]] as const){if(v[k]!==undefined&&(typeof v[k]!=='number'||!Number.isFinite(v[k])||v[k]<min||v[k]>max))throw Error('Invalid '+k)}
+    changes.set(v.id,v)
+   }
+   const elements=page.elements.map(e=>{
+    const v=changes.get(e.id);if(!v||e.type!=='text')return e
+    const x=typeof v.x==='number'?v.x:e.x,width=typeof v.width==='number'?v.width:e.width
+    if(x+width>1.001)throw Error('Text exceeds canvas width.')
+    return {...e,x,width,y:typeof v.y==='number'?v.y:e.y,content:typeof v.text==='string'?v.text:e.content,style:{...e.style,...(typeof v.color==='string'?{color:v.color}:{}),...(typeof v.fontSize==='number'?{fontSize:v.fontSize}:{})}}
+   })
+   setReview({base:page,next:{...page,elements},notes:typeof parsed.notes==='string'?parsed.notes.slice(0,4000):''});setStatus('')
+  }catch(e){setReview(null);setStatus(e instanceof Error?e.message:'Invalid response')}
+ }
+ return <details open><summary style={{fontWeight:600,cursor:'pointer'}}>ChatGPT Creative Assistant — External Mode</summary><div style={{display:'grid',gap:8,padding:8}}>
+ <small>Use your own ChatGPT account. No API calls. Direct subscription connection is not enabled.</small>
+ <label>What would you like to improve?<textarea rows={3} value={request} onChange={e=>setRequest(e.target.value)}/></label>
+ <label>Brand guidance (optional)<textarea rows={2} value={brand} onChange={e=>setBrand(e.target.value)}/></label>
+ <label>Prepared prompt<textarea readOnly rows={4} value={prompt}/></label>
+ <button type="button" onClick={()=>void navigator.clipboard.writeText(prompt).then(()=>setStatus('Prompt copied.')).catch(()=>setStatus('Copy the prompt manually.'))}>Copy enhancement prompt</button>
+ <a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open ChatGPT ↗</a>
+ <label>Paste response JSON<textarea rows={5} value={raw} onChange={e=>{setRaw(e.target.value);setReview(null)}}/></label>
+ <button type="button" disabled={!raw.trim()} onClick={prepare}>Review proposed changes</button>
+ {review&&<div style={{display:'grid',gap:8}}><small>Proposed editable design</small><SlideView doc={{...doc,pages:[review.next]}} pageId={review.next.id} style={{width:'100%'}}/><p style={{whiteSpace:'pre-wrap'}}>{review.notes}</p><button type="button" disabled={review.base!==page} onClick={()=>{onApply(review.next);setReview(null);setStatus('Changes applied. Use Undo to restore.')}}>Apply changes</button><button type="button" onClick={()=>setReview(null)}>Discard</button>{review.base!==page&&<small>Design changed. Review again before applying.</small>}</div>}
+ {status&&<p role="status">{status}</p>}
+ </div></details>
+}
+
 function CreativeStudio({ onImport, ratio }: { onImport: (file: File, layout: string, prompt: string) => Promise<void>; ratio: string }) {
   const [industry,setIndustry] = useState('Restaurants')
   const [product,setProduct] = useState('Biryani')
@@ -632,7 +676,7 @@ export default function PostWorkspace({ onProjects, templateRevision = 0, onTemp
             }}><span style={{ background: style.background, borderColor: style.accent }}/>{style.label}</button>)}</div>
             : tool === 'Brand Kit' ? <BrandPanel kit={s.kit} missingKitId={s.missingKit} kits={s.kits} error={s.kitError} busy={s.kitBusy} report={s.kitReport} onChooseKit={id => void s.chooseKit(id)} onApply={s.applyKit} onDetach={() => void s.chooseKit(null)} onManage={() => window.open('/create-brief','_blank','noopener')} onAddLogo={logo => dispatch({ type: 'addPrepared', element: makeBrandLogo(logo) })} onAddName={name => dispatch({ type: 'addPrepared', element: makeBrandName(name, doc.format, theme) })}/>
             : tool === 'Apps' ? <PostSizes key={doc.format.width + 'x' + doc.format.height} doc={doc} onResize={d=>dispatch({type:"commitDoc",doc:d})}/>
-            : tool === 'AI Tools' ? <><PromptImageCreator ratio={doc.format.width+':'+doc.format.height} onInsert={async file=>{const asset=(await uploadApi.upload(file)).data as Asset;dispatch({type:'addPrepared',element:makeImage({name:'AI artwork',source:{kind:'asset',assetId:asset.id,url:storedUrlFor(asset)},origin:'ai_generated'})});setNotice('AI image added to canvas.')}}/><details open><summary style={{cursor:'pointer',padding:'10px 4px',fontWeight:600}}>Creative Intelligence — Show / Hide</summary><LocalCreative key={doc.format.width+'x'+doc.format.height} doc={doc} onApply={p=>{dispatch({type:'commitDoc',doc:touch({...doc,pages:[p]}),activeSlideId:p.id,selectIds:[]});setNotice('Creative alternative applied.')}}/></details><details><summary style={{cursor:'pointer',padding:'10px 4px',fontWeight:600}}>Optional ChatGPT artwork import</summary><CreativeStudio ratio={doc.format.width+':'+doc.format.height} onImport={async (file,layout)=>{
+            : tool === 'AI Tools' ? <><ExternalCreativeAssistant page={page} doc={doc} onApply={p=>{dispatch({type:'commitDoc',doc:touch({...doc,pages:doc.pages.map(q=>q.id===p.id?p:q)}),activeSlideId:p.id,selectIds:[]});setNotice('ChatGPT enhancements applied.')}}/><PromptImageCreator ratio={doc.format.width+':'+doc.format.height} onInsert={async file=>{const asset=(await uploadApi.upload(file)).data as Asset;dispatch({type:'addPrepared',element:makeImage({name:'AI artwork',source:{kind:'asset',assetId:asset.id,url:storedUrlFor(asset)},origin:'ai_generated'})});setNotice('AI image added to canvas.')}}/><details open><summary style={{cursor:'pointer',padding:'10px 4px',fontWeight:600}}>Creative Intelligence — Show / Hide</summary><LocalCreative key={doc.format.width+'x'+doc.format.height} doc={doc} onApply={p=>{dispatch({type:'commitDoc',doc:touch({...doc,pages:[p]}),activeSlideId:p.id,selectIds:[]});setNotice('Creative alternative applied.')}}/></details><details><summary style={{cursor:'pointer',padding:'10px 4px',fontWeight:600}}>Optional ChatGPT artwork import</summary><CreativeStudio ratio={doc.format.width+':'+doc.format.height} onImport={async (file,layout)=>{
               const parsed = JSON.parse(layout.trim().replace(/^\x60\x60\x60(?:json)?\s*/i,'').replace(/\s*\x60\x60\x60$/,''))
               if (!Array.isArray(parsed.layers) || parsed.layers.length<1 || parsed.layers.length>12) throw new Error('Layout must contain 1–12 text layers.')
               const layers = parsed.layers.map((v: Record<string,unknown>)=>{
