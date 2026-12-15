@@ -97,6 +97,7 @@ export const brandsApi = {
 }
 
 export const generateApi = {
+  geminiEnhance: (prompt: string) => api.post('/generate/gemini-enhance', {prompt}),
   generate: (body: Record<string, unknown>) => api.post('/generate/', body),
   chat: (body: Record<string, unknown>) => api.post('/generate/chat', body),
   // Video Studio V2 AI Tools — AI Prompt Generator (first of six AI Tools cards).
