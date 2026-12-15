@@ -1,5 +1,7 @@
 import copy
 import io
+import os
+import httpx
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
@@ -288,3 +290,40 @@ async def generate(
         await db.commit()
 
     return GenerateResponse(**content, saved_to_step=body.save_to_step)
+
+
+class GeminiEnhancementRequest(BaseModel):
+    prompt: str = Field(min_length=1, max_length=30000)
+
+
+@router.post("/gemini-enhance")
+@limiter.limit("10/minute")
+async def gemini_enhance(request: Request, body: GeminiEnhancementRequest,
+                         user: User = Depends(current_user)):
+    # Dedicated unbilled project only. No provider fallback or automatic retries.
+    key = os.getenv("SG_GEMINI_FREE_API_KEY", "").strip()
+    if os.getenv("SG_GEMINI_FREE_ENABLED") != "true" or not key:
+        raise HTTPException(503, "Gemini is not configured. Use ChatGPT External Mode.")
+    model = "gemini-3.5-flash-lite"
+    try:
+        async with httpx.AsyncClient(timeout=45.0) as client:
+            response = await client.post(
+                f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                headers={"x-goog-api-key": key},
+                json={"contents": [{"parts": [{"text": body.prompt}]}],
+                      "generationConfig": {"responseMimeType": "application/json",
+                                           "maxOutputTokens": 4096}})
+        if response.status_code == 429:
+            raise HTTPException(429, "Gemini quota exhausted. Try later or use ChatGPT.")
+        if response.status_code != 200:
+            raise HTTPException(503, "Gemini unavailable. Check free-tier eligibility and configuration.")
+        data = response.json()
+        candidate = data["candidates"][0]
+        if candidate.get("finishReason") != "STOP":
+            raise HTTPException(503, "Gemini did not complete the response.")
+        content = "".join(p.get("text", "") for p in candidate["content"]["parts"] if not p.get("thought"))
+        if not content.strip():
+            raise HTTPException(503, "Gemini returned no content.")
+        return {"content": content, "provider": "gemini", "model": model}
+    except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
+        raise HTTPException(503, "Gemini response unavailable. Use ChatGPT External Mode.") from None
