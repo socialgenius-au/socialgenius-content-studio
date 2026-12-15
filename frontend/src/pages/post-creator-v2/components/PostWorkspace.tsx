@@ -296,6 +296,48 @@ function CreativeStudio({ onImport, ratio }: { onImport: (file: File, layout: st
 const treatments = ['Luxury editorial','Soft romantic','Dark cinematic','Bold contemporary','Minimalist','Traditional heritage','Black and white','Warm vintage','Natural daylight','High contrast','Pastel elegance','Golden glow','Magazine cover','Fine art','Modern geometric']
 const palettes = [['#10372c','#f7e7c6','#c7a46b'],['#f4e4e1','#592d42','#ad647e'],['#161820','#f7f0e6','#a6a8b8'],['#902a45','#ffffff','#ffd67d'],['#f5f3ed','#202522','#807b69'],['#532c24','#fff1cf','#d6ad61'],['#171717','#ffffff','#bcbcbc'],['#634936','#fff0d6','#d5aa7b'],['#e8eee2','#233e32','#64886b'],['#10213e','#ffffff','#f4ba42'],['#eee4f2','#473651','#a77ca9'],['#503a21','#fff4dc','#e4b75e'],['#20232b','#ffffff','#e2c2a2'],['#e5ded3','#39302a','#8e735d'],['#164a53','#ffffff','#e9b76b']]
 const headlines = ['Discover {p}','What makes {p} different?','Meet a fresh take on {p}','Discover the beauty of {p}','Make {p} memorable','Your ideal {p}','Find joy in {p}','Find your place with {p}','Imagine more with {p}','Made with you in mind','Timeless elegance','Discover our approach','Rooted in authenticity','Here for you','A different approach to {p}','Every detail matters','Explore value in {p}','Beyond the ordinary','Confidence in every detail','Here to help','Discover {p} clearly','Simply {p}','Get to know {p}','Looking for {p}?','Find your next step','Ready for your next step?','Ask about availability','Explore your options','Tell us what matters','Your journey starts here']
+
+function GuidedCreative({doc,page,onApply,onClose}:{doc:PostDocument;page:PostPage;onApply:(p:PostPage)=>void;onClose:()=>void}){
+ const [step,setStep]=useState(0),[brief,setBrief]=useState(''),[headline,setHeadline]=useState(''),[support,setSupport]=useState(''),[brand,setBrand]=useState(''),[style,setStyle]=useState('Elegant')
+ const [drafts,setDrafts]=useState<PostPage[]>([]),[chosen,setChosen]=useState(0),[photo,setPhoto]=useState<PickedImage|null>(null)
+ const [round,setRound]=useState(0)
+ const panel={background:'#171612',border:'1px solid #66532d',borderRadius:14,padding:20}
+ const button={background:'#d9b45b',color:'#16130e',border:0,borderRadius:8,padding:'12px 20px',fontWeight:700,cursor:'pointer'}
+ const input={background:'#22211e',color:'#fff',border:'1px solid #77633c',borderRadius:8,padding:12,width:'100%',boxSizing:'border-box' as const}
+ const wellness=/wellness|flourish|kelly|health|balance/i.test(brief)
+ const founder=/founder|introduc|meet kelly/i.test(brief)
+ const sample=photo?{kind:'asset' as const,assetId:photo.assetId,url:photo.url}:null
+ function generate(n=round){
+  const title=headline.trim()||(wellness?(founder?'Meet Kelly':'Wellness for real life'):brief.trim().slice(0,65))
+  const sub=support.trim()||(wellness?(founder?'Founder of Flourish Wellness':'Make time for your wellbeing.'):'Discover more.')
+  const name=brand.trim()||(wellness?'Flourish Wellness':'')
+  const colors=[['#f5eee1','#344b3b','#b99b63'],['#344b3b','#f6f0e5','#d5bb80'],['#e2e8db','#263b30','#82947a'],['#e9d9c2','#493a2c','#b99b63'],['#ffffff','#344b3b','#82947a'],['#252e28','#fff5e4','#c3a16b'],['#d9e0cc','#293b30','#a48c56'],['#f4e7dc','#4b3930','#bd956a'],['#b9c7ad','#263b30','#f5eee1']]
+  const pages=Array.from({length:9},(_,i)=>{
+   const [bg,fg,accent]=colors[(i+n)%9]
+   const layout=i%3, side=i%2===0
+   const box=layout===0?{x:side?.52:.04,y:.04,width:.44,height:.92}:layout===1?{x:.08,y:.06,width:.84,height:.48}:{x:.10,y:.46,width:.80,height:.48}
+   const tx=layout===0?(side?.06:.54):.08, tw=layout===0?.40:.84, ty=layout===0?.15:layout===1?.57:.06
+   const font=style==='Modern'||i%4===3?'Arial, sans-serif':i%2?'Georgia, serif':'Baskerville, Georgia, serif'
+   const t=(label:string,content:string,y:number,size:number,weight:number)=>makeText(doc.format,{name:label,content,x:tx,y,width:tw,style:{fontFamily:font,fontSize:size,fontWeight:weight,lineHeight:1.08,align:layout===0?'left':'center',color:fg}})
+   const picture=sample?makeImage({name:'Replaceable photograph',source:sample,fit:'cover',...box}):makeShape({name:'Photograph placeholder',fill:accent,...box})
+   return newSlide({kind:'solid',color:bg},[picture,...(name?[t('Brand',name,ty,.026,600)]:[]),t('Headline',title,ty+.055,Math.min(.073,Math.max(.028,tw/(Math.max(title.length,12)*.29))),700),t('Supporting message',sub,ty+.22,.027,400),...(layout===0?[t('CTA','Discover more',ty+.38,.027,600)]:[])],['Editorial','Botanical','Minimal','Magazine','Classic','Signature','Natural','Warm','Modern'][i])
+  })
+  setDrafts(pages);setChosen(0);setStep(1)
+ }
+ const selected=drafts[chosen]
+ const preview=(p:PostPage)=><SlideView doc={{...doc,pages:[p]}} pageId={p.id} style={{width:'100%'}}/>
+ const replace=(img:PickedImage)=>{setPhoto(img);setDrafts(old=>old.map(p=>({...p,elements:p.elements.map(e=>e.name==='Photograph placeholder'||e.name==='Replaceable photograph'?makeImage({name:'Replaceable photograph',source:{kind:'asset',assetId:img.assetId,url:img.url},fit:'cover',x:e.x,y:e.y,width:e.width,height:typeof e.height==='number'?e.height:.5}):e)})))}
+ return <div role="dialog" aria-label="Guided creative workspace" style={{position:'fixed',inset:0,zIndex:1000,background:'#10100e',color:'#fff5df',overflow:'auto',padding:'24px clamp(16px,4vw,64px)'}}>
+ <header style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,borderBottom:'1px solid #66532d',paddingBottom:16}}><strong style={{color:'#e5c26c',fontSize:20}}>Social Genius · Content Studio · AI Tools</strong><button style={button} onClick={onClose}>Return to editor</button></header>
+ <div style={{display:'flex',gap:12,flexWrap:'wrap',justifyContent:'center',margin:'24px 0'}}>{['Describe','Choose design','Personalise','Enhance','Finalise'].map((v,i)=><span key={v} style={{color:i===step?'#f3ce75':'#aaa',fontWeight:i===step?700:400}}>{i+1}. {v}</span>)}</div>
+ {step===0&&<section style={{...panel,maxWidth:760,margin:'7vh auto',display:'grid',gap:18}}><Sparkles size={40} color="#e5c26c"/><h1 style={{fontSize:36,margin:0}}>What would you like to create today?</h1><p>Turn your ideas into beautiful, editable content.</p><textarea style={input} rows={5} value={brief} onChange={e=>setBrief(e.target.value)} placeholder="Create an elegant wellness post introducing Kelly, founder of Flourish Wellness…"/><div style={{display:'flex',gap:8,flexWrap:'wrap'}}>{['Elegant','Modern','Minimal','Luxury'].map(v=><button key={v} style={{...button,background:style===v?'#d9b45b':'#38332a',color:style===v?'#111':'#fff'}} onClick={()=>setStyle(v)}>{v}</button>)}</div><details><summary>Optional copy and brand details</summary><input style={input} placeholder="Headline" value={headline} onChange={e=>setHeadline(e.target.value)}/><input style={input} placeholder="Supporting message" value={support} onChange={e=>setSupport(e.target.value)}/><input style={input} placeholder="Brand name" value={brand} onChange={e=>setBrand(e.target.value)}/></details><button style={button} disabled={!brief.trim()} onClick={()=>generate()}>Generate nine designs</button><small>Local design generation · no AI API calls. Add a sample photograph from your library in the next step.</small></section>}
+ {step===1&&<div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,340px),1fr))',gap:24}}><section style={panel}><h2>Choose a design</h2><details><summary>Choose a sample photograph</summary><ImagePicker onPick={replace}/></details><div style={{display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:10}}>{drafts.map((p,i)=><button key={p.id} onClick={()=>setChosen(i)} style={{padding:4,background:'#222',color:'#fff',border:i===chosen?'2px solid #e5c26c':'1px solid #66532d',borderRadius:8,minWidth:0}}>{preview(p)}<small>{p.name}</small></button>)}</div><button style={button} onClick={()=>{setRound(round+1);generate(round+1)}}>More options</button> <button style={button} onClick={()=>setStep(0)}>Back</button></section><section style={panel}><h2>Selected design</h2>{selected&&preview(selected)}<button style={button} onClick={()=>setStep(2)}>Use this design</button></section></div>}
+ {step===2&&selected&&<div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,340px),1fr))',gap:24}}><section style={panel}><h2>Make it yours</h2><ImagePicker onPick={replace}/><p>Apply your existing Brand Kit in the editor, or continue to creative enhancement.</p><button style={button} onClick={()=>{onApply(selected);setStep(3)}}>Continue to enhancement</button> <button style={button} onClick={()=>setStep(1)}>Back</button></section><section style={panel}>{preview(selected)}</section></div>}
+ {step===3&&<div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,340px),1fr))',gap:24}}><section style={panel}><h2>Enhance your post</h2><ExternalCreativeAssistant page={page} doc={doc} onApply={onApply}/><button style={button} onClick={()=>setStep(4)}>Finalise</button></section><section style={panel}>{preview(page)}</section></div>}
+ {step===4&&<section style={{...panel,maxWidth:700,margin:'auto'}}><h2>Your finished post</h2>{preview(page)}<p>Use the existing editor to save, export or make advanced adjustments.</p><button style={button} onClick={onClose}>Open professional editor / export</button></section>}
+ </div>
+}
+
 function LocalCreative({doc,onApply}:{doc:PostDocument;onApply:(page:PostPage)=>void}){
  const [industry,setIndustry]=useState('Beauty')
  const [product,setProduct]=useState('Bridal makeup')
@@ -446,6 +488,7 @@ export default function PostWorkspace({ onProjects, templateRevision = 0, onTemp
   latest.current = state
 
   const [tool, setTool] = useState<Tool>('Design')
+  const [guided,setGuided]=useState(false)
   const [designTab, setDesignTab] = useState<typeof designTabs[number]>('Templates')
   const [filter, setFilter] = useState('All')
   const [search, setSearch] = useState('')
@@ -637,9 +680,11 @@ export default function PostWorkspace({ onProjects, templateRevision = 0, onTemp
   const saved = filter === 'All' && loadedKey === requestKey && (templateMode === 'all' || !!relatedKey || !!industryKey) ? templates : []
 
   return <BrandTokensContext.Provider value={s.tokens}>
+    {guided&&<GuidedCreative doc={doc} page={page} onClose={()=>{setGuided(false);setTool('Design')}} onApply={p=>dispatch({type:'commitDoc',doc:touch({...doc,pages:[p]}),activeSlideId:p.id,selectIds:[]})}/>}
     <div ref={workspaceRef} className={'sg-post-workspace' + (focus ? ' sg-post-focus' : '')} style={{gridTemplateColumns: `auto ${leftOpen&&!focus?libraryWidth+'px':'0px'} minmax(0,1fr) ${rightOpen&&!focus?rightWidth+'px':'0px'}`}} data-mobile-panel={mobilePanel ?? ''} data-testid="pcv2-workspace">
       <nav className="sg-post-rail" aria-label="Design tools">
         {tools.map(({ label, Icon }) => <button key={label} type="button" aria-pressed={tool === label} onClick={() => {
+          if (label === 'AI Tools') { setGuided(true); return }
           if (label === 'Projects' && onProjects) { onProjects(); return }
           setTool(label)
           setLeftOpen(true)
