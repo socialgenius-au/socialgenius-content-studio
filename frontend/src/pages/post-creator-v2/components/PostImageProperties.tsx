@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, Circle, Image, Layers, MoreHorizontal, Scan, Square, Trash2, Type, Upload } from 'lucide-react'
 import { withMediaToken } from '../../../api/mediaAccess'
-import type { ImageElement } from '../../../lib/postDocument'
+import { resolveColor, type ImageElement } from '../../../lib/postDocument'
+import { IMAGE_MASKS } from '../../../lib/carousel/masks'
 import ImagePicker, { type PickedImage } from '../../carousel-creator/components/ImagePicker'
 import { AdjustControls, ImageExtras } from '../../carousel-creator/components/ElementControls'
 
@@ -53,6 +54,10 @@ export default function PostImageProperties({ image, panel, update, replace, add
     </div>
     {replaceOpen && <ImagePicker onPick={asset => { replace(asset); setReplaceOpen(false) }}/>}
     {moreOpen && <label className="sg-post-field">Image description<input value={image.alt ?? ''} onChange={e => update({ alt: e.target.value })}/></label>}
+    <h4 className="sg-post-fit-title">Photo frame</h4>
+    <label className="sg-post-field">Frame shape<select aria-label="Frame shape" disabled={image.locked} value={image.mask ?? 'none'} onChange={e => update({ mask: e.target.value as ImageElement['mask'], ...(e.target.value === 'none' ? {cornerRadius: 0} : {}) })}>{IMAGE_MASKS.map(m => <option key={m.id} value={m.id}>{m.id === 'none' ? 'Rectangle' : m.label}</option>)}</select></label>
+    <label className="sg-post-field"><span>Frame background <input type="checkbox" aria-label="Frame background enabled" disabled={image.locked} checked={!!image.frameFill} onChange={e => update({ frameFill: e.target.checked ? '#d7c5af' : undefined })}/></span>{image.frameFill && <input type="color" aria-label="Frame background colour" disabled={image.locked} value={resolveColor(image.frameFill)} onChange={e => update({ frameFill: e.target.value })}/>}</label>
+    {image.source.kind === 'asset' && <button type="button" disabled={image.locked} onClick={() => update({source: {kind: 'placeholder', label: 'Replace image', glyph: 'none'}, alt: '', zoom: 1, focal: {x: .5, y: .5}, trim: undefined})}>Remove photo · keep frame</button>}
     <h4 className="sg-post-fit-title">Fit inside shape</h4>
     <div className="sg-post-fit">
       <button type="button" disabled={image.locked} aria-pressed={image.fit === 'cover'} onClick={() => update({ fit: 'cover' })}>Fill<small>(Crop to fit)</small></button>
@@ -67,7 +72,6 @@ export default function PostImageProperties({ image, panel, update, replace, add
       <button type="button" aria-label="Pan image down" onClick={() => pan(0, .05)}><ArrowDown size={15}/></button>
     </div></div>
     <PropertySection title="Text" icon={<Type size={18}/>}><div className="sg-post-property-actions"><button type="button" onClick={addText}>Add text layer</button></div></PropertySection>
-    <PropertySection title="Shape" icon={<Square size={18}/>}> <label className="sg-post-field">Mask<select value={image.mask ?? 'none'} onChange={e => update({ mask: e.target.value as ImageElement['mask'] })}><option value="none">Rectangle</option><option value="circle">Circle</option><option value="rounded">Rounded</option><option value="diamond">Diamond</option></select></label></PropertySection>
     <PropertySection title="Border" icon={<Square size={18}/>}><label className="sg-post-field">Corner radius<input type="range" min="0" max=".25" step=".005" value={image.cornerRadius ?? 0} onChange={e => update({ cornerRadius: Number(e.target.value) })}/></label></PropertySection>
     <PropertySection title="Shadow" icon={<Circle size={18}/>}><label className="sg-post-field">Shadow strength<input type="range" min="0" max=".06" step=".002" value={image.shadow ?? 0} onChange={e => update({ shadow: Number(e.target.value) })}/></label></PropertySection>
     <PropertySection title="Transparency" icon={<Circle size={18}/>}><label className="sg-post-field">Opacity<input type="range" min="0" max="1" step=".01" value={image.opacity} onChange={e => update({ opacity: Number(e.target.value) })}/></label></PropertySection>

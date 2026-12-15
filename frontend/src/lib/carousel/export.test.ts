@@ -365,3 +365,30 @@ describe('pre-export check', () => {
     expect(exportWarnings(d)).toEqual(['Slide 1: "Headline" still holds planning placeholder text.', 'Slide 2: the image "Hero image" is still empty and will export as blank space.'])
   })
 })
+
+describe('editable photo frames', () => {
+  it('clips the frame colour and each replacement photo to the same oval; clearing retains the frame', async () => {
+    const c = ctxIds()
+    let d = createCarouselDocument({ layouts: ['cover'] }, c)
+    const pid = d.pages[0].id
+    const frame = makeImage({name: 'Oval photo frame', x:.5,y:.05,width:.4,height:.7,mask:'circle',frameFill:'#d7c5af',source:{kind:'asset',url:'/photo-a.png'}}, c)
+    d = addElement(d,pid,frame,c)
+    for (const url of ['/photo-a.png','/photo-b.png']) {
+      d = updateElement(d,pid,frame.id,{source:{kind:'asset',url}} as never,c)
+      expect(d.pages[0].elements.find(e => e.id === frame.id)).toMatchObject({mask:'circle',frameFill:'#d7c5af',x:.5,y:.05,width:.4,height:.7})
+      const r = recorder()
+      await drawSlide(r.ctx,d,0,{width:1000,height:1000,loadImage:async()=>({width:800,height:400})})
+      const fill = r.calls.findIndex(x => x[0] === 'fillRect' && x[5] === '#d7c5af')
+      const draw = r.calls.findIndex(x => x[0] === 'drawImage')
+      expect(fill).toBeGreaterThan(0)
+      expect(draw).toBeGreaterThan(fill)
+      expect(r.calls.slice(0,fill).some(x=>x[0]==='ellipse')).toBe(true)
+      expect(r.calls.slice(fill,draw).some(x=>x[0]==='clip')).toBe(true)
+    }
+    d = updateElement(d,pid,frame.id,{source:{kind:'placeholder',label:'Replace image',glyph:'none'}} as never,c)
+    const r = recorder()
+    await drawSlide(r.ctx,d,0,{width:1000,height:1000,loadImage:noImages})
+    expect(r.calls.some(x=>x[0]==='fillRect' && x[5]==='#d7c5af')).toBe(true)
+    expect(r.calls.some(x=>x[0]==='drawImage')).toBe(false)
+  })
+})

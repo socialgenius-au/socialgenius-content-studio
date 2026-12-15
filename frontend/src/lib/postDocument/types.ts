@@ -238,6 +238,8 @@ export interface ImageElement extends ElementBase {
   trim?: { top: number; right: number; bottom: number; left: number }
   /** Clip the picture to a shape. */
   mask?: ImageMask
+  /** Optional solid colour behind the photograph, clipped to the same frame. Independent of the image source. */
+  frameFill?: ColorRef
   alt?: string
   /** Always true for a brand_logo. */
   lockAspect: boolean

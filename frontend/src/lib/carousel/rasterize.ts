@@ -224,7 +224,7 @@ export async function drawSlide(ctx: Ctx2D, doc: PostDocument, pageIndex: number
     switch (el.type) {
       case 'text': drawText(ctx, el, x, y, w, heightPx, S, opts.tokens, motion?.reveal ?? null, displayText(el, opts.timeMs ?? 0, opts.now)); break
       case 'shape': drawShape(ctx, el, { x, y, w, h: heightPx }, S, opts.tokens); break
-      case 'image': drawImageEl(ctx, el, { x, y, w, h: heightPx }, S, images); break
+      case 'image': drawImageEl(ctx, el, { x, y, w, h: heightPx }, S, images, opts.tokens); break
       case 'group': {
         const box: Box = { x, y, w, h: heightPx }
         if (el.clip) { ctx.beginPath(); ctx.rect(x, y, w, heightPx); ctx.clip() }
@@ -319,7 +319,7 @@ function drawPattern(ctx: Ctx2D, bg: Extract<Background, { kind: 'pattern' }>, W
   }
 }
 
-function drawImageEl(ctx: Ctx2D, el: ImageElement, b: Box, S: number, images: Map<string, DrawableImage | null>) {
+function drawImageEl(ctx: Ctx2D, el: ImageElement, b: Box, S: number, images: Map<string, DrawableImage | null>, tokens?: BrandTokens) {
   const clipToMask = () => {
     const poly = el.mask ? MASK_POLYGONS[el.mask] : undefined
     if (poly) polygonPath(ctx, poly, b)
@@ -340,7 +340,13 @@ function drawImageEl(ctx: Ctx2D, el: ImageElement, b: Box, S: number, images: Ma
     ctx.restore()
     return
   }
-  // Only real images are exported: an empty placeholder is a slot for the user's picture and must not appear in the finished slide (see exportWarnings).
+  // The frame's colour is clipped to its own shape, even with a transparent or empty photograph.
+  // Placeholder hints are not exported; an explicitly coloured frame is still real artwork.
+  if (el.frameFill) {
+    ctx.save(); clipToMask()
+    ctx.fillStyle = resolveColor(el.frameFill, tokens); ctx.fillRect(b.x, b.y, b.w, b.h)
+    ctx.restore()
+  }
   const url = el.source.kind === 'asset' ? el.source.url : undefined
   const img = url ? images.get(url) : null
   if (!img) return

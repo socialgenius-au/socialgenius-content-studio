@@ -117,12 +117,13 @@ function renderText(el: TextElement, tokens?: BrandTokens, timeMs = 0): ReactNod
   return <div key={el.id} {...attrs(el)} style={css}>{displayText(el, timeMs)}</div>
 }
 
-function renderImage(el: ImageElement, resolve: ResolveUrl = identity): ReactNode {
+function renderImage(el: ImageElement, resolve: ResolveUrl = identity, tokens?: BrandTokens): ReactNode {
   const css: CSSProperties = { ...frameStyle(el), borderRadius: el.cornerRadius ? u(el.cornerRadius) : undefined, overflow: 'hidden' }
   if (el.mask === 'circle') css.borderRadius = '50%'
   else if (el.mask === 'rounded' && !el.cornerRadius) css.borderRadius = u(0.04)
   const clip = maskClipPath(el.mask)
   if (clip) css.clipPath = clip
+  if (el.frameFill) css.background = resolveColor(el.frameFill, tokens)
   const src = el.source
   let inner: ReactNode = null
   const t = el.trim
@@ -154,7 +155,7 @@ function renderImage(el: ImageElement, resolve: ResolveUrl = identity): ReactNod
     if (isSlot) {
       // A picture slot (not a logo wordmark): a soft panel with a dashed outline and a small centred label, so an empty carousel slide reads as "put an image here".
       css.display = 'flex'; css.alignItems = 'center'; css.justifyContent = 'center'
-      css.background = 'rgba(255,255,255,0.10)'
+      if (!el.frameFill) css.background = 'rgba(255,255,255,0.10)'
       css.border = '0.4cqmin dashed rgba(255,255,255,0.55)'
       css.fontSize = '2.6cqmin'; css.fontWeight = 600; css.color = 'rgba(255,255,255,0.85)'; css.lineHeight = 1.2; css.textAlign = 'center'
       return <div key={el.id} {...attrs(el)} role={el.alt ? 'img' : undefined} aria-label={el.alt} style={css}><span>{label}</span></div>
@@ -209,7 +210,7 @@ function renderElement(el: PostElement, tokens?: BrandTokens, resolve: ResolveUr
   if (!el.visible) return null        // hidden elements stay in the data (a Layers panel will list them) but are not painted
   switch (el.type) {
     case 'text': return renderText(el, tokens, timeMs)
-    case 'image': return renderImage(el, resolve)
+    case 'image': return renderImage(el, resolve, tokens)
     case 'shape': return renderShape(el, tokens)
     case 'group':
       return (

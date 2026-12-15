@@ -187,6 +187,7 @@ function validateElement(el: unknown, path: string, errors: string[], ids: Set<s
       if (e.focal !== undefined && !(isObj(e.focal) && unit(e.focal.x) && unit(e.focal.y))) errors.push(`${path}.focal: x/y must be 0..1`)
       if (e.zoom !== undefined && !(isNum(e.zoom) && e.zoom >= 1 && e.zoom <= 8)) errors.push(`${path}.zoom: must be 1..8`)
       if (e.mask !== undefined && !['none', 'circle', 'rounded', ...POLYGON_SHAPES].includes(e.mask as string)) errors.push(`${path}.mask: unknown`)
+      if (e.frameFill !== undefined && !colorOk(e.frameFill)) errors.push(`${path}.frameFill: invalid colour`)
       if (e.adjust !== undefined && !adjustOk(e.adjust)) errors.push(`${path}.adjust: values out of range`)
       if (e.shadow !== undefined && !(isNum(e.shadow) && e.shadow >= 0 && e.shadow <= .06)) errors.push(`${path}.shadow: must be 0..0.06`)
       if (e.flipX !== undefined && typeof e.flipX !== 'boolean') errors.push(`${path}.flipX: must be boolean`)

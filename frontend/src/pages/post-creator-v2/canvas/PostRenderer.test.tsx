@@ -189,3 +189,18 @@ describe('several substantially different canvas ratios', () => {
     expect(textOf(story, 'el-headline')).toBe(textOf(wide, 'el-headline'))
   })
 })
+
+describe('image frame', () => {
+  it('replaces only the photo while retaining the mask, frame colour and layout', () => {
+    const doc = seed()
+    const frame = {id:'framed-photo',type:'image',role:'hero_image',name:'Photo frame',x:.45,y:.04,width:.5,height:.79,rotation:0,opacity:1,visible:true,locked:false,lockAspect:false,fit:'cover',mask:'circle',frameFill:'#d7c5af',source:{kind:'asset',url:'/photo-a.png'}} as const
+    doc.pages[0].elements.push(frame)
+    const first = html(doc)
+    expect(first).toContain('border-radius:50%;overflow:hidden;background:#d7c5af')
+    doc.pages[0].elements[doc.pages[0].elements.length-1] = {...frame,source:{kind:'asset',url:'/photo-b.png'}}
+    const replacement = html(doc)
+    expect(replacement).toEqual(first.replace('/photo-a.png','/photo-b.png'))
+    doc.pages[0].elements[doc.pages[0].elements.length-1] = {...frame,mask:'diamond'}
+    expect(html(doc)).toContain('clip-path:polygon(')
+  })
+})

@@ -283,3 +283,16 @@ describe('reserved schema (no behaviour yet)', () => {
     expect(errorsOf(bad)).toMatch(/provenance.origin/)
   })
 })
+
+describe('photo-frame persistence', () => {
+  it('round trips and validates the frame separately from its source', () => {
+    const doc = seed()
+    const frame = {id:'framed-photo',type:'image',role:'hero_image',name:'Photo frame',x:.45,y:.04,width:.5,height:.79,rotation:0,opacity:1,visible:true,locked:false,lockAspect:false,fit:'cover',mask:'circle',frameFill:'#d7c5af',source:{kind:'asset',url:'/photo-a.png'}} as const
+    doc.pages[0].elements.push(frame)
+    const parsed = parsePostDocument(serializePostDocument(doc))
+    expect(parsed.ok).toBe(true)
+    if (parsed.ok) expect(findElement(parsed.document,frame.id)).toEqual(frame)
+    doc.pages[0].elements[doc.pages[0].elements.length-1] = {...frame,frameFill:'bad-colour'}
+    expect(errorsOf(doc)).toContain('frameFill')
+  })
+})

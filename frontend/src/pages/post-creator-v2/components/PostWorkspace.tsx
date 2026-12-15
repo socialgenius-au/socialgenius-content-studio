@@ -311,9 +311,8 @@ function GuidedCreative({doc,onApply,onClose}:{doc:PostDocument;page:PostPage;on
  return [
  page('The Founder · Luxury editorial', '#fbf8f1',[
  r('Warm editorial backdrop',.48,0,.52,.835,'#e8ded0'),
- e('Soft architectural arch',.49,.045,.50,.79,'#d7c5af'),
  r('Architectural column',.91,0,.09,.835,'#c5b49e'),
- p(.40,.035,.60,.80),
+ makeImage({name:'Oval photograph frame',source:{kind:'asset',url:'/post-creator-v2/art/portrait.webp'},fit:'cover',x:.49,y:.045,width:.50,height:.79,mask:'circle',cornerRadius:0,frameFill:'#d7c5af'}),
  t('♧',.075,.035,.32,.105,'#a38a53',elegant),
  t('F L O U R I S H',.035,.145,.43,.036,'#9a8050',elegant),
  t('W E L L N E S S',.035,.19,.43,.019,'#9a8050',sans),
