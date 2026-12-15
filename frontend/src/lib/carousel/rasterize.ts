@@ -3,6 +3,8 @@
 // It follows the SAME rules as PostRenderer (the on-screen renderer): geometry is canvas-relative (a group's children are relative to the group's box), typography, strokes and
 // radii are fractions of the CANVAS's shorter side, paint order is array order, hidden elements are skipped, rotation is about the element's centre. It is written against a
 // minimal 2D-context interface so it runs unchanged on a real <canvas> in the browser and on a recording stub in tests.
+import {gradientLayers,gradientLine,radialGeometry} from './gradientPaint'
+export {gradientLine} from './gradientPaint'
 import { MASK_POLYGONS } from './masks'
 import { elementBox } from './geometry'
 import { polygonOf } from './shapes'
@@ -12,7 +14,7 @@ import { displayText } from './dynamicText'
 import { qrFor, QrError } from './qr'
 import type { MotionState } from './animation'
 import {
-  resolveColor, resolveFont, type Background, type BrandTokens, type Gradient, type ImageElement, type Paint, type PostDocument, type PostElement, type Point, type ShapeElement, type TextElement,
+  resolveColor, resolveFont, type Background, type BrandTokens, type ImageElement, type Paint, type PostDocument, type PostElement, type Point, type ShapeElement, type TextElement,
 } from '../postDocument'
 
 export interface GradientLike { addColorStop(offset: number, color: string): void }
@@ -56,6 +58,7 @@ export interface Ctx2D {
   measureText(text: string): { width: number }
   drawImage(img: unknown, sx: number, sy: number, sw: number, sh: number, dx: number, dy: number, dw: number, dh: number): void
   createLinearGradient(x0: number, y0: number, x1: number, y1: number): GradientLike
+  createRadialGradient(x0:number,y0:number,r0:number,x1:number,y1:number,r1:number):GradientLike
 }
 
 export interface DrawableImage { width: number; height: number }
@@ -116,26 +119,20 @@ export function fitRects(srcW: number, srcH: number, dstW: number, dstH: number,
   return { sx: 0, sy: 0, sw: srcW, sh: srcH, dx: (dstW - dw) / 2, dy: (dstH - dh) / 2, dw, dh }
 }
 
-/** CSS gradient angle (0 = to top, 90 = to right) to canvas start/end points covering the box. */
-export function gradientLine(angleDeg: number, w: number, h: number) {
-  const a = (angleDeg * Math.PI) / 180
-  const dx = Math.sin(a)
-  const dy = -Math.cos(a)
-  const len = Math.abs(w * dx) + Math.abs(h * dy)
-  const cx = w / 2
-  const cy = h / 2
-  return { x0: cx - (dx * len) / 2, y0: cy - (dy * len) / 2, x1: cx + (dx * len) / 2, y1: cy + (dy * len) / 2 }
-}
-
-function paintStyle(ctx: Ctx2D, paint: Paint, x: number, y: number, w: number, h: number, tokens?: BrandTokens): unknown {
-  if (typeof paint === 'object' && 'kind' in paint) {
-    const g = paint as Gradient
-    const l = gradientLine(g.angle, w, h)
-    const grad = ctx.createLinearGradient(x + l.x0, y + l.y0, x + l.x1, y + l.y1)
-    for (const s of g.stops) grad.addColorStop(Math.max(0, Math.min(1, s.offset)), resolveColor(s.color, tokens))
-    return grad
-  }
-  return resolveColor(paint, tokens)
+function drawPaint(ctx:Ctx2D,paint:Paint,x:number,y:number,w:number,h:number,draw:()=>void,tokens?:BrandTokens){
+  if(typeof paint==='object'&&'kind' in paint){
+    for(const layer of gradientLayers(paint,tokens)){
+      if(layer.type==='solid')ctx.fillStyle=layer.color
+      else{
+        let grad:GradientLike
+        if(layer.type==='linear'){const l=gradientLine(layer.angle,w,h);grad=ctx.createLinearGradient(x+l.x0,y+l.y0,x+l.x1,y+l.y1)}
+        else{const c=radialGeometry(layer.center,w,h);grad=ctx.createRadialGradient(x+c.x,y+c.y,0,x+c.x,y+c.y,c.r)}
+        for(const stop of layer.stops)grad.addColorStop(stop.offset,stop.color)
+        ctx.fillStyle=grad
+      }
+      draw()
+    }
+  }else{ctx.fillStyle=resolveColor(paint,tokens);draw()}
 }
 
 function roundedRectPath(ctx: Ctx2D, x: number, y: number, w: number, h: number, radius: number) {
@@ -184,7 +181,7 @@ export async function drawSlide(ctx: Ctx2D, doc: PostDocument, pageIndex: number
   ctx.save()
   const bg = page.background
   if (bg.kind === 'solid') { ctx.fillStyle = resolveColor(bg.color, opts.tokens); ctx.fillRect(0, 0, W, H) }
-  else if (bg.kind === 'gradient') { ctx.fillStyle = paintStyle(ctx, bg, 0, 0, W, H, opts.tokens); ctx.fillRect(0, 0, W, H) }
+  else if (bg.kind === 'gradient') { drawPaint(ctx,bg,0,0,W,H,()=>ctx.fillRect(0,0,W,H),opts.tokens) }
   else if (bg.kind === 'pattern') drawPattern(ctx, bg, W, H, S, opts.tokens)
   else {
     ctx.fillStyle = '#808080'; ctx.fillRect(0, 0, W, H)
@@ -256,7 +253,7 @@ function drawText(ctx: Ctx2D, el: Pick<TextElement, 'style' | 'box' | 'autoSize'
   const box = el.box
   if (box && (box.fill || box.stroke)) {
     roundedRectPath(ctx, x, y, w, h, (box.radius ?? 0) * S)
-    if (box.fill) { ctx.fillStyle = paintStyle(ctx, box.fill, x, y, w, h, tokens); ctx.fill() }
+    if (box.fill) { drawPaint(ctx,box.fill,x,y,w,h,()=>ctx.fill(),tokens) }
     if (box.stroke && box.stroke.width > 0) { ctx.strokeStyle = resolveColor(box.stroke.color, tokens); ctx.lineWidth = box.stroke.width * S; ctx.stroke() }
   }
   ctx.fillStyle = resolveColor(st.color, tokens)
@@ -293,7 +290,7 @@ function drawShape(ctx: Ctx2D, el: ShapeElement, b: Box, S: number, tokens?: Bra
   if (poly) polygonPath(ctx, poly, b)
   else if (el.shape === 'ellipse') { ctx.beginPath(); ctx.ellipse(b.x + b.w / 2, b.y + b.h / 2, b.w / 2, b.h / 2, 0, 0, Math.PI * 2) }
   else roundedRectPath(ctx, b.x, b.y, b.w, b.h, (el.cornerRadius ?? 0) * S)
-  if (el.fill) { ctx.fillStyle = paintStyle(ctx, el.fill, b.x, b.y, b.w, b.h, tokens); ctx.fill() }
+  if (el.fill) { drawPaint(ctx,el.fill,b.x,b.y,b.w,b.h,()=>ctx.fill(),tokens) }
   if (el.stroke && el.stroke.width > 0) { ctx.strokeStyle = resolveColor(el.stroke.color, tokens); ctx.lineWidth = el.stroke.width * S; ctx.lineJoin = 'round'; ctx.stroke() }
   if (el.text && el.text.content !== '') {
     const box = { style: { ...el.text.style, align: el.text.style.align }, box: undefined, autoSize: 'fixed' as const, height: 1, maxLines: undefined, content: el.text.content }
@@ -372,3 +369,4 @@ function drawImageEl(ctx: Ctx2D, el: ImageElement, b: Box, S: number, images: Ma
   if (hasAdjust(el.adjust)) ctx.filter = 'none'
   ctx.restore()
 }
+

@@ -27,7 +27,19 @@ export type FontRef = string | { token: string; fallback: string }
 
 export interface GradientStop { offset: number; color: ColorRef }
 /** CSS-style angle in degrees (0 = to top, 90 = to right, 180 = to bottom). */
-export interface Gradient { kind: 'gradient'; angle: number; stops: GradientStop[] }
+export interface Gradient {
+  kind: 'gradient'
+  /** Absent means the original linear-gradient format (backward compatible). */
+  mode?: 'linear' | 'radial' | 'mesh'
+  angle: number
+  stops: GradientStop[]
+  /** Normalised radial or mesh focal point. */
+  center?: Point
+  /** Transition spread: .15–1. Default 1. */
+  spread?: number
+  /** Strength of the gradient paint. */
+  opacity?: number
+}
 export type Paint = ColorRef | Gradient
 
 export interface Point { x: number; y: number }

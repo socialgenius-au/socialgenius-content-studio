@@ -22,6 +22,10 @@ function colorOk(v: unknown): boolean {
 
 function gradientOk(v: unknown): boolean {
   return isObj(v) && v.kind === 'gradient' && isNum(v.angle) && Array.isArray(v.stops) && v.stops.length >= 2
+    && (v.mode === undefined || ['linear','radial','mesh'].includes(String(v.mode)))
+    && (v.center === undefined || (isObj(v.center) && isNum(v.center.x) && v.center.x >= 0 && v.center.x <= 1 && isNum(v.center.y) && v.center.y >= 0 && v.center.y <= 1))
+    && (v.spread === undefined || (isNum(v.spread) && v.spread >= .15 && v.spread <= 1))
+    && (v.opacity === undefined || (isNum(v.opacity) && v.opacity >= 0 && v.opacity <= 1))
     && v.stops.every(s => isObj(s) && isNum(s.offset) && s.offset >= 0 && s.offset <= 1 && colorOk(s.color))
 }
 

@@ -35,7 +35,7 @@ export function svgColor(input: unknown): { color: string; opacity: number } {
   return { color: s, opacity: 1 }
 }
 
-interface Grad extends GradientLike { x0: number; y0: number; x1: number; y1: number; stops: { offset: number; color: string }[] }
+interface Grad extends GradientLike { radial?:boolean; r?:number; x0: number; y0: number; x1: number; y1: number; stops: { offset: number; color: string }[] }
 const isGrad = (v: unknown): v is Grad => typeof v === 'object' && v !== null && 'stops' in v && 'x0' in v
 
 export interface SvgStats { filters: boolean; shadows: boolean; text: boolean; images: number; imagesSkipped: number; fonts: Set<string> }
@@ -149,7 +149,8 @@ export class SvgContext implements Ctx2D {
         id = `g${++this.ids}`
         this.gradIds.set(value, id)
         const stops = value.stops.map(s => { const c = svgColor(s.color); return `<stop offset="${n(s.offset)}" stop-color="${c.color}"${c.opacity < 1 ? ` stop-opacity="${n(c.opacity)}"` : ''}/>` }).join('')
-        this.defs.push(`<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${n(value.x0)}" y1="${n(value.y0)}" x2="${n(value.x1)}" y2="${n(value.y1)}"${this.matrixAttr(this.m).replace('transform', 'gradientTransform')}>${stops}</linearGradient>`)
+        if(value.radial)this.defs.push(`<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="${n(value.x1)}" cy="${n(value.y1)}" r="${n(value.r??1)}" fx="${n(value.x0)}" fy="${n(value.y0)}">${stops}</radialGradient>`)
+        else this.defs.push(`<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${n(value.x0)}" y1="${n(value.y0)}" x2="${n(value.x1)}" y2="${n(value.y1)}">${stops}</linearGradient>`)
       }
       return ` ${kind}="url(#${id})"${this.globalAlpha < 1 ? ` ${kind}-opacity="${n(this.globalAlpha)}"` : ''}`
     }
@@ -210,6 +211,11 @@ export class SvgContext implements Ctx2D {
   }
   createLinearGradient(x0: number, y0: number, x1: number, y1: number): GradientLike {
     const g: Grad = { x0, y0, x1, y1, stops: [], addColorStop(offset, color) { this.stops.push({ offset, color }) } }
+    return g
+  }
+
+  createRadialGradient(x0:number,y0:number,_r0:number,x1:number,y1:number,r1:number):GradientLike{
+    const g:Grad={radial:true,r:r1,x0,y0,x1,y1,stops:[],addColorStop(offset,color){this.stops.push({offset,color})}}
     return g
   }
 

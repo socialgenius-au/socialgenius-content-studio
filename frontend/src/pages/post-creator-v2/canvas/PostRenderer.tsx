@@ -8,8 +8,9 @@ import type { CSSProperties, ReactNode } from 'react'
 import { Sparkles } from 'lucide-react'
 import {
   primaryPage, resolveColor, resolveFont,
-  type Background, type BrandTokens, type Gradient, type ImageElement, type Paint, type PostDocument, type PostElement, type ShapeElement, type TextElement, type TextStyle,
+  type Background, type BrandTokens, type ImageElement, type Paint, type PostDocument, type PostElement, type ShapeElement, type TextElement, type TextStyle,
 } from '../../../lib/postDocument'
+import {gradientCss} from '../../../lib/carousel/gradientPaint'
 import { maskClipPath } from '../../../lib/carousel/masks'
 import { clipPathOf, polygonOf, svgPoints } from '../../../lib/carousel/shapes'
 import { PATTERN_BY_ID, tileDataUrl } from '../../../lib/carousel/patterns'
@@ -22,10 +23,6 @@ const r4 = (n: number) => Math.round(n * 1e4) / 1e4
 const pct = (n: number) => `${r4(n * 100)}%`
 /** A shorter-side fraction as a container-query length. */
 const u = (n: number) => `${r4(n * 100)}cqmin`
-
-function gradientCss(g: Gradient, tokens?: BrandTokens): string {
-  return `linear-gradient(${g.angle}deg, ${g.stops.map(s => `${resolveColor(s.color, tokens)} ${r4(s.offset * 100)}%`).join(', ')})`
-}
 
 /** A paint as a CSS background value. */
 function paintCss(p: Paint, tokens?: BrandTokens): string {
@@ -238,3 +235,4 @@ export default function PostRenderer({ document: doc, brandTokens, pageId, resol
     </div>
   )
 }
+
