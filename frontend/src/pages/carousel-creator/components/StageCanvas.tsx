@@ -1,11 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type KeyboardEvent, type PointerEvent } from 'react'
-import type { PostDocument, PostElement } from '../../../lib/postDocument'
+import type { PostDocument, PostElement, PostPage } from '../../../lib/postDocument'
 import { fitCanvasBox } from '../../../lib/platformFormats'
 import { elementBox, snapMove, unionBox, type Box, type SnapGuides } from '../../../lib/carousel/geometry'
 import { STACKED_QUERY, useMatchMedia } from '../useMatchMedia'
 import type { EditorAction } from '../editorState'
 import SlideView from './SlideView'
 import FontPreviewPicker from './FontPreviewPicker'
+import ColorPreviewPicker from './ColorPreviewPicker'
+import {touch} from '../../../lib/carousel/ops'
+import {colorFields} from '../../../lib/carousel/creativeColors'
+import {useBrandTokens} from '../../../lib/carousel/brandContext'
 import {textSlots} from '../../../lib/carousel/textRoles'
 
 let copiedElements: PostElement[] = []
@@ -52,14 +56,21 @@ export interface StageCanvasProps {
   cornerHandles?: boolean
   /** Contextual font preview is enabled by the Post Creator workspace. */
   fontTools?: boolean
+  /** Design-wide and individual colour previews (Post Creator only). */
+  colourTools?: boolean
+  colourPanelOpen?: boolean
   dispatch: Dispatch<EditorAction>
 }
 
-export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap = true, zoomFactor = 1, fitHeight = false, cornerHandles = false, fontTools = false, dispatch }: StageCanvasProps) {
+export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap = true, zoomFactor = 1, fitHeight = false, cornerHandles = false, fontTools = false, colourTools = false, colourPanelOpen = false, dispatch }: StageCanvasProps) {
   const stageRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLDivElement>(null)
   const drag = useRef<Drag | null>(null)
   const [hoverText,setHoverText]=useState<string|null>(null)
+  const [hoverColour,setHoverColour]=useState<string|null>(null)
+  const [colourPreview,setColourPreview]=useState<{base:PostDocument;page:PostPage}|null>(null)
+  const [expandedColours,setExpandedColours]=useState(false)
+  const tokens=useBrandTokens()
   const [fontPreview,setFontPreview]=useState<{id:string;stack:string}|null>(null)
   const [editing, setEditing] = useState<string|null>(null)
   const [draft, setDraft] = useState('')
@@ -76,10 +87,16 @@ export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap
   const fit = fitCanvasBox(doc.format.width, doc.format.height, availW, availH)
   const box = { w: Math.round(fit.w * zoomFactor), h: Math.round(fit.h * zoomFactor) }
   const selected = selectedId ? page.elements.find(e => e.id === selectedId) : undefined
+  const paints=colourTools?colorFields(page,tokens):[]
+  const colourOwner=hoverColour&&paints.some(f=>f.owner===hoverColour)?hoverColour:selectedId&&paints.some(f=>f.owner===selectedId)?selectedId:null
   const hovered=fontTools&&hoverText?page.elements.find(e=>e.id===hoverText&&e.type==='text'&&!e.locked&&e.visible):undefined
-  const fontTarget=fontTools&&!editing?(hovered?.type==='text'?hovered:selected?.type==='text'&&!selected.locked&&selected.visible?selected:null):null
+  const colourTarget=colourTools&&!editing&&(colourPanelOpen||!!colourOwner)
+  const showColours=colourTarget&&(colourPanelOpen||expandedColours||!page.elements.some(e=>e.id===colourOwner&&e.type==='text'))
+  const fontTarget=fontTools&&!editing&&!showColours?(hovered?.type==='text'?hovered:selected?.type==='text'&&!selected.locked&&selected.visible?selected:null):null
   const slot=fontTarget?textSlots(page).find(s=>s.id===fontTarget.id):undefined
-  const displayedDoc=fontPreview&&fontTarget?.id===fontPreview.id?{...doc,pages:doc.pages.map(p=>p.id===pageId?{...p,elements:p.elements.map(e=>e.id===fontPreview.id&&e.type==='text'?{...e,style:{...e.style,fontFamily:fontPreview.stack}}:e)}:p)}:doc
+  const displayedDoc=colourPreview?.base===doc?{...doc,pages:doc.pages.map(p=>p.id===pageId?colourPreview.page:p)}:fontPreview&&fontTarget?.id===fontPreview.id?{...doc,pages:doc.pages.map(p=>p.id===pageId?{...p,elements:p.elements.map(e=>e.id===fontPreview.id&&e.type==='text'?{...e,style:{...e.style,fontFamily:fontPreview.stack}}:e)}:p)}:doc
+  const previewColours=(p:PostPage|null)=>{setFontPreview(null);setColourPreview(p?{base:doc,page:p}:null)}
+  const applyColours=(p:PostPage)=>{setColourPreview(null);dispatch({type:'commitDoc',doc:touch({...doc,pages:doc.pages.map(pg=>pg.id===pageId?p:pg)}),activeSlideId:pageId,selectIds:ids})}
   const handle = coarse ? 28 : 16
 
   useLayoutEffect(() => {
@@ -110,8 +127,9 @@ export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [idsKey, doc, fontPreview, box.w, box.h, pageId])
 
-  useEffect(() => { drag.current = null; setGuides({ v: [], h: [] });setHoverText(null);setFontPreview(null) }, [pageId])
+  useEffect(() => { drag.current = null; setGuides({ v: [], h: [] });setHoverText(null);setHoverColour(null);setFontPreview(null);setColourPreview(null);setExpandedColours(false) }, [pageId])
   useEffect(()=>setFontPreview(null),[fontTarget?.id])
+  useEffect(()=>setColourPreview(null),[colourOwner,colourPanelOpen,expandedColours,doc])
 
   /** Keep receiving the drag outside the canvas. Some synthetic or already-ended pointers cannot be captured; dragging still works without it. */
   const capture = (pointerId: number) => { try { canvasRef.current?.setPointerCapture(pointerId) } catch { /* not capturable */ } }
@@ -237,7 +255,7 @@ export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap
       ref={stageRef}
       tabIndex={0}
       onKeyDown={onKeyDown}
-      onPointerLeave={()=>{setHoverText(null);setFontPreview(null)}}
+      onPointerLeave={()=>{setHoverText(null);setHoverColour(null);setFontPreview(null);setColourPreview(null)}}
       aria-label="Slide canvas. Click an element to select it; Shift-click adds to the selection; drag to move; arrow keys nudge; Ctrl+G groups; [ and ] change layer order; Delete removes; Tab steps through elements; Escape clears."
       data-testid="stage"
       className="relative flex min-h-[320px] flex-1 rounded-lg bg-muted/60 p-3 outline-none focus-visible:ring-2 focus-visible:ring-primary xl:min-h-0 xl:overflow-auto"
@@ -251,8 +269,8 @@ export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap
         className="relative m-auto shrink-0 touch-none select-none shadow-lg"
         style={{ width: box.w, height: box.h }}
         onDoubleClick={e=>{const id=topLevelElementId(e.target as HTMLElement,canvasRef.current!);const el=page.elements.find(v=>v.id===id);if(el?.type==='text'&&!el.locked){setDraft(el.content);setEditing(el.id)}}}
-        onPointerOver={e=>{if(!fontTools||coarse||drag.current||editing)return;const id=topLevelElementId(e.target as HTMLElement,canvasRef.current!);if(page.elements.some(v=>v.id===id&&v.type==='text'&&!v.locked&&v.visible))setHoverText(id)}}
-        onPointerDown={e=>{setFontPreview(null);if(fontTools){const id=topLevelElementId(e.target as HTMLElement,canvasRef.current!);setHoverText(page.elements.some(v=>v.id===id&&v.type==='text'&&!v.locked)?id:null)}onPointerDown(e)}}
+        onPointerOver={e=>{if((!fontTools&&!colourTools)||coarse||drag.current||editing)return;const id=topLevelElementId(e.target as HTMLElement,canvasRef.current!);if(id&&paints.some(f=>f.owner===id)){setHoverColour(id);setHoverText(page.elements.some(v=>v.id===id&&v.type==='text')?id:null)}else if(page.elements.some(v=>v.id===id&&v.type==='text'&&!v.locked&&v.visible))setHoverText(id)}}
+        onPointerDown={e=>{setFontPreview(null);setColourPreview(null);if(fontTools||colourTools){const id=topLevelElementId(e.target as HTMLElement,canvasRef.current!);setHoverColour(id&&paints.some(f=>f.owner===id)?id:null);setHoverText(page.elements.some(v=>v.id===id&&v.type==='text'&&!v.locked)?id:null)}onPointerDown(e)}}
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
@@ -280,7 +298,11 @@ export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap
         {guides.v.map(x => <div key={`v${x}`} data-testid="guide-v" className="pointer-events-none absolute top-0 h-full w-px bg-fuchsia-500" style={{ left: x * box.w }} />)}
         {guides.h.map(y => <div key={`h${y}`} data-testid="guide-h" className="pointer-events-none absolute left-0 h-px w-full bg-fuchsia-500" style={{ top: y * box.h }} />)}
       </div>
-      {fontTarget&&<FontPreviewPicker key={fontTarget.id} element={fontTarget} slot={slot} onPreview={stack=>setFontPreview(stack?{id:fontTarget.id,stack}:null)} onApply={stack=>{setFontPreview(null);dispatch({type:'selectElement',id:fontTarget.id});dispatch({type:'updateElement',id:fontTarget.id,patch:{style:{fontFamily:stack}}});}}/>}
+      {(fontTarget||colourTarget)&&<div className="sg-context-picker" onPointerDown={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()} onPointerLeave={()=>{setFontPreview(null);setColourPreview(null)}}>
+        {showColours&&expandedColours&&!colourPanelOpen&&<button className="sg-context-back" type="button" onClick={()=>setExpandedColours(false)}>Back to quick tools</button>}
+        {fontTarget&&<FontPreviewPicker key={fontTarget.id} element={fontTarget} slot={slot} onPreview={stack=>{setColourPreview(null);setFontPreview(stack?{id:fontTarget.id,stack}:null)}} onApply={stack=>{setFontPreview(null);dispatch({type:'selectElement',id:fontTarget.id});dispatch({type:'updateElement',id:fontTarget.id,patch:{style:{fontFamily:stack}}});}}/>}
+        {colourTarget&&<ColorPreviewPicker page={page} owner={colourOwner} compact={!showColours} onExpand={()=>setExpandedColours(true)} onPreview={previewColours} onApply={applyColours}/>}
+      </div>}
     </div>
   )
 }

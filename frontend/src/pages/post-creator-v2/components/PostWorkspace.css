@@ -230,3 +230,29 @@
 .sg-role-editor [role=alert]{color:#ffc3b5}
 .sg-role-preview{width:min(240px,100%);margin:auto}
 @media(max-width:700px){.sg-font-picker{max-width:170px;width:45%;top:5px;left:5px}.sg-font-options{max-height:140px}}
+
+/* Contextual font and colour tools share one compact, editor-only floating panel. */
+.sg-context-picker{position:absolute;top:12px;left:12px;width:min(246px,46%);z-index:60;display:grid;gap:6px;max-height:calc(100% - 24px);overflow:auto;overscroll-behavior:contain;touch-action:auto;color:#fff5e5;user-select:none;font-size:12px}
+.sg-context-picker .sg-font-picker{position:static;width:100%;max-width:none;box-shadow:none}
+.sg-colors{background:#211d17;border:1px solid #a78b52;border-radius:10px;padding:9px;display:grid;gap:8px;color:#fff5e5;box-shadow:0 8px 24px #0005}
+.sg-colors small{color:#d9c89f;font-size:11px;line-height:1.35}
+.sg-colors label{display:grid;gap:4px;font-size:11px}
+.sg-colors button,.sg-colors input,.sg-colors select,.sg-context-back{border:1px solid #665333;border-radius:5px;background:#30291e;color:#fff5e5;padding:5px;min-width:0;font:inherit}
+.sg-colors button{cursor:pointer}
+.sg-colors button:hover,.sg-colors button:focus-visible,.sg-colors button[aria-pressed=true],.sg-context-back:hover{border-color:#e1c276;background:#4b3b20;outline:none}
+.sg-color-scope{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.sg-color-swatches{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
+.sg-color-swatches button{padding:3px;display:grid;place-items:center}
+.sg-color-swatches button span{width:100%;aspect-ratio:1;border-radius:3px;border:1px solid #ffffff40}
+.sg-color-variants{display:grid;grid-template-columns:1fr 1fr;gap:5px;max-height:min(300px,34vh);overflow:auto;padding:1px}
+.sg-color-variants button{display:grid;gap:5px;text-align:left}
+.sg-color-variant-label{display:flex;justify-content:space-between;align-items:center;gap:2px;font-size:10px;line-height:1.15}
+.sg-color-variant-label i{display:block;width:12px;height:12px;flex-shrink:0;border-radius:50%;border:1px solid #ffffff40}
+.sg-color-palette{display:flex;overflow:hidden;border-radius:3px;min-height:15px;border:1px solid #ffffff30}
+.sg-color-palette i{flex:1;min-width:0}
+.sg-current-palette{min-height:20px}
+.sg-color-custom{display:grid;grid-template-columns:29px minmax(0,1fr) auto;gap:4px}
+.sg-color-custom input[type=color]{height:100%;padding:1px;width:29px;min-height:30px;cursor:pointer}
+.sg-colors button:disabled{opacity:.4;cursor:default}
+.sg-context-back{color:#fff5e5;text-align:left;cursor:pointer}
+@media(max-width:700px){.sg-context-picker{width:min(202px,48%);top:5px;left:5px;max-height:calc(100% - 10px)}.sg-color-variants{max-height:160px}.sg-color-variant-label i{display:none}.sg-color-scope{grid-template-columns:1fr}}
