@@ -4,6 +4,7 @@
 // The preview calls it for the frame under the playhead; the export calls it for every frame, encodes each as a JPEG and hands it to a `VideoSink` (the server turns the frames into an
 // MP4 or GIF with FFmpeg). Because both use this one function, what you preview is what is exported.
 import type { AudioTrack, BrandTokens, PostDocument } from '../postDocument'
+import {ensureCreativeFonts} from './loadCreativeFonts'
 import { trackToSpec } from './audio'
 import { buildTimeline, elementMotion, planFrame, sequenceOffsets, transitionLayers, type Timeline, type TransitionLayer } from './animation'
 import { ExportCancelled, type RasterBackend, type RasterSurface } from './exporter'
@@ -24,6 +25,7 @@ export interface FrameContext {
 
 /** Loads every picture the carousel uses, once. */
 export async function prepareFrameContext(doc: PostDocument, backend: RasterBackend, opts: { scale?: number; /** exact frame size (overrides scale) */ size?: { width: number; height: number }; resolveUrl?: (u: string) => string; tokens?: BrandTokens }): Promise<FrameContext> {
+  await ensureCreativeFonts(doc.pages,opts.tokens)
   const scale = opts.scale ?? 1
   const width = opts.size?.width ?? Math.max(2, Math.round(doc.format.width * scale))
   const height = opts.size?.height ?? Math.max(2, Math.round(doc.format.height * scale))
@@ -145,3 +147,4 @@ export async function exportAnimatedVideo(doc: PostDocument, backend: RasterBack
     throw e
   }
 }
+

@@ -188,8 +188,12 @@ export interface ElementAction {
   value?: string
 }
 
+export type TextSlotCode = 'H' | 'B' | 'HERO' | 'C' | 'CTA' | 'L' | 'O' | `${'H' | 'B' | 'HERO' | 'C' | 'CTA' | 'L' | 'O'}${number}`
+
 export interface TextElement extends ElementBase {
   type: 'text'
+  /** Editor-only semantic replacement code; never painted on the finished post. */
+  textSlot?: TextSlotCode
   /** Plain text; "\n" is a line break. (Rich-text runs are deferred.) */
   content: string
   style: TextStyle
@@ -362,3 +366,4 @@ export interface PostDocument {
   createdAt: string
   updatedAt: string
 }
+

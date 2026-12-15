@@ -5,6 +5,8 @@ import { elementBox, snapMove, unionBox, type Box, type SnapGuides } from '../..
 import { STACKED_QUERY, useMatchMedia } from '../useMatchMedia'
 import type { EditorAction } from '../editorState'
 import SlideView from './SlideView'
+import FontPreviewPicker from './FontPreviewPicker'
+import {textSlots} from '../../../lib/carousel/textRoles'
 
 let copiedElements: PostElement[] = []
 function freshElement(e: PostElement): PostElement {
@@ -48,13 +50,17 @@ export interface StageCanvasProps {
   zoomFactor?: number
   fitHeight?: boolean
   cornerHandles?: boolean
+  /** Contextual font preview is enabled by the Post Creator workspace. */
+  fontTools?: boolean
   dispatch: Dispatch<EditorAction>
 }
 
-export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap = true, zoomFactor = 1, fitHeight = false, cornerHandles = false, dispatch }: StageCanvasProps) {
+export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap = true, zoomFactor = 1, fitHeight = false, cornerHandles = false, fontTools = false, dispatch }: StageCanvasProps) {
   const stageRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLDivElement>(null)
   const drag = useRef<Drag | null>(null)
+  const [hoverText,setHoverText]=useState<string|null>(null)
+  const [fontPreview,setFontPreview]=useState<{id:string;stack:string}|null>(null)
   const [editing, setEditing] = useState<string|null>(null)
   const [draft, setDraft] = useState('')
   const [stage, setStage] = useState({ w: 520, h: 640 })
@@ -70,6 +76,10 @@ export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap
   const fit = fitCanvasBox(doc.format.width, doc.format.height, availW, availH)
   const box = { w: Math.round(fit.w * zoomFactor), h: Math.round(fit.h * zoomFactor) }
   const selected = selectedId ? page.elements.find(e => e.id === selectedId) : undefined
+  const hovered=fontTools&&hoverText?page.elements.find(e=>e.id===hoverText&&e.type==='text'&&!e.locked&&e.visible):undefined
+  const fontTarget=fontTools&&!editing?(hovered?.type==='text'?hovered:selected?.type==='text'&&!selected.locked&&selected.visible?selected:null):null
+  const slot=fontTarget?textSlots(page).find(s=>s.id===fontTarget.id):undefined
+  const displayedDoc=fontPreview&&fontTarget?.id===fontPreview.id?{...doc,pages:doc.pages.map(p=>p.id===pageId?{...p,elements:p.elements.map(e=>e.id===fontPreview.id&&e.type==='text'?{...e,style:{...e.style,fontFamily:fontPreview.stack}}:e)}:p)}:doc
   const handle = coarse ? 28 : 16
 
   useLayoutEffect(() => {
@@ -98,9 +108,10 @@ export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap
     }
     setOutlines(out)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [idsKey, doc, box.w, box.h, pageId])
+  }, [idsKey, doc, fontPreview, box.w, box.h, pageId])
 
-  useEffect(() => { drag.current = null; setGuides({ v: [], h: [] }) }, [pageId])
+  useEffect(() => { drag.current = null; setGuides({ v: [], h: [] });setHoverText(null);setFontPreview(null) }, [pageId])
+  useEffect(()=>setFontPreview(null),[fontTarget?.id])
 
   /** Keep receiving the drag outside the canvas. Some synthetic or already-ended pointers cannot be captured; dragging still works without it. */
   const capture = (pointerId: number) => { try { canvasRef.current?.setPointerCapture(pointerId) } catch { /* not capturable */ } }
@@ -226,9 +237,10 @@ export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap
       ref={stageRef}
       tabIndex={0}
       onKeyDown={onKeyDown}
+      onPointerLeave={()=>{setHoverText(null);setFontPreview(null)}}
       aria-label="Slide canvas. Click an element to select it; Shift-click adds to the selection; drag to move; arrow keys nudge; Ctrl+G groups; [ and ] change layer order; Delete removes; Tab steps through elements; Escape clears."
       data-testid="stage"
-      className="flex min-h-[320px] flex-1 rounded-lg bg-muted/60 p-3 outline-none focus-visible:ring-2 focus-visible:ring-primary xl:min-h-0 xl:overflow-auto"
+      className="relative flex min-h-[320px] flex-1 rounded-lg bg-muted/60 p-3 outline-none focus-visible:ring-2 focus-visible:ring-primary xl:min-h-0 xl:overflow-auto"
     >
       <div
         ref={canvasRef}
@@ -239,12 +251,13 @@ export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap
         className="relative m-auto shrink-0 touch-none select-none shadow-lg"
         style={{ width: box.w, height: box.h }}
         onDoubleClick={e=>{const id=topLevelElementId(e.target as HTMLElement,canvasRef.current!);const el=page.elements.find(v=>v.id===id);if(el?.type==='text'&&!el.locked){setDraft(el.content);setEditing(el.id)}}}
-        onPointerDown={onPointerDown}
+        onPointerOver={e=>{if(!fontTools||coarse||drag.current||editing)return;const id=topLevelElementId(e.target as HTMLElement,canvasRef.current!);if(page.elements.some(v=>v.id===id&&v.type==='text'&&!v.locked&&v.visible))setHoverText(id)}}
+        onPointerDown={e=>{setFontPreview(null);if(fontTools){const id=topLevelElementId(e.target as HTMLElement,canvasRef.current!);setHoverText(page.elements.some(v=>v.id===id&&v.type==='text'&&!v.locked)?id:null)}onPointerDown(e)}}
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
       >
-        <SlideView doc={doc} pageId={pageId} style={{ width: '100%', height: '100%', aspectRatio: 'auto' }} />
+        <SlideView doc={displayedDoc} pageId={pageId} style={{ width: '100%', height: '100%', aspectRatio: 'auto' }} />
         {editing && (()=>{const el=page.elements.find(v=>v.id===editing);if(el?.type!=='text')return null;return <textarea autoFocus aria-label="Edit text on canvas" value={draft} onChange={e=>setDraft(e.target.value)} onPointerDown={e=>e.stopPropagation()} onKeyDown={e=>{e.stopPropagation();if(e.key==='Escape'){setEditing(null)}else if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.currentTarget.blur()}}} onBlur={()=>{dispatch({type:'commitDoc',doc:{...doc,pages:doc.pages.map(p=>p.id===pageId?{...p,elements:p.elements.map(v=>v.id===el.id&&v.type==='text'?{...v,content:draft}:v)}:p)},selectIds:[el.id]});setEditing(null)}} style={{position:'absolute',zIndex:50,left:el.x*100+'%',top:el.y*100+'%',width:el.width*100+'%',minHeight:Math.max(32,typeof el.height==='number'?el.height*box.h:el.style.fontSize*Math.min(box.w,box.h)*2),fontSize:el.style.fontSize*Math.min(box.w,box.h),fontWeight:el.style.fontWeight,textAlign:el.style.align,background:'#211d17',color:'#fff5e5',border:'2px solid #d6aa58',resize:'vertical',userSelect:'text'}}/>})()}
         {outlines.map(o => (
           <div key={o.id} data-testid={o.id === selected?.id ? 'selection' : 'selection-other'} className={`pointer-events-none absolute border-2 ${o.id === selected?.id ? 'border-sky-500' : 'border-sky-400/70 border-dashed'}`} style={{ left: o.x, top: o.y, width: o.w, height: o.h }} />
@@ -267,6 +280,8 @@ export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap
         {guides.v.map(x => <div key={`v${x}`} data-testid="guide-v" className="pointer-events-none absolute top-0 h-full w-px bg-fuchsia-500" style={{ left: x * box.w }} />)}
         {guides.h.map(y => <div key={`h${y}`} data-testid="guide-h" className="pointer-events-none absolute left-0 h-px w-full bg-fuchsia-500" style={{ top: y * box.h }} />)}
       </div>
+      {fontTarget&&<FontPreviewPicker key={fontTarget.id} element={fontTarget} slot={slot} onPreview={stack=>setFontPreview(stack?{id:fontTarget.id,stack}:null)} onApply={stack=>{setFontPreview(null);dispatch({type:'selectElement',id:fontTarget.id});dispatch({type:'updateElement',id:fontTarget.id,patch:{style:{fontFamily:stack}}});}}/>}
     </div>
   )
 }
+

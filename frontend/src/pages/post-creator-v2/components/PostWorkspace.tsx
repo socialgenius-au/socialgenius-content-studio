@@ -9,7 +9,7 @@ import { CAROUSEL_THEMES, LAYOUTS, themeById } from '../../../lib/carousel/layou
 import { createHttpTemplateStore } from '../../../lib/carousel/assetsStore'
 import { applyTemplateSlides, templateDocumentFrom, type TemplateSummary, type Template } from '../../../lib/carousel/templates'
 import { makeImage, makeText, makeShape, newSlide, touch } from '../../../lib/carousel/ops'
-import type { ImageElement, PostDocument, PostPage } from '../../../lib/postDocument'
+import type { ImageElement, PostDocument, PostPage, TextElement, TextSlotCode } from '../../../lib/postDocument'
 import type { Asset } from '../../../types'
 import StageCanvas from '../../carousel-creator/components/StageCanvas'
 import SlideView from '../../carousel-creator/components/SlideView'
@@ -22,6 +22,7 @@ import AnimatePanel from '../../carousel-creator/components/AnimatePanel'
 import ImagePicker, { storedUrlFor, type PickedImage } from '../../carousel-creator/components/ImagePicker'
 import { illustratedPage, illustratedTemplates, starterFormat } from '../illustratedTemplates'
 import { usePostSession } from '../session'
+import {TextRoleEditor,FontCombinationPicker} from './TextRoleEditor'
 import PostImageProperties, { type ImagePanel } from './PostImageProperties'
 import './PostWorkspace.css'
 
@@ -307,23 +308,26 @@ function GuidedCreative({doc,onApply,onClose}:{doc:PostDocument;page:PostPage;on
  const line=(x:number,y:number,w:number,c:string)=>r('Fine rule',x,y,w,.0025,c)
  const frame=(x:number,y:number,w:number,h:number,c:string)=>makeShape({name:'Fine frame',shape:'rect',x,y,width:w,height:h,stroke:{color:c,width:.002},fill:undefined})
  const page=(name:string,color:string,elements:PostPage['elements'])=>newSlide({kind:'solid',color},elements,name)
+ const tag=(el:TextElement,code:TextSlotCode)=>({...el,textSlot:code})
+ const decor=(el:TextElement)=>({...el,role:'decorative' as const})
  const ink='#263747',rose='#b66e79',gold='#aa8b54',ivory='#faf3e7',green='#254b40'
  return [
  page('The Founder · Luxury editorial', '#fbf8f1',[
  r('Warm editorial backdrop',.48,0,.52,.835,'#e8ded0'),
  r('Architectural column',.91,0,.09,.835,'#c5b49e'),
  makeImage({name:'Oval photograph frame',source:{kind:'asset',url:'/post-creator-v2/art/portrait.webp'},fit:'cover',x:.49,y:.045,width:.50,height:.79,mask:'circle',cornerRadius:0,frameFill:'#d7c5af'}),
- t('♧',.075,.035,.32,.105,'#a38a53',elegant),
- t('F L O U R I S H',.035,.145,.43,.036,'#9a8050',elegant),
- t('W E L L N E S S',.035,.19,.43,.019,'#9a8050',sans),
+ decor(t('♧',.075,.035,.32,.105,'#a38a53',elegant)),
+ tag(t('F L O U R I S H',.035,.145,.43,.036,'#9a8050',elegant),'L'),
+ tag(t('W E L L N E S S',.035,.19,.43,.019,'#9a8050',sans),'L2'),
  line(.14,.232,.22,'#c5b28c'),
- t('M E E T',.035,.275,.43,.032,'#a38a53',elegant),
- t('KELLY',.018,.325,.46,.117,'#29372f',elegant),
- t('Your health\nis my priority',.065,.465,.37,.062,'#9a8050',elegant,true,'left'),
- t('Guiding you towards a life\nof balance, confidence\nand lasting wellbeing.',.065,.635,.35,.035,'#41463b',elegant,false,'left'),
+ tag(t('M E E T',.035,.275,.43,.032,'#a38a53',elegant),'H'),
+ tag(t('KELLY',.018,.325,.46,.117,'#29372f',elegant),'B'),
+ tag(t('Your health\nis my priority',.065,.465,.37,.062,'#9a8050',elegant,true,'left'),'HERO'),
+ tag(t('Guiding you towards a life\nof balance, confidence\nand lasting wellbeing.',.065,.635,.35,.035,'#41463b',elegant,false,'left'),'C'),
+ tag(t('LET’S CONNECT',.065,.779,.37,.021,'#9a8050',sans,false,'left'),'CTA'),
  r('Ivory footer',0,.835,1,.165,'#f5eee3'),
  line(.04,.837,.92,'#d9cbb3'),
- ...['✧','♧','☼','♡'].flatMap((v,k)=>[t(v,.025+k*.25,.85,.20,.061,'#a38a53',elegant),t(['Build your\nfoundations','Nurture your\nwellbeing','Age with\nconfidence','Flourish\nfor life'][k],.025+k*.25,.921,.20,.025,'#41463b',elegant)]),
+ ...['✧','♧','☼','♡'].flatMap((v,k)=>[decor(t(v,.025+k*.25,.85,.20,.061,'#a38a53',elegant)),tag(t(['Build your\nfoundations','Nurture your\nwellbeing','Age with\nconfidence','Flourish\nfor life'][k],.025+k*.25,.921,.20,.025,'#41463b',elegant),(k===0?'O':('O'+(k+1))) as TextSlotCode)]),
  ...[.25,.50,.75].map(x=>r('Footer divider',x,.86,.0015,.115,'#d9cbb3'))
  ]),
  page('The Story · Natural elegance','#a29485',[e('Soft halo',.38,.08,.58,.72,'#c4b5a4'),p(.45,.12,.51,.76,'rounded'),t('About\nMe',.06,.07,.39,.12,'#fff8ed',script,true,'left'),line(.07,.42,.26,'#eee2d2'),t('My mission is to\ninspire gentle rituals,\nconscious care and\nconfidence through\nsimplicity.',.07,.53,.34,.037,'#fff8ed',elegant,false,'left'),t('FLOURISH / 01',.07,.92,.35,.022,'#fff8ed',sans,false,'left')]),
@@ -492,6 +496,7 @@ export default function PostWorkspace({ onProjects, templateRevision = 0, onTemp
 
   const [tool, setTool] = useState<Tool>('Design')
   const [guided,setGuided]=useState(false)
+  const [showTextRoles,setShowTextRoles]=useState(false)
   const [designTab, setDesignTab] = useState<typeof designTabs[number]>('Templates')
   const [filter, setFilter] = useState('All')
   const [search, setSearch] = useState('')
@@ -514,7 +519,7 @@ export default function PostWorkspace({ onProjects, templateRevision = 0, onTemp
   const [zoom, setZoom] = useState(62)
   const [inspectorTab, setInspectorTab] = useState<typeof propertyTabs[number]>('Edit')
   const [panel, setPanel] = useState<ImagePanel>('image')
-  useEffect(()=>{if(picture){setRightOpen(true);setInspectorTab('Edit');setPanel('image')}},[picture?.id])
+  useEffect(()=>{if(selected?.type==='text'||picture){setRightOpen(true);setInspectorTab('Edit');setPanel('image')}},[selected?.id])
   const [backgroundMenu, setBackgroundMenu] = useState(false)
   const [backgroundBusy, setBackgroundBusy] = useState(false)
   const [notice, setNotice] = useState('')
@@ -683,6 +688,7 @@ export default function PostWorkspace({ onProjects, templateRevision = 0, onTemp
   const saved = filter === 'All' && loadedKey === requestKey && (templateMode === 'all' || !!relatedKey || !!industryKey) ? templates : []
 
   return <BrandTokensContext.Provider value={s.tokens}>
+    {showTextRoles&&<div className="sg-role-overlay" role="dialog" aria-modal="true" aria-label="Change post text"><TextRoleEditor key={page.id} doc={doc} page={page} onClose={()=>setShowTextRoles(false)} onApply={p=>{dispatch({type:'commitDoc',doc:touch({...doc,pages:doc.pages.map(q=>q.id===p.id?p:q)}),activeSlideId:p.id,selectIds:[]});setNotice('Text changes applied. Design preserved.');setShowTextRoles(false)}}/></div>}
     {guided&&<GuidedCreative doc={doc} page={page} onClose={()=>{setGuided(false);setTool('Design')}} onApply={p=>dispatch({type:'commitDoc',doc:touch({...doc,pages:doc.pages.map(old=>old.id===page.id?{...p,id:page.id}:old)}),activeSlideId:page.id,selectIds:[]})}/>}
     <div ref={workspaceRef} className={'sg-post-workspace' + (focus ? ' sg-post-focus' : '')} style={{gridTemplateColumns: `auto ${leftOpen&&!focus?libraryWidth+'px':'0px'} minmax(0,1fr) ${rightOpen&&!focus?rightWidth+'px':'0px'}`}} data-mobile-panel={mobilePanel ?? ''} data-testid="pcv2-workspace">
       <nav className="sg-post-rail" aria-label="Design tools">
@@ -750,13 +756,13 @@ export default function PostWorkspace({ onProjects, templateRevision = 0, onTemp
               dispatch({ type: 'addPrepared', element: makeImage({ name: asset.name, alt: asset.name, source: { kind: 'asset', assetId: asset.assetId, url: asset.url } }) })
               setMobilePanel(null)
             }}/>
-            : tool === 'Text' ? <button type="button" onClick={() => { dispatch({ type: 'addElement', kind: 'text' }); showProperties('Edit') }}>Add text</button>
+            : tool === 'Text' ? <><button type="button" onClick={() => { dispatch({ type: 'addElement', kind: 'text' }); showProperties('Edit') }}>Add text</button><button type="button" onClick={()=>setShowTextRoles(true)}>Change text with AI or codes</button><FontCombinationPicker doc={doc} page={page} onApply={p=>{dispatch({type:'commitDoc',doc:touch({...doc,pages:doc.pages.map(q=>q.id===p.id?p:q)}),activeSlideId:p.id});setNotice('Font combination applied. Undo or check text fit.')}}/></>
             : <DesignPanel doc={doc} page={page} theme={theme} selectedIds={state.selectedIds} dispatch={dispatch} libraryStore={s.libraryStore}/>}
         </div>}
         <div role="separator" aria-label="Resize design library" aria-orientation="vertical" aria-valuemin={200} aria-valuemax={720} aria-valuenow={libraryWidth} tabIndex={0} title="Drag to resize; double-click to reset" style={{position:'absolute',right:0,top:0,bottom:0,width:8,cursor:'col-resize',touchAction:'none',zIndex:20,background:'rgba(190,150,70,.18)'}} onDoubleClick={()=>setLibraryWidth(clampLibraryWidth(280))} onKeyDown={e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();setLibraryWidth(w=>clampLibraryWidth(w+(e.key==='ArrowRight'?24:-24)))}}} onPointerDown={e=>{e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId)}} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId)){const left=e.currentTarget.parentElement?.getBoundingClientRect().left??0;setLibraryWidth(clampLibraryWidth(e.clientX-left))}}} onPointerUp={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId)}}/>
       </aside>
       <main className="sg-post-centre" aria-label="Editable design canvas">
-        <div className="sg-post-toolbar" aria-label="Canvas tools"><button type="button" onClick={()=>setLeftOpen(v=>!v)}>Library</button><button type="button" onClick={()=>setRightOpen(v=>!v)}>Properties</button><button type="button" aria-pressed={previewOpen} onClick={()=>setPreviewOpen(v=>!v)}>Live preview</button>
+        <div className="sg-post-toolbar" aria-label="Canvas tools"><button type="button" onClick={()=>setShowTextRoles(true)}><Sparkles size={16}/> Change text</button><button type="button" onClick={()=>setLeftOpen(v=>!v)}>Library</button><button type="button" onClick={()=>setRightOpen(v=>!v)}>Properties</button><button type="button" aria-pressed={previewOpen} onClick={()=>setPreviewOpen(v=>!v)}>Live preview</button>
           <button type="button" aria-label="Open media" onClick={() => { setTool('Media'); setMobilePanel('library') }}><Image size={20}/></button>
           <button type="button" disabled={!picture} onClick={() => showProperties('Edit')}>Edit image</button>{picture&&<><button type="button" disabled={picture.locked} aria-pressed={picture.fit==='contain'} onClick={()=>patchImage({fit:'contain'})}>Fit</button><button type="button" disabled={picture.locked} aria-pressed={picture.fit==='cover'} onClick={()=>patchImage({fit:'cover'})}>Fill</button><button type="button" onClick={()=>showProperties('Edit','image')}>Image positioning</button></>}
           <div className="sg-post-bg-action">
@@ -774,7 +780,7 @@ export default function PostWorkspace({ onProjects, templateRevision = 0, onTemp
 
         </div>
         {(notice || state.notice) && <div className="sg-post-canvas-message" role="status">{notice || state.notice}<button type="button" aria-label="Dismiss message" onClick={() => { setNotice(''); dispatch({ type: 'clearNotice' }) }}>×</button></div>}
-        <div style={{display:"flex",flex:1,minHeight:0,minWidth:0}}><div className="sg-post-stage" style={{flex:1,minWidth:0}} onDoubleClick={()=>showProperties("Edit")}><StageCanvas doc={doc} pageId={page.id} selectedId={state.selectedElementId} selectedIds={state.selectedIds} zoomFactor={zoom / 62} fitHeight cornerHandles dispatch={dispatch}/></div>{previewOpen&&<aside style={{width:previewWidth,maxWidth:"65%",flexShrink:0,position:"relative",overflow:"auto",padding:12,background:"#211d17"}}><div role="separator" aria-label="Resize live preview" aria-orientation="vertical" aria-valuemin={220} aria-valuemax={720} aria-valuenow={previewWidth} tabIndex={0} title="Drag to resize; double-click to reset" style={{position:'absolute',left:0,top:0,bottom:0,width:8,cursor:'col-resize',touchAction:'none',zIndex:20,background:'rgba(190,150,70,.25)'}} onDoubleClick={()=>setPreviewWidth(320)} onKeyDown={e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();setPreviewWidth(w=>Math.max(220,Math.min(720,w+(e.key==='ArrowLeft'?24:-24))))}}} onPointerDown={e=>{e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId)}} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId)){const right=e.currentTarget.parentElement?.getBoundingClientRect().right??e.clientX;setPreviewWidth(Math.max(220,Math.min(720,right-e.clientX)))}}} onPointerUp={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId)}}/><button type="button" onClick={()=>setPreviewOpen(false)}>Close preview</button><ProfessionalPreview doc={doc} page={page} onAdapt={d=>{dispatch({type:'commitDoc',doc:d,activeSlideId:page.id});setNotice('Platform versions updated. Check project autosave status.')}} onApply={p=>{dispatch({type:'commitDoc',doc:touch({...doc,pages:doc.pages.map(v=>v.id===p.id?p:v)}),activeSlideId:p.id});setNotice('Text finishing applied. Review layout; undo if needed.')}}/></aside>}</div>
+        <div style={{display:"flex",flex:1,minHeight:0,minWidth:0}}><div className="sg-post-stage" style={{flex:1,minWidth:0}} onDoubleClick={()=>showProperties("Edit")}><StageCanvas doc={doc} pageId={page.id} selectedId={state.selectedElementId} selectedIds={state.selectedIds} zoomFactor={zoom / 62} fitHeight cornerHandles fontTools dispatch={dispatch}/></div>{previewOpen&&<aside style={{width:previewWidth,maxWidth:"65%",flexShrink:0,position:"relative",overflow:"auto",padding:12,background:"#211d17"}}><div role="separator" aria-label="Resize live preview" aria-orientation="vertical" aria-valuemin={220} aria-valuemax={720} aria-valuenow={previewWidth} tabIndex={0} title="Drag to resize; double-click to reset" style={{position:'absolute',left:0,top:0,bottom:0,width:8,cursor:'col-resize',touchAction:'none',zIndex:20,background:'rgba(190,150,70,.25)'}} onDoubleClick={()=>setPreviewWidth(320)} onKeyDown={e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();setPreviewWidth(w=>Math.max(220,Math.min(720,w+(e.key==='ArrowLeft'?24:-24))))}}} onPointerDown={e=>{e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId)}} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId)){const right=e.currentTarget.parentElement?.getBoundingClientRect().right??e.clientX;setPreviewWidth(Math.max(220,Math.min(720,right-e.clientX)))}}} onPointerUp={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId)}}/><button type="button" onClick={()=>setPreviewOpen(false)}>Close preview</button><ProfessionalPreview doc={doc} page={page} onAdapt={d=>{dispatch({type:'commitDoc',doc:d,activeSlideId:page.id});setNotice('Platform versions updated. Check project autosave status.')}} onApply={p=>{dispatch({type:'commitDoc',doc:touch({...doc,pages:doc.pages.map(v=>v.id===p.id?p:v)}),activeSlideId:p.id});setNotice('Text finishing applied. Review layout; undo if needed.')}}/></aside>}</div>
         {selected&&!selected.locked&&guidance&&<section style={{padding:8,background:"#29251e",display:"grid",gap:5}}><div>Design guidance <button type="button" aria-label="Why this recommendation" onClick={()=>setWhy(v=>!v)}>ⓘ</button><button type="button" aria-label="Dismiss guidance" onClick={()=>setGuidance(false)}>×</button></div>{why&&<small>Margins and alignment create visual order and reduce clipping. These suggestions are geometric starting points, not a guarantee of visual balance.</small>}<div style={{display:"flex",gap:8}}>{[.07,Math.max(.07,(1-selected.width)/2)].map((x,i)=>{const y=Math.max(.05,Math.min(selected.y,.95-(typeof selected.height==="number"?selected.height:.15)));const nx=Math.max(0,Math.min(x,1-selected.width));const sample={...page,elements:page.elements.map(e=>e.id===selected.id?{...e,x:nx,y}:e)};return <button type="button" key={i} style={{width:110}} onClick={()=>dispatch({type:"updateElement",id:selected.id,patch:{x:nx,y}})}><SlideView doc={{...doc,pages:[sample]}} pageId={page.id} style={{width:"100%"}}/><small>{i===0?"Align to margin":"Centre horizontally"}</small></button>})}</div></section>}{!guidance&&<button type="button" onClick={()=>setGuidance(true)}>Show design guidance</button>}
         {notes && <label className="sg-post-notes">Project notes<textarea aria-label="Project notes" value={s.workflow.insights.notes} onChange={e => {
           const value = e.target.value
@@ -799,3 +805,4 @@ export default function PostWorkspace({ onProjects, templateRevision = 0, onTemp
     </div>
   </BrandTokensContext.Provider>
 }
+

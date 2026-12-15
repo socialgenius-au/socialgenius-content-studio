@@ -1,6 +1,6 @@
 // Post Document — validation. Returns every problem found (with a path), never throws.
 import { walkElements } from './helpers'
-import { isPostElementRole } from './roles'
+import { isPostElementRole, isTextSlotCode } from './roles'
 import { isSafeLinkUrl } from './links'
 import { POST_DOCUMENT_SCHEMA_VERSION, type PostDocument, type PostElement } from './types'
 
@@ -139,6 +139,7 @@ function validateElement(el: unknown, path: string, errors: string[], ids: Set<s
 
   switch (e.type) {
     case 'text': {
+      if (e.textSlot !== undefined && !isTextSlotCode(e.textSlot)) errors.push(`${path}.textSlot: unknown code`)
       if (!isStr(e.content)) errors.push(`${path}.content: must be a string`)
       const s = e.style
       if (!isObj(s)) errors.push(`${path}.style: missing`)
@@ -276,3 +277,4 @@ export function elementIds(doc: PostDocument): string[] {
   for (const p of doc.pages) walkElements(p.elements, (e: PostElement) => ids.push(e.id))
   return ids
 }
+

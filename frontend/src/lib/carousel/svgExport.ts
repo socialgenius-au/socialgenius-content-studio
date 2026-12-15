@@ -4,6 +4,7 @@
 // Limits (reported to the person as warnings): text needs its font installed where the SVG is opened; image adjustments and shadows are written as CSS filters, which browsers show but
 // some vector editors ignore; links are clickable in a browser but not in an editor or when the SVG is used as an <img>.
 import type { BrandTokens, PostDocument, PostElement } from '../postDocument'
+import {ensureCreativeFonts} from './loadCreativeFonts'
 import { hasAdjust } from './adjust'
 import { slug, exportPixelSize, type ExportFile, type ExportOptions } from './exporter'
 import { pageLinks } from './pageLinks'
@@ -233,6 +234,7 @@ export interface SvgSlide { svg: string; warnings: string[] }
 const walkAll = (els: PostElement[], f: (e: PostElement) => void) => { for (const e of els) { if (!e.visible) continue; f(e); if (e.type === 'group') walkAll(e.children, f) } }
 
 export async function slideToSvg(doc: PostDocument, index: number, backend: SvgBackend, o: SvgExportOptions = {}): Promise<SvgSlide> {
+  await ensureCreativeFonts(doc.pages[index]?[doc.pages[index]]:[],o.tokens)
   const { width, height } = exportPixelSize(doc, o.scale)
   const ctx = new SvgContext({ measure: backend.measure })
   let failed = 0
@@ -281,3 +283,4 @@ export async function exportSvgZip(doc: PostDocument, backend: SvgBackend, o: Sv
   }
   return { file: { name: `${o.fileBase ? slug(o.fileBase) : slug(doc.title)}-slides-svg.zip`, mime: 'application/zip', bytes: buildZip(files.map(f => ({ name: f.name, data: f.bytes })), o.now) }, warnings }
 }
+

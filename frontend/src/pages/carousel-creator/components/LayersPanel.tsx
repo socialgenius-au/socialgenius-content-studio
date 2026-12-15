@@ -1,6 +1,7 @@
 import { useState, type Dispatch } from 'react'
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Eye, EyeOff, Group, Image as ImageIcon, Lock, Shapes, Type, Ungroup, Unlock } from 'lucide-react'
 import type { PostElement, PostPage } from '../../../lib/postDocument'
+import {textSlots} from '../../../lib/carousel/textRoles'
 import { cn } from '@/lib/utils'
 import type { EditorAction } from '../editorState'
 
@@ -21,6 +22,7 @@ export interface LayersPanelProps {
  */
 export default function LayersPanel({ page, selectedId, selectedIds, dispatch }: LayersPanelProps) {
   const ids = selectedIds ?? (selectedId ? [selectedId] : [])
+  const slots=new Map(textSlots(page).map(s=>[s.id,s.code]))
   const front: PostElement[] = [...page.elements].reverse()
   const [dragId, setDragId] = useState<string | null>(null)
   const [overId, setOverId] = useState<string | null>(null)
@@ -61,6 +63,7 @@ export default function LayersPanel({ page, selectedId, selectedIds, dispatch }:
                 {el.type === 'group' && <button type="button" className={small} aria-label={isOpen ? `Collapse ${el.name}` : `Expand ${el.name}`} onClick={() => setOpen(o => ({ ...o, [el.id]: !o[el.id] }))}>{isOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}</button>}
                 <button type="button" className="flex min-w-0 flex-1 items-center gap-1.5 text-left" onClick={e => dispatch({ type: 'selectElement', id: el.id, mode: e.shiftKey || e.ctrlKey || e.metaKey ? 'toggle' : 'replace' })} aria-label={`Select ${el.name}`}>
                   <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                  <span className="shrink-0 rounded border px-1 text-[10px] text-primary" hidden={!slots.has(el.id)}>{slots.get(el.id)}</span>
                   <span className={cn('truncate', !el.visible && 'text-muted-foreground line-through')}>{el.name}</span>
                 </button>
                 <button type="button" className={small} aria-label={`Bring ${el.name} forward`} disabled={i === 0} onClick={() => dispatch({ type: 'layer', id: el.id, move: 'forward' })}><ArrowUp className="h-3.5 w-3.5" /></button>
@@ -70,7 +73,7 @@ export default function LayersPanel({ page, selectedId, selectedIds, dispatch }:
               </div>
               {isOpen && el.type === 'group' && (
                 <ul className="ml-6 space-y-0.5" data-testid="group-children">
-                  {[...el.children].reverse().map(c => { const CI = ICON[c.type]; return <li key={c.id} className="flex items-center gap-1.5 text-[11px] text-muted-foreground"><CI className="h-3 w-3" />{c.name}</li> })}
+                  {[...el.children].reverse().map(c => { const CI = ICON[c.type]; return <li key={c.id} className="flex items-center gap-1.5 text-[11px] text-muted-foreground"><CI className="h-3 w-3" />{slots.get(c.id)&&<b>{slots.get(c.id)}</b>}{c.name}</li> })}
                 </ul>
               )}
             </li>
@@ -80,3 +83,4 @@ export default function LayersPanel({ page, selectedId, selectedIds, dispatch }:
     </section>
   )
 }
+

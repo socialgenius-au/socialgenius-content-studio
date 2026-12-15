@@ -2,6 +2,8 @@ import { useState, type Dispatch, type ReactNode } from 'react'
 import { AlignCenter, AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceBetween, AlignLeft, AlignRight, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceBetween, ArrowDown, ArrowUp, ChevronsDown, ChevronsUp, Copy, Eye, EyeOff, Lock, Unlock, Trash2 } from 'lucide-react'
 import { resolveColor, shorterSide, type Background, type ColorRef, type PostDocument, type PostElement, type PostPage } from '../../../lib/postDocument'
 import { LAYOUTS, type LayoutId } from '../../../lib/carousel/layouts'
+import { CREATIVE_FONTS } from '../../../lib/carousel/creativeFonts'
+import { TEXT_ROLES, assignTextSlot, textSlots } from '../../../lib/carousel/textRoles'
 import { IMAGE_MASKS } from '../../../lib/carousel/masks'
 import { useBrandTokens } from '../../../lib/carousel/brandContext'
 import { BRAND } from '../../../lib/carousel/brandKit'
@@ -157,11 +159,13 @@ export default function Inspector({ doc, page, selected, selectedIds, swatches =
             {selected.type === 'text' && (
               <>
                 <DynamicControls el={selected} upd={upd} />
+                <Row label="Text role"><select className={field} aria-label="Text role" disabled={selected.locked} value={textSlots(page).find(s=>s.id===selected.id)?.role??''} onChange={e=>{const r=TEXT_ROLES.find(r=>r[0]===e.target.value);if(r)upd({textSlot:assignTextSlot(page,selected.id,r[0])})}}><option value="" disabled>Choose role</option>{TEXT_ROLES.map(([code,label])=><option key={code} value={code}>{code} · {label}</option>)}</select></Row>
+                <small>{textSlots(page).find(s=>s.id===selected.id)?.code??'No replacement code'}</small>
                 <Row label="Text"><textarea className="min-h-20 w-full rounded-md border border-border bg-background p-2 text-sm" aria-label="Text content" value={selected.content} onChange={e => upd({ content: e.target.value })} data-testid="text-content" /></Row>
                 <Row label="Font"><select className={field} aria-label="Font" value={typeof selected.style.fontFamily === 'object' ? `token:${selected.style.fontFamily.token}` : FONT_STACKS.find(f => f.value === selected.style.fontFamily)?.value ?? (kitFonts.map(k => fontStack(k)).find(v => v === selected.style.fontFamily) ?? (typeof selected.style.fontFamily === 'string' ? selected.style.fontFamily : FONT_STACKS[0].value))} onChange={e => { const v = e.target.value; upd({ style: { fontFamily: v.startsWith('token:') ? { token: v.slice(6), fallback: typeof selected.style.fontFamily === 'string' ? selected.style.fontFamily : selected.style.fontFamily.fallback } : v } }) }}>
                   {tokens && <optgroup label="Brand Kit"><option value={`token:${BRAND.fontHeading}`}>Brand heading font</option><option value={`token:${BRAND.fontBody}`}>Brand body font</option>{kitFonts.map(k => <option key={k} value={fontStack(k)}>{k}</option>)}</optgroup>}
-                  {typeof selected.style.fontFamily === 'string' && !FONT_STACKS.some(f => f.value === selected.style.fontFamily) && <option value={selected.style.fontFamily}>Custom</option>}
-                  {FONT_STACKS.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}</select></Row>
+                  {typeof selected.style.fontFamily === 'string' && !FONT_STACKS.some(f => f.value === selected.style.fontFamily) && !CREATIVE_FONTS.some(f=>f.stack===selected.style.fontFamily) && <option value={selected.style.fontFamily}>Custom</option>}
+                  {FONT_STACKS.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}<optgroup label="Creative typography">{CREATIVE_FONTS.map(f=><option key={f.name} value={f.stack} style={{fontFamily:f.stack}}>{f.name}</option>)}</optgroup></select></Row>
                 <Row label={`Size (≈${Math.round(selected.style.fontSize * S)}px)`}><input type="range" aria-label="Text size" min={2} max={24} step={0.5} value={pctOf(selected.style.fontSize)} onChange={e => upd({ style: { fontSize: toFrac(e.target.value, 0.01, 0.4) } })} className="w-full" data-testid="text-size" /></Row>
                 <Row label="Weight"><select className={field} aria-label="Font weight" value={selected.style.fontWeight} onChange={e => upd({ style: { fontWeight: Number(e.target.value) } })}>{[300, 400, 500, 600, 700, 800, 900].map(w => <option key={w} value={w}>{w}</option>)}</select></Row>
                 <Row label="Align">
@@ -231,3 +235,4 @@ export default function Inspector({ doc, page, selected, selectedIds, swatches =
     </div>
   )
 }
+

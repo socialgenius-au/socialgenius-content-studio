@@ -2,6 +2,7 @@
 //
 // The drawing backend is injected (`RasterBackend`), so the same code runs on real <canvas> elements in the browser (see browserBackend.ts) and on stubs in tests.
 import type { BrandTokens, PostDocument } from '../postDocument'
+import {ensureCreativeFonts} from './loadCreativeFonts'
 import { drawSlide, type Ctx2D, type DrawableImage } from './rasterize'
 import { buildPdf, type PdfPage } from './pdf'
 import { pageLinks } from './pageLinks'
@@ -68,6 +69,7 @@ export function slideFileName(doc: PostDocument, index: number, kind: ImageKind,
 export const exportPixelSize = (doc: PostDocument, scale = 1) => ({ width: Math.round(doc.format.width * scale), height: Math.round(doc.format.height * scale) })
 
 async function drawToSurface(doc: PostDocument, index: number, backend: RasterBackend, o: ExportOptions): Promise<{ surface: RasterSurface; width: number; height: number }> {
+  await ensureCreativeFonts([doc.pages[index]],o.tokens)
   const { width, height } = exportPixelSize(doc, o.scale)
   const surface = backend.createSurface(width, height)
   await drawSlide(surface.ctx, doc, index, { width, height, resolveUrl: o.resolveUrl, tokens: o.tokens, loadImage: backend.loadImage })
@@ -129,3 +131,4 @@ export function exportWarnings(doc: PostDocument): string[] {
   })
   return out
 }
+

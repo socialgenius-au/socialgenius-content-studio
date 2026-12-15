@@ -32,3 +32,7 @@ export const POST_ELEMENT_ROLES = [
 export type PostElementRole = (typeof POST_ELEMENT_ROLES)[number]
 
 export const isPostElementRole = (v: unknown): v is PostElementRole => typeof v === 'string' && (POST_ELEMENT_ROLES as readonly string[]).includes(v)
+
+
+/** Editor text slots are optional and independent of existing semantic element roles. */
+export const isTextSlotCode = (v: unknown): v is import('./types').TextSlotCode => typeof v === 'string' && /^(HERO|CTA|H|B|C|L|O)([1-9][0-9]{0,4})?$/.test(v)
