@@ -151,6 +151,20 @@ export interface SlideSequence { mode: 'together' | 'stagger' | 'one-by-one'; st
 
 // ── elements ─────────────────────────────────────────────────────────────────────────────────
 
+export type DepthStyle = 'soft' | 'floating' | 'hard' | 'glow' | 'layered' | 'inner'
+export type DepthColorMode = 'coordinated' | 'independent' | 'experimental'
+export interface DepthEffect {
+  style: DepthStyle
+  direction: number
+  distance: number
+  blur: number
+  spread: number
+  opacity: number
+  color: string
+  mode: DepthColorMode
+  linked: boolean
+}
+
 /** Common to every element. */
 export interface ElementBase {
   id: string
@@ -168,6 +182,8 @@ export interface ElementBase {
   visible: boolean
   /** Data only in P2: the flag survives save/reopen; nothing enforces it yet. */
   locked: boolean
+  /** Intelligent shadow/depth effect; optional so old projects remain unchanged. */
+  depthEffect?: DepthEffect
   /** Reserved for platform adaptation. Most elements will not need it: role defaults will supply it. */
   adapt?: AdaptHints
   /** Who made this element (lets AI Select distinguish hand-made from generated elements). */

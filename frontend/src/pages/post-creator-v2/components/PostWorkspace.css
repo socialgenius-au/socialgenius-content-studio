@@ -305,3 +305,9 @@
   .sg-post-workspace > .sg-post-centre { grid-column: 3; grid-row: 1; min-width: 0; }
   .sg-post-workspace > .sg-post-properties { grid-column: 4; grid-row: 1; min-width: 0; }
 }
+
+.sg-depth-editor .sg-gradient-styles button{min-height:36px;justify-content:center}
+.sg-depth-editor button[aria-pressed=true]{border-color:#d9b66e;background:#665333;color:#fff}
+.sg-depth-editor input[type=number],.sg-depth-editor input[aria-label="Shadow HEX"]{color:inherit;background:#342b20;border:1px solid #665333;border-radius:4px;padding:4px;width:100%;min-width:0}
+.sg-depth-rgb,.sg-depth-modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.sg-depth-modes button{font-size:10px;padding:5px 2px;overflow-wrap:anywhere}

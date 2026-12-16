@@ -142,6 +142,14 @@ function validateElement(el: unknown, path: string, errors: string[], ids: Set<s
   if (e.origin !== undefined && !ORIGINS.includes(e.origin as string)) errors.push(`${path}.origin: unknown`)
   if (e.animations !== undefined) validateAnimations(e.animations, path, errors)
   if (e.link !== undefined && !(isObj(e.link) && isStr(e.link.url) && isSafeLinkUrl(e.link.url) && (e.link.label === undefined || (isStr(e.link.label) && e.link.label.length <= 200)))) errors.push(`${path}.link: not a valid, allowed link`)
+  if (e.depthEffect !== undefined) {
+    const d=e.depthEffect
+    if (!(isObj(d) && ['soft','floating','hard','glow','layered','inner'].includes(String(d.style))
+      && ['coordinated','independent','experimental'].includes(String(d.mode))
+      && typeof d.linked==='boolean' && isStr(d.color) && /^#[0-9a-f]{6}$/i.test(d.color)
+      && isNum(d.direction) && d.direction>=0 && d.direction<=360 && unit(d.opacity)
+      && [d.distance,d.blur,d.spread].every(v=>isNum(v)&&v>=0&&v<=.1))) errors.push(`${path}.depthEffect: invalid`)
+  }
   if (e.adapt !== undefined) {
     const a = e.adapt
     if (!isObj(a)) errors.push(`${path}.adapt: not an object`)

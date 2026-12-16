@@ -155,6 +155,16 @@ export function recolorPage(page:PostPage,key:string,choice:string,mode:ColorMod
     }
     if(color!==base)setAt(result,field.path,color+alpha(field.color))
   }
+  // Intelligent shadows follow whole-design palette changes only in coordinated mode.
+  // Independent/experimental effects are intentionally excluded from palette correction.
+  if(mode==='theme'){
+    const recolour=(els:PostElement[])=>els.forEach(e=>{
+      if(e.locked||!e.visible)return
+      if(e.depthEffect?.mode==='coordinated')e.depthEffect={...e.depthEffect,color:harmonyColor(e.depthEffect.color,next)}
+      if(e.type==='group')recolour(e.children)
+    })
+    recolour(result.elements)
+  }
   return result
 }
 

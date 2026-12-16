@@ -1,3 +1,5 @@
+import {depthFilterMarkup} from './depthEffects'
+import type {DepthEffect} from '../postDocument'
 // Carousel Creator - SVG export. A slide is drawn by the SAME code as the PNG / JPEG / PDF export (rasterize.ts), but onto a recording context that writes SVG instead of pixels, so
 // the SVG looks like the other exports without a second definition of shapes, patterns, QR codes or masks. Text stays text (editable in a vector editor); pictures are embedded.
 //
@@ -94,6 +96,13 @@ export class SvgContext implements Ctx2D {
     while (this.open > s.open) { this.body.push('</g>'); this.open-- }
     this.m = s.m
     Object.assign(this, s.style)
+  }
+  beginDepthEffect(effect:DepthEffect,S:number,W:number,H:number):void{
+    const id='depth'+(++this.ids)
+    this.defs.push(depthFilterMarkup(id,effect,S,W,H))
+    this.body.push(`<g filter="url(#${id})">`)
+    this.open++
+    this.stats.shadows=true
   }
   translate(x: number, y: number): void { this.m = mul(this.m, [1, 0, 0, 1, x, y]) }
   scale(x: number, y: number): void { this.m = mul(this.m, [x, 0, 0, y, 0, 0]) }

@@ -9,6 +9,7 @@ import FontPreviewPicker from './FontPreviewPicker'
 import ColorPreviewPicker from './ColorPreviewPicker'
 import GradientEditor from './GradientEditor'
 import TextureEditor from './TextureEditor'
+import DepthEditor from './DepthEditor'
 import {touch} from '../../../lib/carousel/ops'
 import {colorFields} from '../../../lib/carousel/creativeColors'
 import {useBrandTokens} from '../../../lib/carousel/brandContext'
@@ -63,12 +64,14 @@ export interface StageCanvasProps {
   colourPanelOpen?: boolean
   gradientPanelOpen?: boolean
   texturePanelOpen?: boolean
+  depthPanelOpen?: boolean
+  onCloseDepth?:()=>void
   onCloseTextures?:()=>void
   onCloseGradients?:()=>void
   dispatch: Dispatch<EditorAction>
 }
 
-export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap = true, zoomFactor = 1, fitHeight = false, cornerHandles = false, fontTools = false, colourTools = false, colourPanelOpen = false, gradientPanelOpen = false, texturePanelOpen = false, onCloseGradients, onCloseTextures, dispatch }: StageCanvasProps) {
+export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap = true, zoomFactor = 1, fitHeight = false, cornerHandles = false, fontTools = false, colourTools = false, colourPanelOpen = false, gradientPanelOpen = false, texturePanelOpen = false, depthPanelOpen = false, onCloseDepth, onCloseGradients, onCloseTextures, dispatch }: StageCanvasProps) {
   const stageRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLDivElement>(null)
   const drag = useRef<Drag | null>(null)
@@ -96,9 +99,9 @@ export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap
   const paints=colourTools?colorFields(page,tokens):[]
   const colourOwner=hoverColour&&paints.some(f=>f.owner===hoverColour)?hoverColour:selectedId&&paints.some(f=>f.owner===selectedId)?selectedId:null
   const hovered=fontTools&&hoverText?page.elements.find(e=>e.id===hoverText&&e.type==='text'&&!e.locked&&e.visible):undefined
-  const colourTarget=colourTools&&!gradientPanelOpen&&!texturePanelOpen&&!editing&&(colourPanelOpen||!!colourOwner)
+  const colourTarget=colourTools&&!gradientPanelOpen&&!texturePanelOpen&&!depthPanelOpen&&!editing&&(colourPanelOpen||!!colourOwner)
   const showColours=colourTarget&&(colourPanelOpen||expandedColours||!page.elements.some(e=>e.id===colourOwner&&e.type==='text'))
-  const fontTarget=fontTools&&!gradientPanelOpen&&!texturePanelOpen&&!editing&&!showColours?(hovered?.type==='text'?hovered:selected?.type==='text'&&!selected.locked&&selected.visible?selected:null):null
+  const fontTarget=fontTools&&!gradientPanelOpen&&!texturePanelOpen&&!depthPanelOpen&&!editing&&!showColours?(hovered?.type==='text'?hovered:selected?.type==='text'&&!selected.locked&&selected.visible?selected:null):null
   const slot=fontTarget?textSlots(page).find(s=>s.id===fontTarget.id):undefined
   const displayedDoc=colourPreview?.base===doc?{...doc,pages:doc.pages.map(p=>p.id===pageId?colourPreview.page:p)}:fontPreview&&fontTarget?.id===fontPreview.id?{...doc,pages:doc.pages.map(p=>p.id===pageId?{...p,elements:p.elements.map(e=>e.id===fontPreview.id&&e.type==='text'?{...e,style:{...e.style,fontFamily:fontPreview.stack}}:e)}:p)}:doc
   const previewColours=(p:PostPage|null)=>{setFontPreview(null);setColourPreview(p?{base:doc,page:p}:null)}
@@ -135,8 +138,8 @@ export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap
 
   useEffect(() => { drag.current = null; setGuides({ v: [], h: [] });setHoverText(null);setHoverColour(null);setFontPreview(null);setColourPreview(null);setExpandedColours(false) }, [pageId])
   useEffect(()=>setFontPreview(null),[fontTarget?.id])
-  useEffect(()=>{if(!gradientPanelOpen)setColourPreview(null)},[colourOwner,colourPanelOpen,expandedColours,gradientPanelOpen])
-  useEffect(()=>setColourPreview(null),[doc,gradientPanelOpen])
+  useEffect(()=>{if(!gradientPanelOpen&&!depthPanelOpen)setColourPreview(null)},[colourOwner,colourPanelOpen,expandedColours,gradientPanelOpen,depthPanelOpen])
+  useEffect(()=>setColourPreview(null),[doc,gradientPanelOpen,depthPanelOpen])
 
   /** Keep receiving the drag outside the canvas. Some synthetic or already-ended pointers cannot be captured; dragging still works without it. */
   const capture = (pointerId: number) => { try { canvasRef.current?.setPointerCapture(pointerId) } catch { /* not capturable */ } }
@@ -305,7 +308,8 @@ export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap
         {guides.v.map(x => <div key={`v${x}`} data-testid="guide-v" className="pointer-events-none absolute top-0 h-full w-px bg-fuchsia-500" style={{ left: x * box.w }} />)}
         {guides.h.map(y => <div key={`h${y}`} data-testid="guide-h" className="pointer-events-none absolute left-0 h-px w-full bg-fuchsia-500" style={{ top: y * box.h }} />)}
       </div>
-      {(fontTarget||colourTarget||gradientPanelOpen||texturePanelOpen)&&<div className="sg-context-picker" onPointerDown={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()} onPointerLeave={()=>{setFontPreview(null);setColourPreview(null)}}>
+      {(fontTarget||colourTarget||gradientPanelOpen||texturePanelOpen||depthPanelOpen)&&<div className="sg-context-picker" onPointerDown={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()} onPointerLeave={()=>{setFontPreview(null);setColourPreview(null)}}>
+        {depthPanelOpen&&<DepthEditor key={page.id} page={page} owner={selectedId} onClose={()=>onCloseDepth?.()} onPreview={previewColours} onApply={applyColours}/>}
         {texturePanelOpen&&<TextureEditor key={page.id} page={page} owner={selectedId} onClose={()=>onCloseTextures?.()} onPreview={previewColours} onApply={applyColours}/>}
         {gradientPanelOpen&&<GradientEditor key={page.id} page={page} format={doc.format} owner={selectedId} onClose={()=>onCloseGradients?.()} onPreview={previewColours} onApply={applyColours}/>}
         {showColours&&expandedColours&&!colourPanelOpen&&<button className="sg-context-back" type="button" onClick={()=>setExpandedColours(false)}>Back to quick tools</button>}

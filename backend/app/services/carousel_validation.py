@@ -209,6 +209,17 @@ def _check_elements(elements, path: str, ids: set[str], assets: set[int], errors
         if el.get("type") not in ELEMENT_TYPES:
             errors.append(f"{p}.type: unknown element type")
             continue
+        if "depthEffect" in el:
+            effect = el["depthEffect"]
+            if not (isinstance(effect, dict)
+                    and effect.get("style") in ("soft", "floating", "hard", "glow", "layered", "inner")
+                    and effect.get("mode") in ("coordinated", "independent", "experimental")
+                    and isinstance(effect.get("linked"), bool)
+                    and isinstance(effect.get("color"), str) and re.fullmatch(r"#[0-9a-fA-F]{6}", effect["color"])
+                    and _num(effect.get("direction"), 0, 360)
+                    and _num(effect.get("opacity"), 0, 1)
+                    and all(_num(effect.get(key), 0, .1) for key in ("distance", "blur", "spread"))):
+                errors.append(f"{p}.depthEffect: invalid")
         if el.get("animations") is not None:
             _check_animations(el["animations"], p, errors)
         if el["type"] == "shape" and el.get("shape") not in SHAPE_KINDS:

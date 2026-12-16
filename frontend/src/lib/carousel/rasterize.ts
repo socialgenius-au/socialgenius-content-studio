@@ -1,3 +1,5 @@
+import {depthFilterMarkup} from './depthEffects'
+import type {DepthEffect} from '../postDocument'
 import {drawTexture} from './textureRaster'
 import {textureUrl} from './textureCatalog'
 // Carousel Creator — draws one slide of a PostDocument onto a 2D canvas (for PNG / JPEG / PDF export).
@@ -28,6 +30,7 @@ export interface Ctx2D {
   lineWidth: number
   globalAlpha: number
   globalCompositeOperation?: GlobalCompositeOperation
+  beginDepthEffect?(effect:DepthEffect,shortSide:number,width:number,height:number):void
   drawTexturePattern?(img:DrawableImage,tint:string,intensity:number,blend:string,size:number,x:number,y:number,extent:number):void
   font: string
   textBaseline: string
@@ -204,12 +207,42 @@ export async function drawSlide(ctx: Ctx2D, doc: PostDocument, pageIndex: number
   if(page.texture){ctx.beginPath();ctx.rect(0,0,W,H);ctx.clip();drawTexture(ctx,page.texture,{x:0,y:0,w:W,h:H},S,images,opts.tokens)}
   ctx.restore()
 
-  const drawEl = (el: PostElement, parent: Box, motion: MotionState | null = null) => {
+  const drawEl = async (el: PostElement, parent: Box, motion: MotionState | null = null, target:Ctx2D=ctx, skipDepth=false):Promise<void> => {
+    const ctx=target
+    if(el.depthEffect&&!skipDepth&&el.visible&&!ctx.beginDepthEffect){
+      // Rasterise each affected layer in isolation, then apply the same SVG alpha-mask filter
+      // used by the live canvas. The SVG contains ONLY an embedded PNG, never external resources.
+      const native=ctx as CanvasRenderingContext2D
+      if(typeof native.getTransform!=='function'||typeof document==='undefined')throw new Error('This export backend does not support intelligent shadows.')
+      const layer=document.createElement('canvas');layer.width=W;layer.height=H
+      const lc=layer.getContext('2d')
+      if(!lc)throw new Error('Could not allocate a shadow layer.')
+      lc.setTransform(native.getTransform())
+      const clean=el.type==='text'?{...el,style:{...el.style,shadow:undefined}}:el.type==='image'?{...el,shadow:undefined}:el
+      await drawEl({...clean,opacity:1},parent,motion?{...motion,opacity:1}:null,lc,true)
+      const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>${depthFilterMarkup('depth',el.depthEffect,S,W,H)}</defs><image width="${W}" height="${H}" href="${layer.toDataURL('image/png')}" filter="url(#depth)"/></svg>`
+      const url=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}))
+      try{
+        const picture=new Image()
+        await new Promise<void>((resolve,reject)=>{picture.onload=()=>resolve();picture.onerror=()=>reject(new Error('Could not render shadow effect.'));picture.src=url})
+        native.save()
+        native.resetTransform()
+        native.globalAlpha*=el.opacity*(motion?Math.max(0,Math.min(1,motion.opacity)):1)
+        native.drawImage(picture,0,0)
+        native.restore()
+      }finally{URL.revokeObjectURL(url);layer.width=layer.height=0}
+      return
+    }
     if (!el.visible) return
     const x = parent.x + el.x * parent.w
     const y = parent.y + el.y * parent.h
     const w = el.width * parent.w
     ctx.save()
+    if(el.depthEffect&&!skipDepth&&ctx.beginDepthEffect){
+      ctx.beginDepthEffect(el.depthEffect,S,W,H)
+      if(el.type==='text')el={...el,style:{...el.style,shadow:undefined}}
+      else if(el.type==='image')el={...el,shadow:undefined}
+    }
     ctx.globalAlpha = ctx.globalAlpha * el.opacity * (motion ? Math.max(0, Math.min(1, motion.opacity)) : 1)
     const heightPx = el.height === 'auto' ? 0 : el.height * parent.h
     if (motion && (motion.dx || motion.dy || motion.scale !== 1 || motion.rotation)) {
@@ -233,13 +266,13 @@ export async function drawSlide(ctx: Ctx2D, doc: PostDocument, pageIndex: number
       case 'group': {
         const box: Box = { x, y, w, h: heightPx }
         if (el.clip) { ctx.beginPath(); ctx.rect(x, y, w, heightPx); ctx.clip() }
-        for (const c of el.children) drawEl(c, box)
+        for (const c of el.children) await drawEl(c, box,null,ctx)
         break
       }
     }
     ctx.restore()
   }
-  for (const el of page.elements) drawEl(el, { x: 0, y: 0, w: W, h: H }, opts.motion?.(el) ?? null)
+  for (const el of page.elements) await drawEl(el, { x: 0, y: 0, w: W, h: H }, opts.motion?.(el) ?? null)
 }
 
 function drawText(ctx: Ctx2D, el: Pick<TextElement, 'style' | 'box' | 'autoSize' | 'height' | 'maxLines'> & { content: string }, x: number, y: number, boxW: number, boxH: number, S: number, tokens?: BrandTokens, reveal: number | null = null, text?: string, vMiddle = false) {

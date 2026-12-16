@@ -5,7 +5,8 @@ import TextureLayer from './TextureLayer'
 //
 // Creative colours come only from the document (literal hex, or brand token -> fallback). Nothing here reads the SocialGenius UI theme,
 // so Light/Dark mode cannot change a design.
-import type { CSSProperties, ReactNode } from 'react'
+import {cloneElement,isValidElement,useId,useEffect,useRef,useState,type CSSProperties,type ReactNode,type ReactElement} from 'react'
+import {depthFilterMarkup} from '../../../lib/carousel/depthEffects'
 import { Sparkles } from 'lucide-react'
 import {
   primaryPage, resolveColor, resolveFont,
@@ -205,7 +206,26 @@ function renderShape(el: ShapeElement, tokens?: BrandTokens): ReactNode {
   )
 }
 
-function renderElement(el: PostElement, tokens?: BrandTokens, resolve: ResolveUrl = identity, timeMs = 0): ReactNode {
+type DepthRender={prefix:string;w:number;h:number;filters:string[]}
+function renderElement(el: PostElement, tokens?: BrandTokens, resolve: ResolveUrl = identity, timeMs = 0, depth?:DepthRender, parentRotation=0): ReactNode {
+  if(!el.visible)return null
+  if(!el.depthEffect||!depth)return renderRawElement(el,tokens,resolve,timeMs,depth,parentRotation)
+  const effect=el.depthEffect
+  const clean=el.type==='text'?{...el,style:{...el.style,shadow:undefined}}:el.type==='image'?{...el,shadow:undefined}:el
+  const node=renderRawElement(clean,tokens,resolve,timeMs,depth,parentRotation)
+  if(!isValidElement(node))return node
+  const id=depth.prefix+'-'+depth.filters.length
+  depth.filters.push(depthFilterMarkup(id,effect,Math.min(depth.w,depth.h),depth.w,depth.h,parentRotation+el.rotation))
+  // The filter belongs outside image masks, so their original silhouette casts the shadow.
+  // The inner renderer retains all existing styling and layout, while the outer box retains selection geometry.
+  const original=node as ReactElement<{style:CSSProperties;[key:string]:unknown}>
+  const inner=cloneElement(original,{...Object.fromEntries(Object.keys(attrs(el)).map(k=>[k,undefined])),style:{...original.props.style,position:'relative',left:0,top:0,width:'100%',height:el.height==='auto'?undefined:'100%',opacity:1,transform:undefined}})
+  const frame=frameStyle(el)
+  if(el.type==='text'&&el.autoSize==='auto-width'){frame.width='fit-content';frame.maxWidth=pct(el.width)}
+  return <div key={el.id} {...attrs(el)} style={{...frame,filter:`url(#${id})`}}>{inner}</div>
+}
+
+function renderRawElement(el: PostElement, tokens?: BrandTokens, resolve: ResolveUrl = identity, timeMs = 0, depth?:DepthRender, parentRotation=0): ReactNode {
   if (!el.visible) return null        // hidden elements stay in the data (a Layers panel will list them) but are not painted
   switch (el.type) {
     case 'text': return renderText(el, tokens, timeMs)
@@ -214,7 +234,7 @@ function renderElement(el: PostElement, tokens?: BrandTokens, resolve: ResolveUr
     case 'group':
       return (
         <div key={el.id} {...attrs(el)} style={{ ...frameStyle(el), overflow: el.clip ? 'hidden' : undefined }}>
-          {el.children.map(c => renderElement(c, tokens, resolve, timeMs))}
+          {el.children.map(c => renderElement(c, tokens, resolve, timeMs, depth, parentRotation+el.rotation))}
         </div>
       )
   }
@@ -223,8 +243,21 @@ function renderElement(el: PostElement, tokens?: BrandTokens, resolve: ResolveUr
 /** Draws one page of the document (by default pages[0]; a carousel passes the slide to show), filling its (positioned, size-container) parent. */
 export default function PostRenderer({ document: doc, brandTokens, pageId, resolveUrl, timeMs = 0 }: { document: PostDocument; brandTokens?: BrandTokens; pageId?: string; resolveUrl?: ResolveUrl; timeMs?: number }) {
   const page = (pageId && doc.pages.find(p => p.id === pageId)) || primaryPage(doc)
+  const ref=useRef<HTMLDivElement>(null)
+  const prefix='sg-depth-'+useId().replace(/[^a-zA-Z0-9_-]/g,'')
+  const [size,setSize]=useState({w:doc.format.width,h:doc.format.height})
+  useEffect(()=>{
+    const node=ref.current
+    if(!node)return
+    const measure=()=>{const w=node.clientWidth,h=node.clientHeight;if(w&&h)setSize(old=>old.w===w&&old.h===h?old:{w,h})}
+    measure()
+    if(typeof ResizeObserver==='undefined')return
+    const ro=new ResizeObserver(measure);ro.observe(node);return ()=>ro.disconnect()
+  },[])
+  const depth:DepthRender={prefix,...size,filters:[]}
+  const elements=page.elements.map(el=>renderElement(el,brandTokens,resolveUrl,timeMs,depth))
   return (
-    <div
+    <div ref={ref}
       data-testid="pcv2-post-page"
       data-document-id={doc.id}
       data-page-id={page.id}
@@ -234,7 +267,8 @@ export default function PostRenderer({ document: doc, brandTokens, pageId, resol
       {page.background.kind === 'image' && <BackgroundLayer bg={page.background} tokens={brandTokens} resolve={resolveUrl ?? identity} />}
       {page.texture&&<TextureLayer texture={page.texture} tokens={brandTokens}/>}
       {/* Array order IS paint order: later siblings paint on top. */}
-      {page.elements.map(el => renderElement(el, brandTokens, resolveUrl, timeMs))}
+      {elements}
+      {depth.filters.length>0&&<svg aria-hidden width="0" height="0" style={{position:'absolute',pointerEvents:'none'}}><defs dangerouslySetInnerHTML={{__html:depth.filters.join('')}}/></svg>}
     </div>
   )
 }
