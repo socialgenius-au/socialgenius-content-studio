@@ -219,7 +219,7 @@ function renderElement(el: PostElement, tokens?: BrandTokens, resolve: ResolveUr
   // The filter belongs outside image masks, so their original silhouette casts the shadow.
   // The inner renderer retains all existing styling and layout, while the outer box retains selection geometry.
   const original=node as ReactElement<{style:CSSProperties;[key:string]:unknown}>
-  const inner=cloneElement(original,{...Object.fromEntries(Object.keys(attrs(el)).map(k=>[k,undefined])),style:{...original.props.style,position:'relative',left:0,top:0,width:'100%',height:el.height==='auto'?undefined:'100%',opacity:1,transform:undefined}})
+  const inner=cloneElement(original,{...Object.fromEntries(Object.keys(attrs(el)).map(k=>[k,undefined])),style:{...original.props.style,position:'relative',left:0,top:0,width:'100%',maxWidth:'none',height:el.height==='auto'?undefined:'100%',opacity:1,transform:undefined}})
   const frame=frameStyle(el)
   if(el.type==='text'&&el.autoSize==='auto-width'){frame.width='fit-content';frame.maxWidth=pct(el.width)}
   return <div key={el.id} {...attrs(el)} style={{...frame,filter:`url(#${id})`}}>{inner}</div>

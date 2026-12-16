@@ -4,11 +4,12 @@ import ColorWheel from './ColorWheel'
 import {useBrandTokens} from '../../../lib/carousel/brandContext'
 import {colorFields,colorLightnessChange,HARMONIES,harmonyColor,normalizeColor,pageColors,recolorPage,type ColorMode} from '../../../lib/carousel/creativeColors'
 
-export default function ColorPreviewPicker({page,owner,compact,onExpand,onPreview,onApply}:{page:PostPage;owner:string|null;compact:boolean;onExpand:()=>void;onPreview:(page:PostPage|null)=>void;onApply:(page:PostPage)=>void}){
+export default function ColorPreviewPicker({page,owner,compact,backgroundOnly=false,onExpand,onPreview,onApply}:{page:PostPage;owner:string|null;compact:boolean;backgroundOnly?:boolean;onExpand:()=>void;onPreview:(page:PostPage|null)=>void;onApply:(page:PostPage)=>void}){
   const tokens=useBrandTokens()
-  const fields=useMemo(()=>colorFields(page,tokens),[page,tokens])
+  const fields=useMemo(()=>colorFields(page,tokens).filter(f=>!backgroundOnly||f.owner===null),[page,tokens,backgroundOnly])
   const [choice,setChoice]=useState<{owner:string|null;key:string}|null>(null)
-  const [mode,setMode]=useState<ColorMode>('theme')
+  const [mode,setMode]=useState<ColorMode|'experimental'>(backgroundOnly?'element':'theme')
+  const scope:ColorMode=mode==='theme'?'theme':'element'
   const [showPalettes,setShowPalettes]=useState(false)
   const [custom,setCustom]=useState<{key:string;value:string}|null>(null)
   const field=(choice?.owner===owner?fields.find(f=>f.key===choice.key):undefined)??fields.find(f=>f.owner===owner)??fields[0]
@@ -16,13 +17,13 @@ export default function ColorPreviewPicker({page,owner,compact,onExpand,onPrevie
   const hex=custom&&field&&custom.key===field.key?custom.value:current
   const valid=normalizeColor(hex??'')
   const variants=useMemo(()=>field?HARMONIES.map(h=>{
-    const color=harmonyColor(field.color,h.seed),preview=recolorPage(page,field.key,color,mode,tokens)
+    const color=harmonyColor(field.color,h.seed),preview=recolorPage(page,field.key,color,scope,tokens)
     return {...h,color,preview,colors:pageColors(preview,tokens,6)}
   }):[],[field,page,mode,tokens])
   const previewCustom=(value:string)=>{
     if(!field)return
     setCustom({key:field.key,value})
-    onPreview(normalizeColor(value)?recolorPage(page,field.key,value,mode,tokens):null)
+    onPreview(normalizeColor(value)?recolorPage(page,field.key,value,scope,tokens):null)
   }
   const apply=(p:PostPage)=>{onPreview(null);if(p!==page)onApply(p);setCustom(null)}
   if(!field)return compact?null:<div className="sg-colors"><strong>Colours</strong><small>No editable paints on this canvas. Unlock a layer or add a coloured element.</small></div>
@@ -30,7 +31,7 @@ export default function ColorPreviewPicker({page,owner,compact,onExpand,onPrevie
       <label>Custom colour<div className="sg-color-custom">
         <input type="color" aria-label="Custom colour picker" value={valid?.slice(0,7)??current} onChange={e=>previewCustom(e.target.value)}/>
         <input aria-label="Custom hex colour" value={hex??current} maxLength={9} onChange={e=>previewCustom(e.target.value)}/>
-        <button type="button" disabled={!valid} onClick={()=>valid&&apply(recolorPage(page,field.key,valid,mode,tokens))}>Apply</button>
+        <button type="button" disabled={!valid} onClick={()=>valid&&apply(recolorPage(page,field.key,valid,scope,tokens))}>Apply</button>
       </div></label>
       {valid&&colorLightnessChange(current,valid)>.16&&<small role="status" style={{color:'#f4c787'}}>This custom colour changes the tonal contrast. Check text readability before applying.</small>}
   </>
@@ -41,10 +42,11 @@ export default function ColorPreviewPicker({page,owner,compact,onExpand,onPrevie
       <div role="group" aria-label="Colour change scope" className="sg-color-scope">
         <button type="button" aria-pressed={mode==='theme'} onClick={()=>{onPreview(null);setMode('theme')}}>Whole design</button>
         <button type="button" aria-pressed={mode==='element'} onClick={()=>{onPreview(null);setMode('element')}}>Only this colour</button>
+        {backgroundOnly&&<button type="button" aria-pressed={mode==='experimental'} onClick={()=>{onPreview(null);setMode('experimental')}}>Experimental</button>}
       </div>
-      <small>{mode==='theme'?'Related colours coordinate automatically.':'Only the selected paint will change.'} Hover to preview; click to apply.</small>
+      <small>{mode==='theme'?'Related colours coordinate automatically.':mode==='experimental'?'Unconventional colours are applied exactly as chosen; no automatic correction.':'Only the selected paint will change.'} Hover to preview; click to apply.</small>
     </>}
-    {!compact&&mode==='element'&&<>
+    {!compact&&mode!=='theme'&&<>
       <ColorWheel key={field.key} value={valid?.slice(0,7)??current} onChange={previewCustom}/>
       {customPicker}
       <button type="button" aria-expanded={showPalettes} onClick={()=>{onPreview(null);setShowPalettes(v=>!v)}}>{showPalettes?'Hide suggested colours':'Show suggested colours'}</button>

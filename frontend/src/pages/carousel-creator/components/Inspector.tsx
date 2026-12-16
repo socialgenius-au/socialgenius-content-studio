@@ -1,13 +1,15 @@
 import { useState, type Dispatch, type ReactNode } from 'react'
 import { AlignCenter, AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceBetween, AlignLeft, AlignRight, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceBetween, ArrowDown, ArrowUp, ChevronsDown, ChevronsUp, Copy, Eye, EyeOff, Lock, Unlock, Trash2 } from 'lucide-react'
 import { resolveColor, shorterSide, type Background, type ColorRef, type PostDocument, type PostElement, type PostPage } from '../../../lib/postDocument'
-import { LAYOUTS, type LayoutId } from '../../../lib/carousel/layouts'
+import { LAYOUTS, themeById, type LayoutId } from '../../../lib/carousel/layouts'
+import {PATTERNS,type PatternId} from '../../../lib/carousel/patterns'
+import {patternBackground} from '../../../lib/carousel/designLibrary'
 import { CREATIVE_FONTS } from '../../../lib/carousel/creativeFonts'
 import { TEXT_ROLES, assignTextSlot, textSlots } from '../../../lib/carousel/textRoles'
 import { IMAGE_MASKS } from '../../../lib/carousel/masks'
 import { useBrandTokens } from '../../../lib/carousel/brandContext'
 import { BRAND } from '../../../lib/carousel/brandKit'
-import type { AlignMode, AlignTo } from '../../../lib/carousel/geometry'
+import type { AlignMode, AlignTo, Box } from '../../../lib/carousel/geometry'
 import type { EditorAction } from '../editorState'
 import ImagePicker from './ImagePicker'
 import ImageBackgroundTools from './ImageBackgroundTools'
@@ -57,11 +59,18 @@ export interface InspectorProps {
   /** Brand Kit colours to offer as one-click swatches (they follow the kit), and the kit's custom font families. */
   swatches?: { label: string; ref: ColorRef; hex: string }[]
   kitFonts?: string[]
+  editableBounds?:Box
+  themeId?:string
+  professional?:boolean
+  slideSelected?:boolean
+  aspectLocked?:boolean
+  dimensionsLocked?:boolean
+  onBackgroundTool?:(tool:'colour'|'gradient'|'texture')=>void
   dispatch: Dispatch<EditorAction>
 }
 
 /** Properties of the open slide (name, layout, background) and of the selected element (position, text, image, shape, layering). */
-export default function Inspector({ doc, page, selected, selectedIds, swatches = [], kitFonts = [], dispatch }: InspectorProps) {
+export default function Inspector({ doc, page, selected, selectedIds, swatches = [], kitFonts = [], editableBounds,themeId='ink',professional=false,slideSelected=false,aspectLocked=false,dimensionsLocked=false,onBackgroundTool,dispatch }: InspectorProps) {
   const tokens = useBrandTokens()
   const rc = (c: ColorRef) => resolveColor(c, tokens)
   const [layout, setLayout] = useState<LayoutId>('title_body')
@@ -74,10 +83,14 @@ export default function Inspector({ doc, page, selected, selectedIds, swatches =
   const setBg = (b: Background) => dispatch({ type: 'setBackground', background: b })
   const upd = (patch: Record<string, unknown>) => selected && dispatch({ type: 'updateElement', id: selected.id, patch: patch as never })
   const S = shorterSide(doc)
+  const pct=(n:number)=>professional?Math.round(n*10000)/100:pctOf(n)
+  const actualWidth=selected?.type==='text'&&selected.autoSize==='auto-width'&&!selected.rotation&&editableBounds?editableBounds.w:selected?.width??0
+  const actualHeight=selected?.height==='auto'&&editableBounds&&!selected.rotation?editableBounds.h:selected?.height
+
 
   return (
     <div className="space-y-4" data-testid="inspector">
-      <section aria-label="Slide settings" className="space-y-2">
+      {(!professional||!count)&&<section aria-label="Slide settings" className="space-y-2">
         <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Slide</h3>
         <Row label="Name"><input className={field} aria-label="Slide name" value={page.name ?? ''} placeholder="Untitled slide" onChange={e => dispatch({ type: 'renameSlide', id: page.id, name: e.target.value })} data-testid="slide-name" /></Row>
         <Row label="Background">
@@ -87,6 +100,7 @@ export default function Inspector({ doc, page, selected, selectedIds, swatches =
             <button type="button" className="h-8 flex-1 rounded-md border border-border text-xs hover:bg-muted" onClick={() => setBgPicker(v => !v)} data-testid="bg-image">Image</button>
           </span>
         </Row>
+        {professional&&<div className="flex flex-wrap gap-1"><button type="button" className="rounded border border-border px-2 py-1 text-xs" onClick={()=>onBackgroundTool?.('colour')}>Background colour wheel &amp; modes</button><button type="button" className="rounded border border-border px-2 py-1 text-xs" onClick={()=>onBackgroundTool?.('gradient')}>Gradient intelligence</button><button type="button" className="rounded border border-border px-2 py-1 text-xs" onClick={()=>onBackgroundTool?.('texture')}>Patterns &amp; textures</button></div>}
         <SwatchRow swatches={swatches} label="Brand colours for the background" onPick={ref => setBg({ kind: 'solid', color: ref })} />
         {bg.kind === 'gradient' && (
           <Row label="Gradient">
@@ -99,8 +113,15 @@ export default function Inspector({ doc, page, selected, selectedIds, swatches =
           </Row>
         )}
         {bg.kind === 'image' && (
-          <Row label="Image fit"><select className={field} aria-label="Background image fit" value={bg.fit} onChange={e => setBg({ ...bg, fit: e.target.value as 'cover' | 'contain' })}><option value="cover">Fill (crop)</option><option value="contain">Fit inside</option></select></Row>
+          <><Row label="Image fit"><select className={field} aria-label="Background image fit" value={bg.fit} onChange={e => setBg({ ...bg, fit: e.target.value as 'cover' | 'contain' })}><option value="cover">Fill (crop)</option><option value="contain">Fit inside</option></select></Row>
+          {professional&&<><Row label="Focus X %"><NumField label="Background focus X" value={pctOf(bg.focal?.x??.5)} onChange={v=>setBg({...bg,focal:{x:toFrac(String(v)),y:bg.focal?.y??.5}})}/></Row>
+          <Row label="Focus Y %"><NumField label="Background focus Y" value={pctOf(bg.focal?.y??.5)} onChange={v=>setBg({...bg,focal:{x:bg.focal?.x??.5,y:toFrac(String(v))}})}/></Row>
+          <Row label="Overlay"><input type="color" aria-label="Background overlay colour" value={hex(rc(bg.overlay?.color??'#000000'))} onChange={e=>setBg({...bg,overlay:{color:e.target.value,opacity:bg.overlay?.opacity??.3}})}/></Row>
+          <Row label="Opacity %"><NumField label="Background overlay opacity" value={pctOf(bg.overlay?.opacity??0)} onChange={v=>setBg({...bg,overlay:{color:bg.overlay?.color??'#000000',opacity:toFrac(String(v))}})}/></Row></>}
+          </>
         )}
+        {professional&&<><Row label="Pattern"><select className={field} aria-label="Background pattern" value={bg.kind==='pattern'?bg.pattern:''} onChange={e=>{if(e.target.value)setBg(patternBackground(e.target.value as PatternId,themeById(themeId)))}}><option value="">Choose pattern</option>{PATTERNS.map(p=><option key={p.id} value={p.id}>{p.label}</option>)}</select></Row>
+        {bg.kind==='pattern'&&<><Row label="Scale"><NumField label="Background pattern scale" value={bg.scale} min={.25} max={4} step={.05} onChange={v=>setBg({...bg,scale:Math.max(.25,Math.min(4,v))})}/></Row><Row label="Pattern colour"><input type="color" aria-label="Background pattern colour" value={hex(rc(bg.color).slice(0,7))} onChange={e=>setBg({...bg,color:e.target.value})}/></Row><Row label="Base colour"><input type="color" aria-label="Background pattern base" value={hex(rc(bg.background))} onChange={e=>setBg({...bg,background:e.target.value})}/></Row></>}</>}
         {bgPicker && <ImagePicker onPick={img => { setBg({ kind: 'image', source: { kind: 'asset', assetId: img.assetId, url: img.url }, fit: 'cover' }); setBgPicker(false) }} />}
         <Row label="Layout">
           <span className="flex items-center gap-1.5">
@@ -108,9 +129,9 @@ export default function Inspector({ doc, page, selected, selectedIds, swatches =
             <button type="button" className="h-8 shrink-0 rounded-md border border-border px-2 text-xs font-medium hover:bg-muted" onClick={() => { if (page.elements.length === 0 || window.confirm('Replace this slide’s content with the sample layout? You can undo this.')) dispatch({ type: 'applyLayout', layout }) }} data-testid="apply-layout">Apply</button>
           </span>
         </Row>
-      </section>
+      </section>}
 
-      <section aria-label="Element settings" className="space-y-2 border-t border-border pt-3">
+      {(!professional||!slideSelected)&&<section aria-label="Element settings" className="space-y-2 border-t border-border pt-3">
         <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{selected ? selected.name : 'Element'}</h3>
         {!selected && <p className="text-xs text-muted-foreground" data-testid="no-selection">Select an element on the slide to edit it, or add one below.</p>}
         <div className="flex flex-wrap gap-1.5" data-testid="add-elements">
@@ -125,6 +146,7 @@ export default function Inspector({ doc, page, selected, selectedIds, swatches =
         {count >= 2 && (
           <div className="space-y-2 rounded-md border border-border p-2" data-testid="multi-panel">
             <p className="text-xs font-medium">{count} elements selected</p>
+            {professional&&<><button type="button" className="rounded border border-border px-2 py-1 text-xs" onClick={()=>dispatch({type:'duplicateSelected'})}>Duplicate selection</button><Row label="Opacity %"><NumField label="Shared opacity" value={Math.round((page.elements.find(el=>el.id===selectedIds?.[0])?.opacity??1)*100)} onChange={v=>dispatch({type:'updateSelected',patch:{opacity:toFrac(String(v))}})}/></Row></>}
             <Row label="Align to"><select className={field} aria-label="Align relative to" value={alignTo} onChange={e => setAlignTo(e.target.value as AlignTo)} data-testid="align-to"><option value="selection">Each other</option><option value="canvas">The slide</option></select></Row>
             <div className="flex flex-wrap gap-1.5" aria-label="Align">
               {([['left', AlignStartVertical, 'Align left'], ['center', AlignCenterVertical, 'Align centres horizontally'], ['right', AlignEndVertical, 'Align right'], ['top', AlignStartHorizontal, 'Align top'], ['middle', AlignCenterHorizontal, 'Align middles vertically'], ['bottom', AlignEndHorizontal, 'Align bottom']] as [AlignMode, typeof AlignLeft, string][]).map(([mode, Icon, label]) => (
@@ -221,17 +243,17 @@ export default function Inspector({ doc, page, selected, selectedIds, swatches =
             )}
 
             <div className="grid grid-cols-2 gap-x-3 gap-y-2" aria-label="Position and size">
-              <Row label="X %"><NumField label="X position percent" value={pctOf(selected.x)} onChange={v => upd({ x: v / 100 })} /></Row>
-              <Row label="Y %"><NumField label="Y position percent" value={pctOf(selected.y)} onChange={v => upd({ y: v / 100 })} /></Row>
-              <Row label="Width %"><NumField label="Width percent" value={pctOf(selected.width)} min={1} onChange={v => upd({ width: v / 100 })} /></Row>
-              <Row label="Height %">{selected.height === 'auto' ? <span className="text-xs text-muted-foreground">auto</span> : <NumField label="Height percent" value={pctOf(selected.height)} min={1} onChange={v => upd({ height: v / 100 })} />}</Row>
+              <Row label="X %"><NumField label="X position percent" value={pct(selected.x)} onChange={v => upd({ x: Math.min(v/100,Math.max(0,1-actualWidth)) })} /></Row>
+              <Row label="Y %"><NumField label="Y position percent" value={pct(selected.y)} onChange={v => upd({ y:Math.min(v/100,Math.max(0,1-(typeof actualHeight==='number'?actualHeight:0))) })} /></Row>
+              <Row label="Width %"><NumField label="Width percent" disabled={dimensionsLocked||selected.locked} value={pct(actualWidth)} min={1} onChange={v => upd({ width: v / 100,...(professional&&selected.type==='text'&&selected.autoSize==='auto-width'?{autoSize:'auto-height'}:{}), ...(aspectLocked&&selected.height!=='auto'?{height:selected.height*v/100/selected.width}:{}) })} /></Row>
+              <Row label="Height %">{selected.height === 'auto' ? <span className="text-xs text-muted-foreground">{professional&&typeof actualHeight==='number'?pct(actualHeight)+'% (auto)':'auto'}</span> : <NumField label="Height percent" disabled={dimensionsLocked||selected.locked} value={pct(selected.height)} min={1} onChange={v => upd({ height: v / 100,...(aspectLocked?{width:selected.width*v/100/(selected.height as number)}:{}) })} />}</Row>
               <Row label="Rotate °"><span className="flex items-center gap-1.5"><input type="range" aria-label="Rotation slider" min={-180} max={180} step={1} value={selected.rotation} onChange={e => upd({ rotation: Number(e.target.value) })} className="min-w-0 flex-1" data-testid="rotation" /><NumField label="Rotation degrees" value={selected.rotation} min={-180} max={180} step={1} onChange={v => upd({ rotation: v })} /></span></Row>
               <Row label={`Opacity ${Math.round(selected.opacity * 100)}%`}><input type="range" aria-label="Opacity" min={0} max={100} step={1} value={Math.round(selected.opacity * 100)} onChange={e => upd({ opacity: Number(e.target.value) / 100 })} className="w-full" data-testid="opacity" /></Row>
             </div>
             <LinkControls el={selected} upd={upd} />
           </>
         )}
-      </section>
+      </section>}
     </div>
   )
 }

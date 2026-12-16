@@ -21,6 +21,19 @@ export function elementBox(el: PostElement, format: DocumentFormat): Box {
   return { x: el.x, y: el.y, w: el.width, h: Math.min(1, hPx / format.height) }
 }
 
+/** Auto-width is a maximum, not the painted width. Browser callers may supply exact measurements. */
+export function editableBox(el: PostElement, format: DocumentFormat): Box {
+  const b = elementBox(el, format)
+  if (el.type !== 'text' || el.autoSize !== 'auto-width') return b
+  const size = el.style.fontSize * Math.min(format.width, format.height)
+  const padding = (el.box?.paddingX ?? 0) * Math.min(format.width, format.height) * 2
+  const estimated = Math.max(...el.content.split('\n').map(line => Array.from(line).length), 1) * (size * .58 + (el.style.letterSpacing ?? 0) * Math.min(format.width, format.height))
+  return { ...b, w: Math.min(b.w, Math.max(.01, (estimated + padding) / format.width)) }
+}
+
+export type SnapOptions = { edges: boolean; centre: boolean; objects: boolean; grid: boolean; smartSpacing?:boolean }
+export const defaultSnapOptions: SnapOptions = { edges: true, centre: true, objects: true, grid: false }
+
 export function unionBox(boxes: Box[]): Box {
   if (boxes.length === 0) return { x: 0, y: 0, w: 0, h: 0 }
   const x0 = Math.min(...boxes.map(b => b.x)), y0 = Math.min(...boxes.map(b => b.y))
@@ -40,19 +53,38 @@ const EPS = 1e-6
  * Returns the correction to add to the box's position and the guide lines that now line up. Left, centre and right edges of the box are each tried against every target; the
  * closest match within the threshold wins, per axis.
  */
-export function snapMove(moving: Box, others: Box[], threshold: { x: number; y: number }): SnapResult {
-  const targetsX = [0, 0.5, 1]
-  const targetsY = [0, 0.5, 1]
-  for (const o of others) { targetsX.push(o.x, o.x + o.w / 2, o.x + o.w); targetsY.push(o.y, o.y + o.h / 2, o.y + o.h) }
+export function snapMove(moving: Box, others: Box[], threshold: { x: number; y: number }, options: SnapOptions = defaultSnapOptions): SnapResult {
+  const targetsX = [...(options.edges ? [0, 1] : []), ...(options.centre ? [.5] : [])]
+  const targetsY = [...targetsX]
+  if (options.grid) for (let i=1;i<20;i++) { targetsX.push(i/20); targetsY.push(i/20) }
+  if (options.objects) for (const o of others) { targetsX.push(o.x, o.x + o.w / 2, o.x + o.w); targetsY.push(o.y, o.y + o.h / 2, o.y + o.h) }
   const best = (edges: number[], targets: number[], limit: number) => {
     let bestDiff = Infinity
     for (const e of edges) for (const t of targets) { const d = t - e; if (Math.abs(d) <= limit && Math.abs(d) < Math.abs(bestDiff)) bestDiff = d }
     return Number.isFinite(bestDiff) ? bestDiff : 0
   }
-  const dx = best([moving.x, moving.x + moving.w / 2, moving.x + moving.w], targetsX, threshold.x)
-  const dy = best([moving.y, moving.y + moving.h / 2, moving.y + moving.h], targetsY, threshold.y)
+  let dx = best([moving.x, moving.x + moving.w / 2, moving.x + moving.w], targetsX, threshold.x)
+  let dy = best([moving.y, moving.y + moving.h / 2, moving.y + moving.h], targetsY, threshold.y)
+  const extra=(axis:'x'|'y',size:'w'|'h',limit:number,regular:number)=>{
+    if(!options.objects||!options.smartSpacing)return {diff:regular,guide:[] as number[]}
+    const start=moving[axis],width=moving[size],positions:{start:number;guides:number[]}[]=[]
+    const arranged=[...others].sort((a,b)=>a[axis]-b[axis])
+    for(const a of arranged){
+      const left=a[axis],right=a[axis]+a[size]
+      if(options.edges){positions.push({start:1-left-width,guides:[1-left]},{start:1-right,guides:[1-right]})}
+    }
+    for(let i=0;i<arranged.length-1;i++){
+      const a=arranged[i],b=arranged[i+1],end=a[axis]+a[size],gap=b[axis]-end
+      if(gap<0)continue
+      positions.push({start:end+(gap-width)/2,guides:[end,b[axis]]},{start:b[axis]+b[size]+gap,guides:[end,b[axis],b[axis]+b[size]]},{start:a[axis]-gap-width,guides:[a[axis],end,b[axis]]})
+    }
+    const match=positions.filter(p=>Math.abs(p.start-start)<=limit).sort((a,b)=>Math.abs(a.start-start)-Math.abs(b.start-start))[0]
+    if(match&&(regular===0||Math.abs(match.start-start)<Math.abs(regular)))return {diff:match.start-start,guide:match.guides}
+    return {diff:regular,guide:[] as number[]}
+  }
+  const ex=extra('x','w',threshold.x,dx),ey=extra('y','h',threshold.y,dy);dx=ex.diff;dy=ey.diff
   const nx = moving.x + dx, ny = moving.y + dy
-  const v = new Set<number>(), h = new Set<number>()
+  const v = new Set<number>(ex.guide.map(round)), h = new Set<number>(ey.guide.map(round))
   for (const e of [nx, nx + moving.w / 2, nx + moving.w]) for (const t of targetsX) if (Math.abs(e - t) < EPS) v.add(round(t))
   for (const e of [ny, ny + moving.h / 2, ny + moving.h]) for (const t of targetsY) if (Math.abs(e - t) < EPS) h.add(round(t))
   return { dx, dy, guides: { v: [...v].sort((a, b) => a - b), h: [...h].sort((a, b) => a - b) } }

@@ -5,7 +5,7 @@
 import type {
   Background, DocumentFormat, ElementAnimation, GroupElement, ImageElement, PostDocument, PostElement, PostPage, ShapeElement, SlideSequence, SlideTransition, TextElement,
 } from '../postDocument'
-import { alignBoxes, distributeBoxes, elementBox, unionBox, type AlignMode, type AlignTo } from './geometry'
+import { alignBoxes, distributeBoxes, editableBox, elementBox, unionBox, type Box, type AlignMode, type AlignTo } from './geometry'
 import { defaultAnimation, withAnimation, DEFAULT_SEQUENCE } from './animation'
 
 export const MIN_SLIDES = 1
@@ -131,7 +131,7 @@ const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n
 export function normalizeGeometry<T extends PostElement>(el: T): T {
   const width = clamp(el.width, 0.01, 1)
   const height = el.height === 'auto' ? 'auto' : clamp(el.height, 0.01, 1)
-  return { ...el, width, height, x: clamp(el.x, 0, 1 - Math.min(width, 1)), y: clamp(el.y, 0, height === 'auto' ? 1 : 1 - height), opacity: clamp(el.opacity, 0, 1) }
+  return { ...el, width, height, x: clamp(el.x, 0, el.type === 'text' && el.autoSize === 'auto-width' ? 1 : 1 - Math.min(width, 1)), y: clamp(el.y, 0, height === 'auto' ? 1 : 1 - height), opacity: clamp(el.opacity, 0, 1) }
 }
 
 export type ElementPatch = Partial<Omit<PostElement, 'id' | 'type'>> & { style?: Partial<TextElement['style']> }
@@ -142,36 +142,65 @@ function findTop(page: PostPage, elementId: string): number {
   return i
 }
 
+export function findElementDeep(elements:PostElement[],id:string|null):PostElement|undefined {
+  for(const el of elements){if(el.id===id)return el;if(el.type==='group'){const child=findElementDeep(el.children,id);if(child)return child}}
+}
+export function elementAncestors(elements:PostElement[],id:string):PostElement[]|undefined {
+  for(const el of elements){if(el.id===id)return [];if(el.type==='group'){const path=elementAncestors(el.children,id);if(path)return [el,...path]}}
+}
+function scopeEdit(elements:PostElement[],id:string,edit:(siblings:PostElement[],i:number)=>PostElement[]):PostElement[] {
+  const i=elements.findIndex(e=>e.id===id)
+  if(i>=0)return edit(elements,i)
+  return elements.map(el=>{
+    if(el.type!=='group'||!findElementDeep(el.children,id))return el
+    if(el.locked)throw new CarouselError('Unlock the parent group first','locked')
+    return {...el,children:scopeEdit(el.children,id,edit)}
+  })
+}
+function scaleGroupText(el:PostElement,factor:number):PostElement {
+  if(el.type==='group')return {...el,children:el.children.map(c=>scaleGroupText(c,factor))}
+  if(el.type==='text')return {...el,style:{...el.style,fontSize:Math.min(1,el.style.fontSize*factor),...(el.style.letterSpacing===undefined?{}:{letterSpacing:el.style.letterSpacing*factor})},...(el.box?{box:{...el.box,paddingX:(el.box.paddingX??0)*factor,paddingY:(el.box.paddingY??0)*factor}}:{})}
+  if(el.type==='shape'&&el.text)return {...el,text:{...el.text,style:{...el.text.style,fontSize:Math.min(1,el.text.style.fontSize*factor)}}}
+  return el
+}
+
 export function addElement(doc: PostDocument, pageId: string, el: PostElement, ctx?: OpContext): PostDocument {
   return replacePage(doc, pageId, p => ({ ...p, elements: [...p.elements, normalizeGeometry(el)] }), ctx)
 }
 
 export function updateElement(doc: PostDocument, pageId: string, elementId: string, patch: ElementPatch, ctx?: OpContext): PostDocument {
   return replacePage(doc, pageId, p => {
-    const i = findTop(p, elementId)
-    const cur = p.elements[i]
-    if (cur.locked && !('locked' in patch)) throw new CarouselError('This element is locked', 'locked')
-    const { style, ...rest } = patch
-    let next = { ...cur, ...rest } as PostElement
-    if (style && next.type === 'text') next = { ...next, style: { ...next.style, ...style } }
-    const elements = p.elements.slice()
-    elements[i] = normalizeGeometry(next)
-    return { ...p, elements }
-  }, ctx)
+    if(!findElementDeep(p.elements,elementId))throw new CarouselError('Element is not on this slide','not_found')
+    return {...p,elements:scopeEdit(p.elements,elementId,(siblings,i)=>{
+      const cur=siblings[i]
+      if(cur.locked&&!Object.keys(patch).every(k=>['locked','name','visible'].includes(k)))throw new CarouselError('This element is locked','locked')
+      const {style,...rest}=patch
+      let next=normalizeGeometry({...cur,...rest} as PostElement)
+      if(style&&next.type==='text')next={...next,style:{...next.style,...style}}
+      if(cur.type==='group'&&next.type==='group'&&cur.width!==next.width&&cur.height!=='auto'&&next.height!=='auto'){
+        const sx=next.width/cur.width,sy=next.height/cur.height
+        if(Math.abs(sx-sy)<.005)next=scaleGroupText(next,sx)
+      }
+      const els=siblings.slice();els[i]=next;return els
+    })}
+  },ctx)
 }
 
 export function deleteElement(doc: PostDocument, pageId: string, elementId: string, ctx?: OpContext): PostDocument {
-  return replacePage(doc, pageId, p => { findTop(p, elementId); return { ...p, elements: p.elements.filter(e => e.id !== elementId) } }, ctx)
+  return replacePage(doc, pageId, p => { if(!findElementDeep(p.elements,elementId))throw new CarouselError('Element is not on this slide','not_found'); return { ...p, elements:scopeEdit(p.elements,elementId,(siblings,i)=>siblings.filter((_,j)=>j!==i)) } }, ctx)
 }
 
 /** Duplicates an element just above the original, nudged so the copy is visibly separate. */
 export function duplicateElement(doc: PostDocument, pageId: string, elementId: string, ctx?: OpContext): { doc: PostDocument; elementId: string } {
   let newId = ''
   const next = replacePage(doc, pageId, p => {
-    const i = findTop(p, elementId)
-    const copy = normalizeGeometry({ ...cloneElement(p.elements[i], ctx), x: Math.min(p.elements[i].x + 0.03, 0.95), y: Math.min(p.elements[i].y + 0.02, 0.95), name: `${p.elements[i].name} (copy)`, locked: false } as PostElement)
-    newId = copy.id
-    return { ...p, elements: [...p.elements.slice(0, i + 1), copy, ...p.elements.slice(i + 1)] }
+    if(!findElementDeep(p.elements,elementId))throw new CarouselError('Element is not on this slide','not_found')
+    return {...p,elements:scopeEdit(p.elements,elementId,(siblings,i)=>{
+      const original=siblings[i]
+      const copy=normalizeGeometry({...cloneElement(original,ctx),x:Math.min(original.x+.03,Math.max(0,1-editableBox(original,doc.format).w)),y:Math.min(original.y+.02,.95),name:original.name+' (copy)',locked:false} as PostElement)
+      newId=copy.id
+      return [...siblings.slice(0,i+1),copy,...siblings.slice(i+1)]
+    })}
   }, ctx)
   return { doc: next, elementId: newId }
 }
@@ -180,18 +209,17 @@ export type LayerMove = 'forward' | 'backward' | 'front' | 'back'
 
 /** Paint order IS array order (index 0 = back), so layering is just moving within the array. */
 export function moveElementLayer(doc: PostDocument, pageId: string, elementId: string, move: LayerMove, ctx?: OpContext): PostDocument {
-  const page = getSlide(doc, pageId)
-  const from = findTop(page, elementId)
-  const last = page.elements.length - 1
-  const to = move === 'front' ? last : move === 'back' ? 0 : move === 'forward' ? Math.min(from + 1, last) : Math.max(from - 1, 0)
-  if (to === from) return doc
-  return replacePage(doc, pageId, p => {
-    const els = p.elements.slice()
-    const [e] = els.splice(from, 1)
-    els.splice(to, 0, e)
-    return { ...p, elements: els }
-  }, ctx)
+  const page=getSlide(doc,pageId)
+  if(!findElementDeep(page.elements,elementId))throw new CarouselError('Element is not on this slide','not_found')
+  let changed=false
+  const elements=scopeEdit(page.elements,elementId,(siblings,from)=>{
+    const last=siblings.length-1,to=move==='front'?last:move==='back'?0:move==='forward'?Math.min(from+1,last):Math.max(from-1,0)
+    if(to===from)return siblings
+    changed=true;const els=siblings.slice();const [el]=els.splice(from,1);els.splice(to,0,el);return els
+  })
+  return changed?replacePage(doc,pageId,p=>({...p,elements}),ctx):doc
 }
+
 
 
 // ── several elements at once: align, distribute, nudge, delete, group ────────────────────────
@@ -214,29 +242,37 @@ function applyPositions(page: PostPage, patches: Map<string, { x?: number; y?: n
   return { ...page, elements: page.elements.map(e => { const pt = patches.get(e.id); return pt ? normalizeGeometry({ ...e, ...pt } as PostElement) : e }) }
 }
 
-export function alignElements(doc: PostDocument, pageId: string, ids: string[], mode: AlignMode, to: AlignTo, ctx?: OpContext): PostDocument {
+export function alignElements(doc: PostDocument, pageId: string, ids: string[], mode: AlignMode, to: AlignTo, ctx?: OpContext, measured?:Record<string,Box>): PostDocument {
   return replacePage(doc, pageId, p => {
     const els = movable(p, ids)
     const target = to === 'selection' && els.length < 2 ? 'canvas' : to          // a single element aligns to the canvas
-    const out = alignBoxes(els.map(e => elementBox(e, doc.format)), mode, target)
-    return applyPositions(p, new Map(els.map((e, i) => [e.id, out[i]])))
+    const boxes=els.map(e=>measured?.[e.id]??editableBox(e,doc.format))
+    const out = alignBoxes(boxes, mode, target)
+    return applyPositions(p, new Map(els.map((e, i) => [e.id, {...(out[i].x===undefined?{}:{x:out[i].x!+(e.x-boxes[i].x)}),...(out[i].y===undefined?{}:{y:out[i].y!+(e.y-boxes[i].y)})}])))
   }, ctx)
 }
 
-export function distributeElements(doc: PostDocument, pageId: string, ids: string[], axis: 'horizontal' | 'vertical', ctx?: OpContext): PostDocument {
+export function distributeElements(doc: PostDocument, pageId: string, ids: string[], axis: 'horizontal' | 'vertical', ctx?: OpContext, measured?:Record<string,Box>): PostDocument {
   return replacePage(doc, pageId, p => {
     const els = movable(p, ids)
     if (els.length < 3) throw new CarouselError('Select at least three elements to distribute them evenly', 'bad_selection')
-    const out = distributeBoxes(els.map(e => elementBox(e, doc.format)), axis)
-    return applyPositions(p, new Map(els.map((e, i) => [e.id, out[i]])))
+    const boxes=els.map(e=>measured?.[e.id]??editableBox(e,doc.format))
+    const out=distributeBoxes(boxes,axis)
+    return applyPositions(p,new Map(els.map((e,i)=>[e.id,{...(out[i].x===undefined?{}:{x:out[i].x!+(e.x-boxes[i].x)}),...(out[i].y===undefined?{}:{y:out[i].y!+(e.y-boxes[i].y)})}])))
   }, ctx)
 }
 
-export function nudgeElements(doc: PostDocument, pageId: string, ids: string[], dx: number, dy: number, ctx?: OpContext): PostDocument {
-  return replacePage(doc, pageId, p => {
-    const els = movable(p, ids)
-    return applyPositions(p, new Map(els.map(e => [e.id, { x: e.x + dx, y: e.y + dy }])))
-  }, ctx)
+/** Clamp a common translation, not each member: the selection retains its spacing at the slide edge. */
+export function nudgeElements(doc: PostDocument, pageId: string, ids: string[], dx: number, dy: number, ctx?: OpContext, measured?: Record<string, Box>): PostDocument {
+  const p = getSlide(doc, pageId)
+  const ancestors=ids.length===1?elementAncestors(p.elements,ids[0]):undefined
+  if(ancestors?.length){const e=findElementDeep(p.elements,ids[0])!;return updateElement(doc,pageId,e.id,{x:e.x+dx,y:e.y+dy},ctx)}
+  const els = movable(p, ids)
+  const bounds = unionBox(els.map(e => measured?.[e.id] ?? editableBox(e, doc.format)))
+  dx = clamp(dx, Math.min(0, -bounds.x), Math.max(0, 1-bounds.x-bounds.w))
+  dy = clamp(dy, Math.min(0, -bounds.y), Math.max(0, 1-bounds.y-bounds.h))
+  if (Math.abs(dx)<1e-9 && Math.abs(dy)<1e-9) return doc
+  return replacePage(doc, pageId, pg => applyPositions(pg, new Map(els.map(e => [e.id, { x: e.x + dx, y: e.y + dy }]))), ctx)
 }
 
 export function deleteElements(doc: PostDocument, pageId: string, ids: string[], ctx?: OpContext): PostDocument {
@@ -249,6 +285,7 @@ export function deleteElements(doc: PostDocument, pageId: string, ids: string[],
 /** Locks or unlocks several elements at once. */
 export function setLockedMany(doc: PostDocument, pageId: string, ids: string[], locked: boolean, ctx?: OpContext): PostDocument {
   return replacePage(doc, pageId, p => {
+    if (ids.length===1&&elementAncestors(p.elements,ids[0])?.length)return {...p,elements:scopeEdit(p.elements,ids[0],(siblings,i)=>siblings.map((el,j)=>j===i?{...el,locked}:el))}
     if (chosen(p, ids).length === 0) throw new CarouselError('Nothing is selected on this slide', 'not_found')
     return { ...p, elements: p.elements.map(e => (ids.includes(e.id) ? { ...e, locked } : e)) }
   }, ctx)
@@ -272,14 +309,18 @@ export function moveElementTo(doc: PostDocument, pageId: string, elementId: stri
  * Groups two or more top-level elements. The group's box is the union of their boxes; each child keeps its place and size, now expressed relative to the group (the document
  * model's rule for groups). The group sits where its front-most member was. Text keeps its size (typography is relative to the canvas, not to the group).
  */
-export function groupElements(doc: PostDocument, pageId: string, ids: string[], ctx?: OpContext): { doc: PostDocument; groupId: string } {
+export function groupElements(doc: PostDocument, pageId: string, ids: string[], ctx?: OpContext, measured?:Record<string,Box>): { doc: PostDocument; groupId: string } {
   let groupId = ''
   const next = replacePage(doc, pageId, p => {
     const members = chosen(p, ids)
     if (members.length < 2) throw new CarouselError('Select at least two elements to group them', 'bad_selection')
     if (members.some(m => m.locked)) throw new CarouselError('Unlock the selected elements before grouping them', 'locked')
-    const g = unionBox(members.map(m => elementBox(m, doc.format)))
-    const gw = Math.max(g.w, 0.01), gh = Math.max(g.h, 0.01)
+    const g = unionBox(members.map(m => {
+      const b=measured?.[m.id]
+      // Keep the model origin (rotated children rotate about their own centre).
+      return m.type==='text'&&m.autoSize==='auto-width'?{...editableBox(m,doc.format),...(b&&!m.rotation?{w:b.w,h:b.h}:{})}:elementBox(m,doc.format)
+    }))
+    const gw = Math.min(1,Math.max(g.w, 0.01)), gh = Math.min(1,Math.max(g.h, 0.01))
     const rel = (v: number) => Math.round(v * 1e6) / 1e6
     const children = members.map(m => ({
       ...m, x: rel(clamp((m.x - g.x) / gw, 0, 1)), y: rel(clamp((m.y - g.y) / gh, 0, 1)), width: rel(clamp(m.width / gw, 0.001, 1)),

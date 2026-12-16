@@ -7,11 +7,11 @@
 // inspector edits. Operations on several elements (align, distribute, group, nudge, delete, drag) apply to the whole set.
 import type { AudioTrack, Background, ElementAnimation, PostDocument, PostElement, SlideTransition } from '../../lib/postDocument'
 import {
-  CarouselError, addElement, addImages, alignElements, deleteElement, deleteElements, deleteSlide, distributeElements, duplicateElement, duplicateSlide, groupElements, insertSlide, makeImage, makeShape,
+  CarouselError, findElementDeep, elementAncestors, addElement, addImages, alignElements, deleteElement, deleteElements, deleteSlide, distributeElements, duplicateElement, duplicateSlide, groupElements, insertSlide, makeImage, makeShape,
   makeText, moveElementLayer, moveElementTo, moveSlide, newSlide, nudgeElements, animateAllEntrances, clearSlideAnimations, setElementAnimation, setSlideMotion, setTransitionForAll, renameSlide, setLockedMany, setSlideBackground, setSlideElements, slideIndex, ungroupElement, updateElement,
   type ElementPatch, type ImageItem, type LayerMove, type OpContext, type SlideMotionPatch,
 } from '../../lib/carousel/ops'
-import type { AlignMode, AlignTo } from '../../lib/carousel/geometry'
+import type { AlignMode, AlignTo, Box } from '../../lib/carousel/geometry'
 import { buildLayout, themeById, type LayoutId } from '../../lib/carousel/layouts'
 
 export const HISTORY_LIMIT = 60
@@ -39,6 +39,10 @@ export type EditorAction =
   | { type: 'selectSlide'; id: string }
   | { type: 'selectElement'; id: string | null; mode?: 'replace' | 'toggle' }
   | { type: 'selectAll' }
+  | { type: 'selectMany'; ids: string[] }
+  | { type: 'duplicateSelected' }
+  | { type: 'updateSelected'; patch: ElementPatch }
+  | { type: 'dragResizeMany'; patches: {id:string;patch:ElementPatch}[] }
   | { type: 'addSlide'; layout: LayoutId }
   | { type: 'deleteSlide'; id: string }
   | { type: 'duplicateSlide'; id: string }
@@ -67,17 +71,17 @@ export type EditorAction =
   | { type: 'duplicateElement'; id: string }
   | { type: 'layer'; id: string; move: LayerMove }
   | { type: 'reorderElement'; id: string; to: number }
-  | { type: 'align'; mode: AlignMode; to: AlignTo }
-  | { type: 'distribute'; axis: 'horizontal' | 'vertical' }
-  | { type: 'nudge'; dx: number; dy: number }
-  | { type: 'group' }
+  | { type: 'align'; mode: AlignMode; to: AlignTo; measured?:Record<string,Box> }
+  | { type: 'distribute'; axis: 'horizontal' | 'vertical'; measured?:Record<string,Box> }
+  | { type: 'nudge'; dx: number; dy: number; measured?: Record<string,Box> }
+  | { type: 'group'; measured?:Record<string,Box> }
   | { type: 'ungroup'; id?: string }
   | { type: 'lockSelected'; locked: boolean }
   | { type: 'dragStart' }
   /** Resizing / rotating one element during a drag (preview; one undo step at dragEnd). */
   | { type: 'dragMove'; id: string; x?: number; y?: number; width?: number; height?: number; rotation?: number }
   /** Moving every selected element by (dx, dy) from where they were when the drag began. */
-  | { type: 'dragDelta'; dx: number; dy: number }
+  | { type: 'dragDelta'; dx: number; dy: number; measured?: Record<string,Box> }
   | { type: 'dragEnd' }
   | { type: 'undo' }
   | { type: 'redo' }
@@ -98,7 +102,11 @@ function commit(s: EditorState, next: PostDocument, patch: Partial<EditorState> 
 
 const topIds = (doc: PostDocument, pageId: string) => new Set((doc.pages.find(p => p.id === pageId)?.elements ?? []).map(e => e.id))
 /** Keeps only the selected ids that still exist at the top level of `pageId` in `doc`. */
-const cleanIds = (doc: PostDocument, pageId: string, ids: string[]): string[] => { const t = topIds(doc, pageId); return ids.filter(i => t.has(i)) }
+const cleanIds = (doc: PostDocument, pageId: string, ids: string[]): string[] => {
+  const els=doc.pages.find(p=>p.id===pageId)?.elements??[]
+  if(ids.length===1&&findElementDeep(els,ids[0]))return ids
+  return Array.from(new Set(ids.flatMap(id=>{const path=elementAncestors(els,id);return path?[path[0]?.id??id]:[]})))
+}
 
 export function editorReducer(s: EditorState, a: EditorAction, ctx?: OpContext): EditorState {
   try {
@@ -116,10 +124,12 @@ function reduce(s: EditorState, a: EditorAction, ctx?: OpContext): EditorState {
     case 'selectSlide': return s.doc.pages.some(p => p.id === a.id) ? { ...s, activeSlideId: a.id, ...sel([]) } : s
     case 'selectElement': {
       if (a.id === null) return { ...s, ...sel([]) }
-      if (!topIds(s.doc, active).has(a.id)) return s
-      if (a.mode === 'toggle') return { ...s, ...sel(s.selectedIds.includes(a.id) ? s.selectedIds.filter(i => i !== a.id) : [...s.selectedIds, a.id]) }
+      if (!findElementDeep(s.doc.pages.find(p=>p.id===active)?.elements??[],a.id)) return s
+      if(elementAncestors(s.doc.pages.find(p=>p.id===active)?.elements??[],a.id)?.length)return {...s,...sel([a.id])}
+      if (a.mode === 'toggle') return { ...s, ...sel(s.selectedIds.includes(a.id) ? s.selectedIds.filter(i => i !== a.id) : [...s.selectedIds.filter(id=>topIds(s.doc,active).has(id)), a.id]) }
       return { ...s, ...sel([a.id]) }
     }
+    case 'selectMany': return { ...s, ...sel(cleanIds(s.doc, active, a.ids)) }
     case 'selectAll': return { ...s, ...sel(s.doc.pages.find(p => p.id === active)?.elements.map(e => e.id) ?? []) }
     case 'addSlide': {
       const built = buildLayout(a.layout, s.doc.format, themeById(s.themeId), {}, ctx)
@@ -175,10 +185,27 @@ function reduce(s: EditorState, a: EditorAction, ctx?: OpContext): EditorState {
     }
     case 'addPrepared': return commit(s, addElement(s.doc, active, a.element, ctx), { ...sel([a.element.id]) })
     case 'updateElement': return commit(s, updateElement(s.doc, active, a.id, a.patch, ctx))
-    case 'deleteElement': return commit(s, deleteElement(s.doc, active, a.id, ctx), { ...sel(s.selectedIds.filter(i => i !== a.id)) })
+    case 'deleteElement': if(findElementDeep(s.doc.pages.find(p=>p.id===active)?.elements??[],a.id)?.locked)throw new CarouselError('This element is locked','locked');return commit(s, deleteElement(s.doc, active, a.id, ctx), { ...sel(s.selectedIds.filter(i => i !== a.id)) })
     case 'deleteSelected': {
+      if(s.selectedIds.length===1&&elementAncestors(s.doc.pages.find(p=>p.id===active)?.elements??[],s.selectedIds[0])?.length)return commit(s,deleteElement(s.doc,active,s.selectedIds[0],ctx),sel([]))
       const next = deleteElements(s.doc, active, s.selectedIds, ctx)
       return commit(s, next, { ...sel(cleanIds(next, active, s.selectedIds)) })
+    }
+    case 'duplicateSelected': {
+      let next=s.doc; const ids:string[]=[]
+      for(const id of s.selectedIds){const r=duplicateElement(next,active,id,ctx);next=r.doc;ids.push(r.elementId)}
+      return commit(s,next,sel(ids))
+    }
+    case 'updateSelected': {
+      let next=s.doc
+      for(const el of s.doc.pages.find(p=>p.id===active)?.elements??[]) if(s.selectedIds.includes(el.id)&&!el.locked) next=updateElement(next,active,el.id,a.patch,ctx)
+      return commit(s,next)
+    }
+    case 'dragResizeMany': {
+      if(!s.dragBase) return s
+      let next=s.dragBase
+      for(const {id,patch} of a.patches) next=updateElement(next,active,id,patch,ctx)
+      return {...s,doc:next,dirty:true}
     }
     case 'duplicateElement': {
       const r = duplicateElement(s.doc, active, a.id, ctx)
@@ -186,11 +213,11 @@ function reduce(s: EditorState, a: EditorAction, ctx?: OpContext): EditorState {
     }
     case 'layer': return commit(s, moveElementLayer(s.doc, active, a.id, a.move, ctx))
     case 'reorderElement': return commit(s, moveElementTo(s.doc, active, a.id, a.to, ctx))
-    case 'align': return commit(s, alignElements(s.doc, active, s.selectedIds, a.mode, a.to, ctx))
-    case 'distribute': return commit(s, distributeElements(s.doc, active, s.selectedIds, a.axis, ctx))
-    case 'nudge': return commit(s, nudgeElements(s.doc, active, s.selectedIds, a.dx, a.dy, ctx))
+    case 'align': return commit(s, alignElements(s.doc, active, s.selectedIds, a.mode, a.to, ctx,a.measured))
+    case 'distribute': return commit(s, distributeElements(s.doc, active, s.selectedIds, a.axis, ctx,a.measured))
+    case 'nudge': return commit(s, nudgeElements(s.doc, active, s.selectedIds, a.dx, a.dy, ctx, a.measured))
     case 'group': {
-      const r = groupElements(s.doc, active, s.selectedIds, ctx)
+      const r = groupElements(s.doc, active, s.selectedIds, ctx,a.measured)
       return commit(s, r.doc, { ...sel([r.groupId]) })
     }
     case 'ungroup': {
@@ -212,7 +239,7 @@ function reduce(s: EditorState, a: EditorAction, ctx?: OpContext): EditorState {
     }
     case 'dragDelta': {
       if (!s.dragBase) return s
-      return { ...s, doc: nudgeElements(s.dragBase, active, s.selectedIds, a.dx, a.dy, ctx), dirty: true }
+      return { ...s, doc: nudgeElements(s.dragBase, active, s.selectedIds, a.dx, a.dy, ctx, a.measured), dirty: true }
     }
     case 'dragEnd': {
       if (!s.dragBase) return s

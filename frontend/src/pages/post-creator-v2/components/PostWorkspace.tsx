@@ -1,6 +1,6 @@
 import { createPortal } from 'react-dom'
 import { editorReducer, initialState, type EditorAction } from '../../carousel-creator/editorState'
-import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { ArrowRight, CirclePlay, Crop, FolderOpen, Grid2X2, Image, Layers, LayoutTemplate, Lock, Maximize, Menu, Search, Shapes, SlidersHorizontal, Sparkles, StickyNote, Target, Type, Unlock, UploadCloud, X } from 'lucide-react'
 import { assetsApi, carouselTemplatesApi, uploadApi, generateApi } from '../../../api/client'
 import { BrandTokensContext } from '../../../lib/carousel/brandContext'
@@ -8,9 +8,10 @@ import { makeBrandLogo, makeBrandName } from '../../../lib/carousel/brandKit'
 import { CAROUSEL_THEMES, LAYOUTS, themeById } from '../../../lib/carousel/layouts'
 import { createHttpTemplateStore } from '../../../lib/carousel/assetsStore'
 import { applyTemplateSlides, templateDocumentFrom, type TemplateSummary, type Template } from '../../../lib/carousel/templates'
-import { makeImage, makeText, makeShape, newSlide, touch } from '../../../lib/carousel/ops'
+import { makeImage, makeText, makeShape, newSlide, touch, findElementDeep } from '../../../lib/carousel/ops'
 import type { ImageElement, PostDocument, PostPage, TextElement, TextSlotCode } from '../../../lib/postDocument'
 import type { Asset } from '../../../types'
+import {defaultSnapOptions,type Box} from '../../../lib/carousel/geometry'
 import StageCanvas from '../../carousel-creator/components/StageCanvas'
 import SlideView from '../../carousel-creator/components/SlideView'
 import Inspector from '../../carousel-creator/components/Inspector'
@@ -485,10 +486,13 @@ function PostSizes({doc,onResize}:{doc:PostDocument;onResize:(d:PostDocument)=>v
 
 export default function PostWorkspace({ onProjects, templateRevision = 0, onTemplateSelected, selectedTemplateId }: { onProjects?: () => void; templateRevision?: number; onTemplateSelected?: (value:{id:number;name:string}|null)=>void; selectedTemplateId?:number|null }) {
   const s = usePostSession()
-  const { state, dispatch, doc } = s
+  const {state,dispatch:rawDispatch,doc}=s
+  const measured=useRef<Record<string,Box>>({})
+  const [measuredSelection,setMeasuredSelection]=useState<Box|undefined>()
+  const dispatch=useCallback((a:EditorAction)=>rawDispatch(a.type==='align'||a.type==='distribute'||a.type==='group'?{...a,measured:measured.current}:a),[rawDispatch])
   const pageIndex = doc.pages.findIndex(p => p.id === state.activeSlideId)
   const page = doc.pages[pageIndex]
-  const selected = state.selectedIds.length === 1 ? page.elements.find(e => e.id === state.selectedElementId) : undefined
+  const selected = state.selectedIds.length === 1 ? findElementDeep(page.elements,state.selectedElementId) : undefined
   const picture = selected?.type === 'image' ? selected : undefined
   const theme = themeById(state.themeId)
   const latest = useRef(state)
@@ -513,6 +517,12 @@ export default function PostWorkspace({ onProjects, templateRevision = 0, onTemp
   const clampLibraryWidth=(w:number)=>Math.max(200,Math.min(720,Math.max(200,(workspaceRef.current?.clientWidth??1200)-440),w))
 
   const [rightOpen,setRightOpen] = useState(false)
+  const [slideSelected,setSlideSelected]=useState(false)
+  const [snapOptions,setSnapOptions]=useState({...defaultSnapOptions,smartSpacing:true})
+  const [aspectLocked,setAspectLocked]=useState(false)
+  const [dimensionsLocked,setDimensionsLocked]=useState(false)
+  const selectSlideProperties=()=>{dispatch({type:'selectElement',id:null});setSlideSelected(true);setRightOpen(true);setInspectorTab('Edit');setShowDepth(false);setShowColours(false);setShowGradients(false);setShowTextures(false)}
+  useEffect(()=>{setSlideSelected(false)},[page.id])
   const [rightWidth,setRightWidth] = useState(300)
   const [previewWidth,setPreviewWidth] = useState(320)
   const [previewOpen,setPreviewOpen] = useState(false)
@@ -523,7 +533,7 @@ export default function PostWorkspace({ onProjects, templateRevision = 0, onTemp
   const [zoom, setZoom] = useState(62)
   const [inspectorTab, setInspectorTab] = useState<typeof propertyTabs[number]>('Edit')
   const [panel, setPanel] = useState<ImagePanel>('image')
-  useEffect(()=>{if(selected?.type==='text'||picture){setRightOpen(true);setInspectorTab('Edit');setPanel('image')}},[selected?.id])
+  useEffect(()=>{if(state.selectedIds.length){setSlideSelected(false);setRightOpen(true);setInspectorTab('Edit');setPanel('image')}setDimensionsLocked(false);setAspectLocked(false)},[state.selectedIds.join(',')])
   const [backgroundMenu, setBackgroundMenu] = useState(false)
   const [backgroundBusy, setBackgroundBusy] = useState(false)
   const [notice, setNotice] = useState('')
@@ -779,12 +789,12 @@ export default function PostWorkspace({ onProjects, templateRevision = 0, onTemp
           <button type="button" disabled={!picture || picture.locked} onClick={() => showProperties('Edit', 'crop')}><Crop size={15}/> Crop</button>
           <button type="button" disabled={!picture || picture.locked} onClick={() => picture && patchImage({ flipX: !picture.flipX })}>Flip</button>
           <button type="button" onClick={() => showProperties('Animate')}><CirclePlay size={18}/> Animate</button>
-          <button type="button" className="sg-post-position" onClick={() => showProperties('Edit', 'position')}>Position</button>
+          <button type="button" className="sg-post-position"  onClick={() => showProperties('Edit', 'position')}>Position</button>
           <button type="button" disabled={!selected} aria-label={selected?.locked ? 'Unlock selected' : 'Lock selected'} onClick={() => selected && dispatch({ type: 'updateElement', id: selected.id, patch: { locked: !selected.locked } })}>{selected?.locked ? <Unlock size={19}/> : <Lock size={19}/>}</button>
 
         </div>
         {(notice || state.notice) && <div className="sg-post-canvas-message" role="status">{notice || state.notice}<button type="button" aria-label="Dismiss message" onClick={() => { setNotice(''); dispatch({ type: 'clearNotice' }) }}>×</button></div>}
-        <div style={{display:"flex",flex:1,minHeight:0,minWidth:0}}><div className="sg-post-stage" style={{flex:1,minWidth:0}} onDoubleClick={()=>showProperties("Edit")}><StageCanvas doc={doc} pageId={page.id} selectedId={state.selectedElementId} selectedIds={state.selectedIds} zoomFactor={zoom / 62} fitHeight cornerHandles fontTools colourTools colourPanelOpen={showColours} gradientPanelOpen={showGradients} texturePanelOpen={showTextures} depthPanelOpen={showDepth} onCloseDepth={()=>setShowDepth(false)} onCloseTextures={()=>setShowTextures(false)} onCloseGradients={()=>setShowGradients(false)} dispatch={dispatch}/></div>{previewOpen&&<aside style={{width:previewWidth,maxWidth:"65%",flexShrink:0,position:"relative",overflow:"auto",padding:12,background:"#211d17"}}><div role="separator" aria-label="Resize live preview" aria-orientation="vertical" aria-valuemin={220} aria-valuemax={720} aria-valuenow={previewWidth} tabIndex={0} title="Drag to resize; double-click to reset" style={{position:'absolute',left:0,top:0,bottom:0,width:8,cursor:'col-resize',touchAction:'none',zIndex:20,background:'rgba(190,150,70,.25)'}} onDoubleClick={()=>setPreviewWidth(320)} onKeyDown={e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();setPreviewWidth(w=>Math.max(220,Math.min(720,w+(e.key==='ArrowLeft'?24:-24))))}}} onPointerDown={e=>{e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId)}} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId)){const right=e.currentTarget.parentElement?.getBoundingClientRect().right??e.clientX;setPreviewWidth(Math.max(220,Math.min(720,right-e.clientX)))}}} onPointerUp={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId)}}/><button type="button" onClick={()=>setPreviewOpen(false)}>Close preview</button><ProfessionalPreview doc={doc} page={page} onAdapt={d=>{dispatch({type:'commitDoc',doc:d,activeSlideId:page.id});setNotice('Platform versions updated. Check project autosave status.')}} onApply={p=>{dispatch({type:'commitDoc',doc:touch({...doc,pages:doc.pages.map(v=>v.id===p.id?p:v)}),activeSlideId:p.id});setNotice('Text finishing applied. Review layout; undo if needed.')}}/></aside>}</div>
+        <div style={{display:"flex",flex:1,minHeight:0,minWidth:0}}><div className="sg-post-stage" style={{flex:1,minWidth:0}} onDoubleClick={()=>showProperties("Edit")}><StageCanvas professional onMeasure={v=>{measured.current=v;const b=state.selectedElementId?v[state.selectedElementId]:undefined;setMeasuredSelection(old=>JSON.stringify(old)===JSON.stringify(b)?old:b)}} slideSelected={slideSelected&&!state.selectedIds.length} onSelectSlide={selectSlideProperties} onSelectObject={()=>setSlideSelected(false)} snapOptions={snapOptions} aspectLocked={aspectLocked} dimensionsLocked={dimensionsLocked} doc={doc} pageId={page.id} selectedId={state.selectedElementId} selectedIds={state.selectedIds} zoomFactor={zoom / 62} fitHeight cornerHandles fontTools colourTools colourPanelOpen={showColours} gradientPanelOpen={showGradients} texturePanelOpen={showTextures} depthPanelOpen={showDepth} onCloseDepth={()=>setShowDepth(false)} onCloseTextures={()=>setShowTextures(false)} onCloseGradients={()=>setShowGradients(false)} dispatch={dispatch}/></div>{previewOpen&&<aside style={{width:previewWidth,maxWidth:"65%",flexShrink:0,position:"relative",overflow:"auto",padding:12,background:"#211d17"}}><div role="separator" aria-label="Resize live preview" aria-orientation="vertical" aria-valuemin={220} aria-valuemax={720} aria-valuenow={previewWidth} tabIndex={0} title="Drag to resize; double-click to reset" style={{position:'absolute',left:0,top:0,bottom:0,width:8,cursor:'col-resize',touchAction:'none',zIndex:20,background:'rgba(190,150,70,.25)'}} onDoubleClick={()=>setPreviewWidth(320)} onKeyDown={e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();setPreviewWidth(w=>Math.max(220,Math.min(720,w+(e.key==='ArrowLeft'?24:-24))))}}} onPointerDown={e=>{e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId)}} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId)){const right=e.currentTarget.parentElement?.getBoundingClientRect().right??e.clientX;setPreviewWidth(Math.max(220,Math.min(720,right-e.clientX)))}}} onPointerUp={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId)}}/><button type="button" onClick={()=>setPreviewOpen(false)}>Close preview</button><ProfessionalPreview doc={doc} page={page} onAdapt={d=>{dispatch({type:'commitDoc',doc:d,activeSlideId:page.id});setNotice('Platform versions updated. Check project autosave status.')}} onApply={p=>{dispatch({type:'commitDoc',doc:touch({...doc,pages:doc.pages.map(v=>v.id===p.id?p:v)}),activeSlideId:p.id});setNotice('Text finishing applied. Review layout; undo if needed.')}}/></aside>}</div>
         {selected&&!selected.locked&&guidance&&<section style={{padding:8,background:"#29251e",display:"grid",gap:5}}><div>Design guidance <button type="button" aria-label="Why this recommendation" onClick={()=>setWhy(v=>!v)}>ⓘ</button><button type="button" aria-label="Dismiss guidance" onClick={()=>setGuidance(false)}>×</button></div>{why&&<small>Margins and alignment create visual order and reduce clipping. These suggestions are geometric starting points, not a guarantee of visual balance.</small>}<div style={{display:"flex",gap:8}}>{[.07,Math.max(.07,(1-selected.width)/2)].map((x,i)=>{const y=Math.max(.05,Math.min(selected.y,.95-(typeof selected.height==="number"?selected.height:.15)));const nx=Math.max(0,Math.min(x,1-selected.width));const sample={...page,elements:page.elements.map(e=>e.id===selected.id?{...e,x:nx,y}:e)};return <button type="button" key={i} style={{width:110}} onClick={()=>dispatch({type:"updateElement",id:selected.id,patch:{x:nx,y}})}><SlideView doc={{...doc,pages:[sample]}} pageId={page.id} style={{width:"100%"}}/><small>{i===0?"Align to margin":"Centre horizontally"}</small></button>})}</div></section>}{!guidance&&<button type="button" onClick={()=>setGuidance(true)}>Show design guidance</button>}
         {notes && <label className="sg-post-notes">Project notes<textarea aria-label="Project notes" value={s.workflow.insights.notes} onChange={e => {
           const value = e.target.value
@@ -800,10 +810,13 @@ export default function PostWorkspace({ onProjects, templateRevision = 0, onTemp
       <aside style={{display:rightOpen&&!focus?undefined:"none",position:"relative"}} className="sg-post-properties" aria-label="Properties"><div role="separator" aria-label="Resize properties" aria-orientation="vertical" aria-valuemin={220} aria-valuemax={720} aria-valuenow={rightWidth} tabIndex={0} title="Drag to resize; double-click to reset" style={{position:'absolute',left:0,top:0,bottom:0,width:8,cursor:'col-resize',touchAction:'none',zIndex:20,background:'rgba(190,150,70,.25)'}} onDoubleClick={()=>setRightWidth(300)} onKeyDown={e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();setRightWidth(w=>Math.max(220,Math.min(720,w+(e.key==='ArrowLeft'?24:-24))))}}} onPointerDown={e=>{e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId)}} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId)){const right=e.currentTarget.parentElement?.getBoundingClientRect().right??e.clientX;setRightWidth(Math.max(220,Math.min(720,right-e.clientX)))}}} onPointerUp={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId)}}/>
         <div className="sg-post-property-tabs">{propertyTabs.map(tab => <button type="button" key={tab} aria-pressed={inspectorTab === tab} onClick={() => showProperties(tab, tab === 'Effects' ? 'effects' : 'image')}>{tab}</button>)}<button type="button" className="sg-post-close-properties" aria-label="Close properties" onClick={() => {setMobilePanel(null);setRightOpen(false)}}><X size={18}/></button></div>
         <div className="sg-post-properties-content">
+          <details className="sg-post-property-section"><summary><Layers size={18}/> Selection Pane</summary><div><LayersPanel professional slideSelected={slideSelected&&!state.selectedIds.length} onSelectSlide={selectSlideProperties} page={page} selectedId={state.selectedElementId} selectedIds={state.selectedIds} dispatch={dispatch}/></div></details>
+          <details className="sg-post-property-section"><summary >Snapping</summary><div className="p-2 text-xs">{([['edges','Slide edges'],['centre','Slide centre'],['objects','Other objects'],['grid','Grid (5%)']] as const).map(([key,label])=><label key={key} className="flex gap-2 p-1"><input type="checkbox" checked={snapOptions[key]} onChange={e=>setSnapOptions(v=>({...v,[key]:e.target.checked}))}/>{label}</label>)}<button type="button" onClick={()=>setSnapOptions({edges:false,centre:false,objects:false,grid:false,smartSpacing:true})}>Disable all snapping</button><small className="block">Hold Alt to bypass</small></div></details>
+          {state.selectedIds.length>0&&<div className="flex flex-wrap gap-2 px-2 text-xs"><label><input type="checkbox" checked={aspectLocked} onChange={e=>setAspectLocked(e.target.checked)}/> Maintain aspect ratio</label><label><input type="checkbox" checked={dimensionsLocked} onChange={e=>setDimensionsLocked(e.target.checked)}/> Lock dimensions</label></div>}
           {inspectorTab === 'Animate' ? <AnimatePanel doc={doc} page={page} pageIndex={pageIndex} selected={selected} dispatch={dispatch}/>
-            : picture ? <PostImageProperties key={picture.id} image={picture} panel={panel} update={patchImage} replace={replacePicture} addText={() => dispatch({ type: 'addElement', kind: 'text' })} remove={() => dispatch({ type: 'deleteSelected' })} order={move => dispatch({ type: 'layer', id: picture.id, move })}/>
-            : <><h3>{selected?.type === 'text' ? 'Text' : selected?.type === 'shape' ? 'Shape' : 'Design properties'}</h3><Inspector doc={doc} page={page} selected={selected} selectedIds={state.selectedIds} swatches={s.swatches} kitFonts={s.kitFonts} dispatch={dispatch}/></>}
-          {(!picture || panel === 'position') && <details className="sg-post-property-section"><summary><Layers size={18}/> Layers</summary><div><LayersPanel page={page} selectedId={state.selectedElementId} selectedIds={state.selectedIds} dispatch={dispatch}/></div></details>}
+            : picture ? <PostImageProperties aspectLocked={aspectLocked} dimensionsLocked={dimensionsLocked} key={picture.id} image={picture} panel={panel} update={patchImage} replace={replacePicture} addText={() => dispatch({ type: 'addElement', kind: 'text' })} remove={() => dispatch({ type: 'deleteSelected' })} order={move => dispatch({ type: 'layer', id: picture.id, move })}/>
+            : <><h3>{slideSelected&&!state.selectedIds.length?'Slide Properties':state.selectedIds.length>1?'Multiple objects':selected?.type==='text'?(selected.role.includes('cta')?'CTA':'Text'):selected?.type==='shape'?'Shape':selected?.type==='group'?'Group':'Design properties'}</h3><Inspector professional editableBounds={measuredSelection} themeId={state.themeId} slideSelected={slideSelected&&!state.selectedIds.length} aspectLocked={aspectLocked} dimensionsLocked={dimensionsLocked} onBackgroundTool={tool=>{setShowDepth(false);setShowColours(tool==='colour');setShowGradients(tool==='gradient');setShowTextures(tool==='texture')}} doc={doc} page={page} selected={selected} selectedIds={state.selectedIds} swatches={s.swatches} kitFonts={s.kitFonts} dispatch={dispatch}/></>}
+
         </div>
       </aside>
     </div>

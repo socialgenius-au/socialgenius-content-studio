@@ -15,7 +15,9 @@ export function PropertySection({ title, icon, children }: { title: string; icon
   </details>
 }
 
-export default function PostImageProperties({ image, panel, update, replace, addText, remove, order }: {
+export default function PostImageProperties({ image, panel, update, replace, addText, remove, order, aspectLocked=false,dimensionsLocked=false }: {
+  aspectLocked?:boolean
+  dimensionsLocked?:boolean
   image: ImageElement
   panel: ImagePanel
   update: (patch: Partial<ImageElement>) => void
@@ -34,8 +36,13 @@ export default function PostImageProperties({ image, panel, update, replace, add
       const value = image[key]
       const scale = key === 'rotation' ? 1 : 100
       return <label key={key}>{({ x: 'X (%)', y: 'Y (%)', width: 'Width (%)', height: 'Height (%)', rotation: 'Rotation (°)' })[key]}
-        <input type="number" step="any" value={value === 'auto' ? '' : Number((value * scale).toFixed(2))} onChange={e => {
-          if (e.target.value !== '' && e.target.validity.valid) update({ [key]: Number(e.target.value) / scale })
+        <input type="number" disabled={image.locked||(dimensionsLocked&&(key==='width'||key==='height'))} step="any" value={value === 'auto' ? '' : Number((value * scale).toFixed(2))} onChange={e => {
+          if (e.target.value !== '' && e.target.validity.valid) {
+            const n=Number(e.target.value)/scale
+            const patch:Partial<ImageElement>={[key]:n}
+            if(aspectLocked&&typeof image.height==='number'){if(key==='width')patch.height=image.height*n/image.width;else if(key==='height')patch.width=image.width*n/image.height}
+            update(patch)
+          }
         }}/>
       </label>
     })}
