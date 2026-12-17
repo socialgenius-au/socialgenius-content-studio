@@ -54,6 +54,19 @@ export interface TextureOverlay {
   blend: 'normal' | 'multiply' | 'soft-light' | 'overlay'
 }
 
+/** Repeatable vector artwork, painted over the original fill and texture. */
+export interface ArtisticPatternOverlay {
+  id: string
+  colors: ColorRef[]
+  ground?: ColorRef
+  opacity: number
+  scale: number
+  spacing: number
+  rotation: number
+  position: Point
+  strokeWidth: number
+}
+
 export interface Point { x: number; y: number }
 export interface Rect { x: number; y: number; width: number; height: number }
 
@@ -300,6 +313,7 @@ export interface ShapeElement extends ElementBase {
   type: 'shape'
   shape: 'rect' | 'ellipse' | 'line' | PolygonShapeKind
   texture?: TextureOverlay
+  artisticPattern?: ArtisticPatternOverlay
   /** Text shown inside the shape, centred. */
   text?: { content: string; style: TextStyle }
   fill?: Paint
@@ -325,6 +339,7 @@ export interface PostPage {
   name?: string
   background: Background
   texture?: TextureOverlay
+  artisticPattern?: ArtisticPatternOverlay
   /** PAINT ORDER, back -> front. The single authority for layering. */
   elements: PostElement[]
   /** Motion: how this slide arrives, how long it is held, and how its element animations are sequenced. */

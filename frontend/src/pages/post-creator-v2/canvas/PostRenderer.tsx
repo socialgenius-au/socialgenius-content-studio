@@ -1,3 +1,4 @@
+import ArtisticPatternLayer from './ArtisticPatternLayer'
 import TextureLayer from './TextureLayer'
 // PostRenderer draws a PostDocument's first page. It contains NO creative content: every string, colour, size and position comes from the
 // document. Geometry is canvas-relative (percentages of the canvas box); typography, strokes and radii are fractions of the canvas's shorter
@@ -189,13 +190,14 @@ function renderShape(el: ShapeElement, tokens?: BrandTokens): ReactNode {
     if (el.shape === 'ellipse') css.borderRadius = '50%'
     else if (el.cornerRadius) css.borderRadius = u(el.cornerRadius)
     if (inside) { css.display = 'flex'; css.alignItems = 'center'; css.justifyContent = 'center' }
-    return <div key={el.id} {...attrs(el)} style={css}>{el.texture&&<TextureLayer texture={el.texture} tokens={tokens} clip={{borderRadius:css.borderRadius}}/>}{inside}</div>
+    return <div key={el.id} {...attrs(el)} style={css}>{el.texture&&<TextureLayer texture={el.texture} tokens={tokens} clip={{borderRadius:css.borderRadius}}/>}{el.artisticPattern&&<ArtisticPatternLayer pattern={el.artisticPattern} tokens={tokens} clip={{borderRadius:css.borderRadius}}/>}{inside}</div>
   }
   // A polygon shape: the fill is clipped to the polygon, the outline is an SVG drawn on top (so the clip cannot cut it in half), and any text sits in the middle.
   return (
     <div key={el.id} {...attrs(el)} style={{ ...frameStyle(el), display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
       <div style={{ position: 'absolute', inset: 0, clipPath: clipPathOf(el.shape), background: el.fill ? paintCss(el.fill, tokens) : undefined }} />
       {el.texture&&<TextureLayer texture={el.texture} tokens={tokens} clip={{clipPath:clipPathOf(el.shape)}}/>}
+      {el.artisticPattern&&<ArtisticPatternLayer pattern={el.artisticPattern} tokens={tokens} clip={{clipPath:clipPathOf(el.shape)}}/>}
       {el.stroke && el.stroke.width > 0 && (
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible' }} aria-hidden>
           <polygon points={svgPoints(poly, 100, 100)} fill="none" stroke={resolveColor(el.stroke.color, tokens)} strokeLinejoin="round" vectorEffect="non-scaling-stroke" style={{ strokeWidth: u(el.stroke.width) }} />
@@ -266,6 +268,7 @@ export default function PostRenderer({ document: doc, brandTokens, pageId, resol
     >
       {page.background.kind === 'image' && <BackgroundLayer bg={page.background} tokens={brandTokens} resolve={resolveUrl ?? identity} />}
       {page.texture&&<TextureLayer texture={page.texture} tokens={brandTokens}/>}
+      {page.artisticPattern&&<ArtisticPatternLayer pattern={page.artisticPattern} tokens={brandTokens}/>}
       {/* Array order IS paint order: later siblings paint on top. */}
       {elements}
       {depth.filters.length>0&&<svg aria-hidden width="0" height="0" style={{position:'absolute',pointerEvents:'none'}}><defs dangerouslySetInnerHTML={{__html:depth.filters.join('')}}/></svg>}

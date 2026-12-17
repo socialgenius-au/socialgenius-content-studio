@@ -1,3 +1,4 @@
+import {patternTileMarkup,type PatternPaint} from './artisticPatternPaint'
 import {depthFilterMarkup} from './depthEffects'
 import type {DepthEffect} from '../postDocument'
 // Carousel Creator - SVG export. A slide is drawn by the SAME code as the PNG / JPEG / PDF export (rasterize.ts), but onto a recording context that writes SVG instead of pixels, so
@@ -217,6 +218,11 @@ export class SvgContext implements Ctx2D {
     const alpha = this.globalAlpha < 1 ? ` opacity="${n(this.globalAlpha)}"` : ''
     // the transform, opacity and filter sit on a wrapping group: older renderers ignore them on a nested <svg>
     this.body.push(`<g${alpha}${this.matrixAttr(this.m)}${this.cssFilter(true)}><svg x="${n(dx)}" y="${n(dy)}" width="${n(dw)}" height="${n(dh)}" viewBox="${n(sx)} ${n(sy)} ${n(sw)} ${n(sh)}" preserveAspectRatio="none" overflow="hidden"><image width="${n(src.width)}" height="${n(src.height)}" href="${esc(href)}" xlink:href="${esc(href)}"/></svg></g>`)
+  }
+  drawArtisticPattern(a:PatternPaint,w:number,h:number,x:number,y:number,extent:number):void {
+    const id='art-pattern-'+(++this.ids)
+    this.defs.push(`<pattern id="${id}" patternUnits="userSpaceOnUse" x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" viewBox="0 0 ${a.width} ${a.height}">${patternTileMarkup(a)}</pattern>`)
+    this.body.push(`<rect x="${n(-extent)}" y="${n(-extent)}" width="${n(extent*2)}" height="${n(extent*2)}" fill="url(#${id})" opacity="${n(this.globalAlpha)}"${this.matrixAttr(this.m)}/>`)
   }
   drawTexturePattern(img:DrawableImage,tint:string,intensity:number,blend:string,size:number,x:number,y:number,extent:number):void {
     const href=(img as {href?:string}).href??this.opts.imageHref?.(img)

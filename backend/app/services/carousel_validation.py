@@ -184,6 +184,26 @@ def _collect_assets(source, out: set[int], errors: list[str], path: str) -> None
             out.add(aid)
 
 
+ARTISTIC_PATTERN_CHANNELS = {"leaves-1":2,"leaves-2":2,"leaves-4":1,"leaves-5":2,"leaves-6":2,"leaves-7":3,"leaves-8":2,"leaves-9":4,"flower-3":1,"flower-4":1,"flower-5":4,"flower-6":1,"flower-7":3,"batik-2":2,"batik-4":3,"batik-5":2,"batik-6":2,"batik-7":3,"japanese-pattern-1":1,"japanese-pattern-2":1,"japanese-pattern-4":1,"japanese-pattern-6":1,"japanese-pattern-7":3,"japanese-pattern-8":1,"scales-3":1,"scales-6":1,"scales-7":1,"waves-8":1,"geometric-5":1,"geometric-6":1,"geometric-8":1,"geometric-9":1,"diamonds-9":1,"diamonds-13":1,"scales-9":1,"moroccan-1":3,"moroccan-2":4,"chinese-1":2,"chinese-2":1,"chinese-7":3,"chinese-13":1,"chinese-14":1,"songket-1":4,"waves-4":1,"waves-7":2,"waves-20":1,"herringbone-1":1,"rope-1":1}
+
+def _artistic_pattern_ok(v):
+    if not isinstance(v, dict) or not isinstance(v.get("id"), str):
+        return False
+    def color(value):
+        if isinstance(value, dict):
+            if not isinstance(value.get("token"), str) or not value["token"]:
+                return False
+            value = value.get("fallback")
+        return isinstance(value, str) and bool(re.fullmatch(r"#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})", value))
+    pos = v.get("position")
+    return (set(v) <= {"id", "colors", "ground", "opacity", "scale", "spacing", "rotation", "position", "strokeWidth"}
+            and v["id"] in ARTISTIC_PATTERN_CHANNELS
+            and isinstance(v.get("colors"), list) and len(v["colors"]) == ARTISTIC_PATTERN_CHANNELS[v["id"]]
+            and all(color(c) for c in v["colors"])
+            and ("ground" not in v or color(v["ground"]))
+            and all(_num(v.get(k), lo, hi) for k, lo, hi in (("opacity", 0, 1), ("scale", .05, 1.5), ("spacing", 0, .5), ("rotation", 0, 360), ("strokeWidth", .005, .12)))
+            and isinstance(pos, dict) and _num(pos.get("x"), -1, 1) and _num(pos.get("y"), -1, 1))
+
 def _check_elements(elements, path: str, ids: set[str], assets: set[int], errors: list[str], depth: int) -> None:
     if depth > MAX_DEPTH:
         errors.append(f"{path}: groups are nested too deeply")
@@ -212,6 +232,8 @@ def _check_elements(elements, path: str, ids: set[str], assets: set[int], errors
         for key in ("dimensionsLocked", "maintainAspectRatio"):
             if key in el and not isinstance(el[key], bool):
                 errors.append(f"{p}.{key}: must be boolean")
+        if "artisticPattern" in el and (el.get("type") != "shape" or str(el.get("shape")).startswith("line") or not _artistic_pattern_ok(el["artisticPattern"])):
+            errors.append(f"{p}.artisticPattern: invalid")
         if "depthEffect" in el:
             effect = el["depthEffect"]
             if not (isinstance(effect, dict)
@@ -300,6 +322,8 @@ def validate_document(doc, expected_doc_id: str | None = None) -> tuple[dict, se
                 _collect_assets(bg.get("source"), assets, errors, f"{path}.background.source")
             elif bg.get("kind") == "pattern" and bg.get("pattern") not in PATTERN_IDS:
                 errors.append(f"{path}.background.pattern: unknown pattern")
+            if "artisticPattern" in p and not _artistic_pattern_ok(p["artisticPattern"]):
+                errors.append(f"{path}.artisticPattern: invalid")
             _check_page_motion(p, path, errors)
             _check_elements(p.get("elements"), f"{path}.elements", ids, assets, errors, 0)
 

@@ -311,3 +311,9 @@
 .sg-depth-editor input[type=number],.sg-depth-editor input[aria-label="Shadow HEX"]{color:inherit;background:#342b20;border:1px solid #665333;border-radius:4px;padding:4px;width:100%;min-width:0}
 .sg-depth-rgb,.sg-depth-modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
 .sg-depth-modes button{font-size:10px;padding:5px 2px;overflow-wrap:anywhere}
+
+.sg-artistic-pattern-library i{height:69px;background-repeat:repeat;background-position:center}
+.sg-pattern-channels{display:flex;gap:5px;flex-wrap:wrap}
+.sg-pattern-channels button{display:flex;gap:5px;align-items:center;font-size:10px}
+.sg-pattern-channels i{width:14px;height:14px;border-radius:3px;border:1px solid #ffffff55;display:inline-block}
+.sg-pattern-channels button[aria-pressed=true]{border-color:#d9b66e;color:#f2d59a}

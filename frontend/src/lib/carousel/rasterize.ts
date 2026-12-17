@@ -1,3 +1,5 @@
+import {drawArtisticPattern} from './artisticPatternRaster'
+import type {PatternPaint} from './artisticPatternPaint'
 import {depthFilterMarkup} from './depthEffects'
 import type {DepthEffect} from '../postDocument'
 import {drawTexture} from './textureRaster'
@@ -31,6 +33,7 @@ export interface Ctx2D {
   globalAlpha: number
   globalCompositeOperation?: GlobalCompositeOperation
   beginDepthEffect?(effect:DepthEffect,shortSide:number,width:number,height:number):void
+  drawArtisticPattern?(paint:PatternPaint,w:number,h:number,x:number,y:number,extent:number):void
   drawTexturePattern?(img:DrawableImage,tint:string,intensity:number,blend:string,size:number,x:number,y:number,extent:number):void
   font: string
   textBaseline: string
@@ -204,7 +207,9 @@ export async function drawSlide(ctx: Ctx2D, doc: PostDocument, pageIndex: number
     }
     if (bg.overlay && bg.overlay.opacity > 0) { ctx.globalAlpha = bg.overlay.opacity; ctx.fillStyle = resolveColor(bg.overlay.color, opts.tokens); ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1 }
   }
+  if(page.artisticPattern){ctx.beginPath();ctx.rect(0,0,W,H);ctx.clip()}
   if(page.texture){ctx.beginPath();ctx.rect(0,0,W,H);ctx.clip();drawTexture(ctx,page.texture,{x:0,y:0,w:W,h:H},S,images,opts.tokens)}
+  if(page.artisticPattern)drawArtisticPattern(ctx,page.artisticPattern,{x:0,y:0,w:W,h:H},S,opts.tokens)
   ctx.restore()
 
   const drawEl = async (el: PostElement, parent: Box, motion: MotionState | null = null, target:Ctx2D=ctx, skipDepth=false):Promise<void> => {
@@ -334,6 +339,7 @@ function drawShape(ctx: Ctx2D, el: ShapeElement, b: Box, S: number, images:Map<s
   path()
   if (el.fill) { drawPaint(ctx,el.fill,b.x,b.y,b.w,b.h,()=>ctx.fill(),tokens) }
   if(el.texture){ctx.save();ctx.clip();drawTexture(ctx,el.texture,b,S,images,tokens);ctx.restore();path()}
+  if(el.artisticPattern){ctx.save();ctx.clip();drawArtisticPattern(ctx,el.artisticPattern,b,S,tokens);ctx.restore();path()}
   if (el.stroke && el.stroke.width > 0) { ctx.strokeStyle = resolveColor(el.stroke.color, tokens); ctx.lineWidth = el.stroke.width * S; ctx.lineJoin = 'round'; ctx.stroke() }
   if (el.text && el.text.content !== '') {
     const box = { style: { ...el.text.style, align: el.text.style.align }, box: undefined, autoSize: 'fixed' as const, height: 1, maxLines: undefined, content: el.text.content }

@@ -1,4 +1,5 @@
 // Post Document — validation. Returns every problem found (with a path), never throws.
+import {artisticPatternPreset} from '../carousel/artisticPatternCatalog'
 import {texturePreset} from '../carousel/textureCatalog'
 import { walkElements } from './helpers'
 import { isPostElementRole, isTextSlotCode } from './roles'
@@ -29,6 +30,17 @@ function textureOk(v: unknown): boolean {
     && isObj(v.position) && isNum(v.position.x) && Math.abs(v.position.x) <= 1
     && isNum(v.position.y) && Math.abs(v.position.y) <= 1
     && ['normal','multiply','soft-light','overlay'].includes(String(v.blend))
+}
+
+function artisticPatternOk(v: unknown): boolean {
+  if(!isObj(v)||!isStr(v.id))return false
+  const preset=artisticPatternPreset(v.id)
+  const range=(n:unknown,min:number,max:number)=>isNum(n)&&n>=min&&n<=max
+  return !!preset&&Array.isArray(v.colors)&&v.colors.length===preset.paths.length&&v.colors.every(colorOk)
+    && (v.ground===undefined||colorOk(v.ground))&&unitNum(v.opacity)&&range(v.scale,.05,1.5)
+    && range(v.spacing,0,.5)&&range(v.rotation,0,360)&&range(v.strokeWidth,.005,.12)
+    && isObj(v.position)&&range(v.position.x,-1,1)&&range(v.position.y,-1,1)
+    && Object.keys(v).every(k=>['id','colors','ground','opacity','scale','spacing','rotation','position','strokeWidth'].includes(k))
 }
 
 function gradientOk(v: unknown): boolean {
@@ -226,6 +238,7 @@ function validateElement(el: unknown, path: string, errors: string[], ids: Set<s
     case 'shape': {
       if (!['rect', 'ellipse', 'line', ...POLYGON_SHAPES].includes(e.shape as string)) errors.push(`${path}.shape: invalid`)
       if (e.text !== undefined && !(isObj(e.text) && isStr(e.text.content) && e.text.content.length <= 2000 && isObj(e.text.style) && isNum(e.text.style.fontSize) && e.text.style.fontSize > 0 && e.text.style.fontSize <= 1 && colorOk(e.text.style.color))) errors.push(`${path}.text: invalid text inside the shape`)
+      if(e.artisticPattern!==undefined&&(e.shape==='line'||(typeof e.shape==='string'&&e.shape.startsWith('line-arrow'))||!artisticPatternOk(e.artisticPattern)))errors.push(`${path}.artisticPattern: invalid artistic pattern`)
       if (e.texture !== undefined && (e.shape === 'line' || !textureOk(e.texture))) errors.push(`${path}.texture: invalid surface texture`)
       if (e.fill !== undefined && !paintOk(e.fill)) errors.push(`${path}.fill: invalid paint`)
       if (e.stroke !== undefined && !(isObj(e.stroke) && colorOk(e.stroke.color) && isNum(e.stroke.width) && e.stroke.width >= 0)) errors.push(`${path}.stroke: invalid`)
@@ -273,6 +286,7 @@ export function validatePostDocument(doc: unknown): ValidationResult {
     else if (pageIds.has(p.id)) errors.push(`${path}.id: duplicate page id "${p.id}"`)
     else pageIds.add(p.id)
     if (!backgroundOk(p.background)) errors.push(`${path}.background: invalid`)
+    if(p.artisticPattern!==undefined&&!artisticPatternOk(p.artisticPattern))errors.push(`${path}.artisticPattern: invalid artistic pattern`)
     if (p.texture !== undefined && !textureOk(p.texture)) errors.push(`${path}.texture: invalid surface texture`)
     validatePageMotion(p, path, errors)
     if (!Array.isArray(p.elements)) errors.push(`${path}.elements: must be an array`)
