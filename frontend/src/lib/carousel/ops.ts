@@ -157,6 +157,10 @@ function scopeEdit(elements:PostElement[],id:string,edit:(siblings:PostElement[]
     return {...el,children:scopeEdit(el.children,id,edit)}
   })
 }
+/** A group cannot resize if resizing would alter a locked descendant's dimensions. */
+export function hasDimensionLock(el: PostElement): boolean {
+  return !!el.dimensionsLocked || (el.type === 'group' && el.children.some(c => c.locked || hasDimensionLock(c)))
+}
 function scaleGroupText(el:PostElement,factor:number):PostElement {
   if(el.type==='group')return {...el,children:el.children.map(c=>scaleGroupText(c,factor))}
   if(el.type==='text')return {...el,style:{...el.style,fontSize:Math.min(1,el.style.fontSize*factor),...(el.style.letterSpacing===undefined?{}:{letterSpacing:el.style.letterSpacing*factor})},...(el.box?{box:{...el.box,paddingX:(el.box.paddingX??0)*factor,paddingY:(el.box.paddingY??0)*factor}}:{})}
@@ -174,12 +178,17 @@ export function updateElement(doc: PostDocument, pageId: string, elementId: stri
     return {...p,elements:scopeEdit(p.elements,elementId,(siblings,i)=>{
       const cur=siblings[i]
       if(cur.locked&&!Object.keys(patch).every(k=>['locked','name','visible'].includes(k)))throw new CarouselError('This element is locked','locked')
+      const changesSize = (patch.width !== undefined && patch.width !== cur.width) || (patch.height !== undefined && patch.height !== cur.height)
+      if (changesSize && hasDimensionLock(cur)) throw new CarouselError('Unlock dimensions before resizing this element or group', 'locked')
       const {style,...rest}=patch
       let next=normalizeGeometry({...cur,...rest} as PostElement)
       if(style&&next.type==='text')next={...next,style:{...next.style,...style}}
-      if(cur.type==='group'&&next.type==='group'&&cur.width!==next.width&&cur.height!=='auto'&&next.height!=='auto'){
-        const sx=next.width/cur.width,sy=next.height/cur.height
-        if(Math.abs(sx-sy)<.005)next=scaleGroupText(next,sx)
+      if (changesSize && (cur.type === 'group' || cur.maintainAspectRatio) && cur.height !== 'auto') {
+        const factor = patch.width !== undefined ? patch.width / cur.width : typeof patch.height === 'number' ? patch.height / cur.height : 1
+        const scale = clamp(factor, Math.max(.01 / cur.width, .01 / cur.height),
+          Math.min(1 / cur.width, 1 / cur.height, (1 - (patch.x ?? cur.x)) / cur.width, (1 - (patch.y ?? cur.y)) / cur.height))
+        next = normalizeGeometry({ ...next, x: patch.x ?? cur.x, y: patch.y ?? cur.y, width: cur.width * scale, height: cur.height * scale })
+        if (next.type === 'group') next = scaleGroupText(next, scale)
       }
       const els=siblings.slice();els[i]=next;return els
     })}
@@ -266,7 +275,13 @@ export function distributeElements(doc: PostDocument, pageId: string, ids: strin
 export function nudgeElements(doc: PostDocument, pageId: string, ids: string[], dx: number, dy: number, ctx?: OpContext, measured?: Record<string, Box>): PostDocument {
   const p = getSlide(doc, pageId)
   const ancestors=ids.length===1?elementAncestors(p.elements,ids[0]):undefined
-  if(ancestors?.length){const e=findElementDeep(p.elements,ids[0])!;return updateElement(doc,pageId,e.id,{x:e.x+dx,y:e.y+dy},ctx)}
+  if(ancestors?.length){
+    const e=findElementDeep(p.elements,ids[0])!
+    const w=ancestors.reduce((v,g)=>v*g.width,1),h=ancestors.reduce((v,g)=>v*(typeof g.height==='number'?g.height:1),1)
+    const t=-ancestors.reduce((v,g)=>v+g.rotation,0)*Math.PI/180
+    const px=dx*doc.format.width,py=dy*doc.format.height
+    return updateElement(doc,pageId,e.id,{x:e.x+(px*Math.cos(t)-py*Math.sin(t))/(doc.format.width*w),y:e.y+(px*Math.sin(t)+py*Math.cos(t))/(doc.format.height*h)},ctx)
+  }
   const els = movable(p, ids)
   const bounds = unionBox(els.map(e => measured?.[e.id] ?? editableBox(e, doc.format)))
   dx = clamp(dx, Math.min(0, -bounds.x), Math.max(0, 1-bounds.x-bounds.w))
@@ -293,16 +308,17 @@ export function setLockedMany(doc: PostDocument, pageId: string, ids: string[], 
 
 /** Moves an element to an exact place in the paint order (0 = back). Used by drag-to-reorder in the Layers panel. */
 export function moveElementTo(doc: PostDocument, pageId: string, elementId: string, toIndex: number, ctx?: OpContext): PostDocument {
-  const page = getSlide(doc, pageId)
-  const from = findTop(page, elementId)
-  const to = clamp(Math.round(toIndex), 0, page.elements.length - 1)
-  if (to === from) return doc
-  return replacePage(doc, pageId, p => {
-    const els = p.elements.slice()
-    const [e] = els.splice(from, 1)
-    els.splice(to, 0, e)
-    return { ...p, elements: els }
-  }, ctx)
+  const page = getSlide(doc,pageId)
+  if(!findElementDeep(page.elements,elementId))throw new CarouselError('Element is not on this slide','not_found')
+  let changed=false
+  const elements=scopeEdit(page.elements,elementId,(siblings,from)=>{
+    const to=clamp(Math.round(toIndex),0,siblings.length-1)
+    if(to===from)return siblings
+    changed=true
+    const out=siblings.slice();const [el]=out.splice(from,1);out.splice(to,0,el)
+    return out
+  })
+  return changed?replacePage(doc,pageId,p=>({...p,elements}),ctx):doc
 }
 
 /**
@@ -318,7 +334,7 @@ export function groupElements(doc: PostDocument, pageId: string, ids: string[], 
     const g = unionBox(members.map(m => {
       const b=measured?.[m.id]
       // Keep the model origin (rotated children rotate about their own centre).
-      return m.type==='text'&&m.autoSize==='auto-width'?{...editableBox(m,doc.format),...(b&&!m.rotation?{w:b.w,h:b.h}:{})}:elementBox(m,doc.format)
+      return m.type==='text'?{...editableBox(m,doc.format),...(b&&!m.rotation?{w:b.w,h:b.h}:{})}:elementBox(m,doc.format)
     }))
     const gw = Math.min(1,Math.max(g.w, 0.01)), gh = Math.min(1,Math.max(g.h, 0.01))
     const rel = (v: number) => Math.round(v * 1e6) / 1e6
@@ -364,7 +380,7 @@ export function ungroupElement(doc: PostDocument, pageId: string, groupId: strin
         y = (gcy + ry) / H - box.h / 2
         rotation = c.rotation + g.rotation
       }
-      return normalizeGeometry({ ...abs, x, y, rotation, opacity: c.opacity * g.opacity, visible: c.visible && g.visible, locked: false } as PostElement)
+      return normalizeGeometry({ ...abs, x, y, rotation, opacity: c.opacity * g.opacity, visible: c.visible && g.visible, locked: c.locked } as PostElement)
     })
     ids = out.map(e => e.id)
     return { ...p, elements: [...p.elements.slice(0, i), ...out, ...p.elements.slice(i + 1)] }

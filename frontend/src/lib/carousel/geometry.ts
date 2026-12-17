@@ -130,3 +130,11 @@ export function distributeBoxes(boxes: Box[], axis: 'horizontal' | 'vertical'): 
   for (const o of order) { out[o.i][key] = cursor; cursor += o.b[size] + gap }
   return out
 }
+
+/** Scale a corner drag along its actual diagonal in display pixels, not only the X axis. */
+export function proportionalDragScale(base: Box, dx: number, dy: number, canvasW: number, canvasH: number): number {
+  const w=base.w*canvasW,h=base.h*canvasH
+  if(w*w+h*h===0)return 1
+  const factor=1+(dx*canvasW*w+dy*canvasH*h)/(w*w+h*h)
+  return Math.max(.1,Math.min((1-base.x)/base.w,(1-base.y)/base.h,factor))
+}

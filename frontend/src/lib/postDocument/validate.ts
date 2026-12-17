@@ -139,6 +139,9 @@ function validateElement(el: unknown, path: string, errors: string[], ids: Set<s
   if (!(isNum(e.opacity) && e.opacity >= 0 && e.opacity <= 1)) errors.push(`${path}.opacity: must be 0..1`)
   if (typeof e.visible !== 'boolean') errors.push(`${path}.visible: must be boolean`)
   if (typeof e.locked !== 'boolean') errors.push(`${path}.locked: must be boolean`)
+  for (const key of ['dimensionsLocked', 'maintainAspectRatio']) {
+    if (e[key] !== undefined && typeof e[key] !== 'boolean') errors.push(`${path}.${key}: must be boolean`)
+  }
   if (e.origin !== undefined && !ORIGINS.includes(e.origin as string)) errors.push(`${path}.origin: unknown`)
   if (e.animations !== undefined) validateAnimations(e.animations, path, errors)
   if (e.link !== undefined && !(isObj(e.link) && isStr(e.link.url) && isSafeLinkUrl(e.link.url) && (e.link.label === undefined || (isStr(e.link.label) && e.link.label.length <= 200)))) errors.push(`${path}.link: not a valid, allowed link`)

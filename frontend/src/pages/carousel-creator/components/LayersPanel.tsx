@@ -1,7 +1,7 @@
 import { useEffect,useState, type Dispatch } from 'react'
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Eye, EyeOff, Group, Image as ImageIcon, Lock, Shapes, Type, Ungroup, Unlock } from 'lucide-react'
 import type { PostElement, PostPage } from '../../../lib/postDocument'
-import {elementAncestors} from '../../../lib/carousel/ops'
+import {elementAncestors,findElementDeep} from '../../../lib/carousel/ops'
 import {textSlots} from '../../../lib/carousel/textRoles'
 import { cn } from '@/lib/utils'
 import type { EditorAction } from '../editorState'
@@ -37,9 +37,11 @@ export default function LayersPanel({ page, selectedId, selectedIds, professiona
   const selectedGroup = ids.length === 1 ? page.elements.find(e => e.id === ids[0] && e.type === 'group') : undefined
   const arrayIndex = (id: string) => page.elements.findIndex(e => e.id === id)
 
-  const childRows=(children:PostElement[]):React.ReactNode=><ul className="ml-3 space-y-1">{[...children].reverse().map(c=>{const CI=ICON[c.type];return <li key={c.id}><div className={cn('flex items-center gap-1 rounded border border-border p-1 text-xs',ids.includes(c.id)&&'border-primary bg-primary/5')} data-testid="group-child" data-element-id={c.id} data-selected={ids.includes(c.id)?'true':undefined}>
+  const childRows=(children:PostElement[]):React.ReactNode=><ul className="ml-3 space-y-1">{[...children].reverse().map((c,index)=>{const CI=ICON[c.type];return <li key={c.id}><div className={cn('flex items-center gap-1 rounded border border-border p-1 text-xs',ids.includes(c.id)&&'border-primary bg-primary/5')} data-testid="group-child" data-element-id={c.id} data-selected={ids.includes(c.id)?'true':undefined}>
     {c.type==='group'&&<button type="button" className={small} aria-label={open[c.id]?'Collapse '+c.name:'Expand '+c.name} onClick={()=>setOpen(o=>({...o,[c.id]:!o[c.id]}))}>{open[c.id]?<ChevronDown size={12}/>:<ChevronRight size={12}/>}</button>}
     <button type="button" className="flex min-w-0 flex-1 items-center gap-1 truncate text-left" aria-label={'Select '+c.name} onClick={()=>dispatch({type:'selectElement',id:c.id})}><CI className="h-3 w-3 shrink-0"/><span className={cn('truncate',!c.visible&&'line-through')}>{c.name}</span></button>
+    <button type="button" className={small} disabled={index===0} aria-label={'Bring '+c.name+' forward'} onClick={()=>dispatch({type:'layer',id:c.id,move:'forward'})}><ArrowUp size={12}/></button>
+    <button type="button" className={small} disabled={index===children.length-1} aria-label={'Send '+c.name+' backward'} onClick={()=>dispatch({type:'layer',id:c.id,move:'backward'})}><ArrowDown size={12}/></button>
     <button type="button" className={small} aria-label={'Rename '+c.name} onClick={()=>{setRename(c.id);setName(c.name)}}>✎</button>
     <button type="button" className={small} aria-label={(c.locked?'Unlock ':'Lock ')+c.name} onClick={()=>dispatch({type:'updateElement',id:c.id,patch:{locked:!c.locked}})}>{c.locked?<Lock size={12}/>:<Unlock size={12}/>}</button>
     <button type="button" className={small} aria-label={(c.visible?'Hide ':'Show ')+c.name} onClick={()=>dispatch({type:'updateElement',id:c.id,patch:{visible:!c.visible}})}>{c.visible?<Eye size={12}/>:<EyeOff size={12}/>}</button>
@@ -54,7 +56,7 @@ export default function LayersPanel({ page, selectedId, selectedIds, professiona
         <button type="button" className="inline-flex h-8 items-center gap-1 rounded-md border border-border bg-card px-2 text-xs hover:bg-muted disabled:opacity-40" disabled={ids.length < 2} onClick={() => dispatch({ type: 'group' })} data-testid="group-btn"><Group className="h-3.5 w-3.5" />Group</button>
         <button type="button" className="inline-flex h-8 items-center gap-1 rounded-md border border-border bg-card px-2 text-xs hover:bg-muted disabled:opacity-40" disabled={!selectedGroup} onClick={() => dispatch({ type: 'ungroup' })} data-testid="ungroup-btn"><Ungroup className="h-3.5 w-3.5" />Ungroup</button>
         <button type="button" className="inline-flex h-8 items-center gap-1 rounded-md border border-border bg-card px-2 text-xs hover:bg-muted disabled:opacity-40" disabled={page.elements.length === 0} onClick={() => dispatch({ type: 'selectAll' })} data-testid="select-all-btn">Select all</button>
-        <button type="button" className="inline-flex h-8 items-center gap-1 rounded-md border border-border bg-card px-2 text-xs hover:bg-muted disabled:opacity-40" disabled={ids.length === 0} onClick={() => dispatch({ type: 'lockSelected', locked: !ids.every(i => page.elements.find(e => e.id === i)?.locked) })} data-testid="lock-selected-btn">Lock / unlock</button>
+        <button type="button" className="inline-flex h-8 items-center gap-1 rounded-md border border-border bg-card px-2 text-xs hover:bg-muted disabled:opacity-40" disabled={ids.length === 0} onClick={() => dispatch({ type: 'lockSelected', locked: !ids.every(i => findElementDeep(page.elements,i)?.locked) })} data-testid="lock-selected-btn">Lock / unlock</button>
       </div>
       {front.length === 0 && <p className="text-xs text-muted-foreground">This slide is empty. Add text, an image or a shape.</p>}
       <ul className="space-y-1">

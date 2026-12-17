@@ -8,8 +8,8 @@ import { makeBrandLogo, makeBrandName } from '../../../lib/carousel/brandKit'
 import { CAROUSEL_THEMES, LAYOUTS, themeById } from '../../../lib/carousel/layouts'
 import { createHttpTemplateStore } from '../../../lib/carousel/assetsStore'
 import { applyTemplateSlides, templateDocumentFrom, type TemplateSummary, type Template } from '../../../lib/carousel/templates'
-import { makeImage, makeText, makeShape, newSlide, touch, findElementDeep } from '../../../lib/carousel/ops'
-import type { ImageElement, PostDocument, PostPage, TextElement, TextSlotCode } from '../../../lib/postDocument'
+import { makeImage, makeText, makeShape, newSlide, touch, findElementDeep, hasDimensionLock } from '../../../lib/carousel/ops'
+import type { ImageElement, PostDocument, PostElement, PostPage, TextElement, TextSlotCode } from '../../../lib/postDocument'
 import type { Asset } from '../../../types'
 import {defaultSnapOptions,type Box} from '../../../lib/carousel/geometry'
 import StageCanvas from '../../carousel-creator/components/StageCanvas'
@@ -519,8 +519,11 @@ export default function PostWorkspace({ onProjects, templateRevision = 0, onTemp
   const [rightOpen,setRightOpen] = useState(false)
   const [slideSelected,setSlideSelected]=useState(false)
   const [snapOptions,setSnapOptions]=useState({...defaultSnapOptions,smartSpacing:true})
-  const [aspectLocked,setAspectLocked]=useState(false)
-  const [dimensionsLocked,setDimensionsLocked]=useState(false)
+  const selection = state.selectedIds.map(id=>findElementDeep(page.elements,id)).filter((el):el is PostElement=>!!el)
+  const aspectLocked = selection.length > 0 && selection.every(el=>!!el.maintainAspectRatio || el.type==='group')
+  const dimensionsLocked = selection.some(hasDimensionLock)
+  const setAspectLocked=(value:boolean)=>dispatch({type:'updateSelected',patch:{maintainAspectRatio:value}})
+  const setDimensionsLocked=(value:boolean)=>dispatch({type:'updateSelected',patch:{dimensionsLocked:value}})
   const selectSlideProperties=()=>{dispatch({type:'selectElement',id:null});setSlideSelected(true);setRightOpen(true);setInspectorTab('Edit');setShowDepth(false);setShowColours(false);setShowGradients(false);setShowTextures(false)}
   useEffect(()=>{setSlideSelected(false)},[page.id])
   const [rightWidth,setRightWidth] = useState(300)
@@ -533,7 +536,7 @@ export default function PostWorkspace({ onProjects, templateRevision = 0, onTemp
   const [zoom, setZoom] = useState(62)
   const [inspectorTab, setInspectorTab] = useState<typeof propertyTabs[number]>('Edit')
   const [panel, setPanel] = useState<ImagePanel>('image')
-  useEffect(()=>{if(state.selectedIds.length){setSlideSelected(false);setRightOpen(true);setInspectorTab('Edit');setPanel('image')}setDimensionsLocked(false);setAspectLocked(false)},[state.selectedIds.join(',')])
+  useEffect(()=>{if(state.selectedIds.length){setSlideSelected(false);setRightOpen(true);setInspectorTab('Edit');setPanel('image')}},[state.selectedIds.join(',')])
   const [backgroundMenu, setBackgroundMenu] = useState(false)
   const [backgroundBusy, setBackgroundBusy] = useState(false)
   const [notice, setNotice] = useState('')
@@ -812,7 +815,7 @@ export default function PostWorkspace({ onProjects, templateRevision = 0, onTemp
         <div className="sg-post-properties-content">
           <details className="sg-post-property-section"><summary><Layers size={18}/> Selection Pane</summary><div><LayersPanel professional slideSelected={slideSelected&&!state.selectedIds.length} onSelectSlide={selectSlideProperties} page={page} selectedId={state.selectedElementId} selectedIds={state.selectedIds} dispatch={dispatch}/></div></details>
           <details className="sg-post-property-section"><summary >Snapping</summary><div className="p-2 text-xs">{([['edges','Slide edges'],['centre','Slide centre'],['objects','Other objects'],['grid','Grid (5%)']] as const).map(([key,label])=><label key={key} className="flex gap-2 p-1"><input type="checkbox" checked={snapOptions[key]} onChange={e=>setSnapOptions(v=>({...v,[key]:e.target.checked}))}/>{label}</label>)}<button type="button" onClick={()=>setSnapOptions({edges:false,centre:false,objects:false,grid:false,smartSpacing:true})}>Disable all snapping</button><small className="block">Hold Alt to bypass</small></div></details>
-          {state.selectedIds.length>0&&<div className="flex flex-wrap gap-2 px-2 text-xs"><label><input type="checkbox" checked={aspectLocked} onChange={e=>setAspectLocked(e.target.checked)}/> Maintain aspect ratio</label><label><input type="checkbox" checked={dimensionsLocked} onChange={e=>setDimensionsLocked(e.target.checked)}/> Lock dimensions</label></div>}
+          {state.selectedIds.length>0&&<div className="flex flex-wrap gap-2 px-2 text-xs"><label><input type="checkbox" checked={aspectLocked} disabled={selection.some(el=>el.type==='group')} onChange={e=>setAspectLocked(e.target.checked)}/> Maintain aspect ratio</label><label><input type="checkbox" checked={selection.length>0&&selection.every(el=>!!el.dimensionsLocked)} onChange={e=>setDimensionsLocked(e.target.checked)}/> Lock dimensions</label></div>}
           {inspectorTab === 'Animate' ? <AnimatePanel doc={doc} page={page} pageIndex={pageIndex} selected={selected} dispatch={dispatch}/>
             : picture ? <PostImageProperties aspectLocked={aspectLocked} dimensionsLocked={dimensionsLocked} key={picture.id} image={picture} panel={panel} update={patchImage} replace={replacePicture} addText={() => dispatch({ type: 'addElement', kind: 'text' })} remove={() => dispatch({ type: 'deleteSelected' })} order={move => dispatch({ type: 'layer', id: picture.id, move })}/>
             : <><h3>{slideSelected&&!state.selectedIds.length?'Slide Properties':state.selectedIds.length>1?'Multiple objects':selected?.type==='text'?(selected.role.includes('cta')?'CTA':'Text'):selected?.type==='shape'?'Shape':selected?.type==='group'?'Group':'Design properties'}</h3><Inspector professional editableBounds={measuredSelection} themeId={state.themeId} slideSelected={slideSelected&&!state.selectedIds.length} aspectLocked={aspectLocked} dimensionsLocked={dimensionsLocked} onBackgroundTool={tool=>{setShowDepth(false);setShowColours(tool==='colour');setShowGradients(tool==='gradient');setShowTextures(tool==='texture')}} doc={doc} page={page} selected={selected} selectedIds={state.selectedIds} swatches={s.swatches} kitFonts={s.kitFonts} dispatch={dispatch}/></>}

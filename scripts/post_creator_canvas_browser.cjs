@@ -11,12 +11,14 @@ console.log('QA output:',output)
  try{
  const p=await browser.newPage({viewport:{width:1600,height:1000},deviceScaleFactor:1,acceptDownloads:true})
  p.on('pageerror',e=>console.error('PAGE ERROR',e.message))
- const docs=new Map();let template=null
+ const docs=new Map();let template=null;let nextCopy=0
+ const testAsset={id:91,original_filename:'Canvas QA portrait.webp',file_path:'uploads/1/qa-photo.webp',file_type:'image',mime_type:'image/webp',file_size:100}
  const now=()=>new Date().toISOString()
  const wire=(doc,version,active)=>({doc_id:doc.id,title:doc.title,slide_count:doc.pages.length,platform_key:doc.format.platformKey,format_key:doc.format.formatKey,theme_id:'ink',origin:'server',version,created_at:now(),updated_at:now(),active_slide_id:active||doc.pages[0].id,document:doc})
  await p.addInitScript(()=>localStorage.setItem('token','local-acceptance-only'))
  await p.route('**/*',async route=>{
   const r=route.request(),path=new URL(r.url()).pathname,method=r.method()
+  if(path==='/uploads/1/qa-photo.webp')return route.fulfill({path:require('node:path').join(__dirname,'../frontend/public/post-creator-v2/textures/Marble011.webp'),contentType:'image/webp'})
   if(!['xhr','fetch'].includes(r.resourceType()))return route.continue()
   let data
   if(path==='/auth/me')data={id:1,username:'Canvas QA',email:'qa@example.test',role:'admin'}
@@ -25,10 +27,14 @@ console.log('QA output:',output)
   else if(path==='/carousels/'&&method==='GET')data=[...docs.values()]
   else if(path.startsWith('/carousels/')){
    const id=path.split('/')[2]
-   if(method==='PUT'){const b=r.postDataJSON(),old=docs.get(id);const row=wire(b.document,old.version+1,b.active_slide_id);docs.set(id,row);data={version:row.version,updated_at:row.updated_at}}
+   if(method==='POST'&&path.endsWith('/duplicate')){const src=docs.get(id),doc=structuredClone(src.document);doc.id='copy_qa_'+(++nextCopy);doc.title+=' (copy)';data=wire(doc,1,src.active_slide_id);docs.set(doc.id,data)}
+   else if(method==='PUT'){const b=r.postDataJSON(),old=docs.get(id);const row=wire(b.document,old.version+1,b.active_slide_id);docs.set(id,row);data={version:row.version,updated_at:row.updated_at}}
    else data=docs.get(id)
-  }else if(path==='/carousel-templates/'&&method==='POST'){template=r.postDataJSON();data={id:1,...template}}
-  else if(path.startsWith('/carousel-templates')||path.startsWith('/brand-kits')||path.startsWith('/library-items')||path.startsWith('/assets'))data=[]
+  }else if(path==='/carousel-templates/'&&method==='POST'){const b=r.postDataJSON();template={id:1,...b,slide_count:b.document.pages.length,platform_key:b.document.format.platformKey,format_key:b.document.format.formatKey,brand_kit_id:null,updated_at:now()};data=template}
+  else if(path==='/carousel-templates/1')data=template
+  else if(path.startsWith('/carousel-templates'))data=template?[template]:[]
+  else if(path.startsWith('/assets') && method==='GET')data=[testAsset]
+  else if(path.startsWith('/brand-kits')||path.startsWith('/library-items'))data=[]
   else return route.continue()
   await route.fulfill({json:data,status:200})
  })
@@ -36,7 +42,7 @@ console.log('QA output:',output)
  await p.getByRole('button',{name:'Shadows',exact:true}).waitFor({timeout:60000})
  const stage=p.getByTestId('stage-canvas')
  await stage.waitFor()
- const draft=()=>[...docs.values()][0].document
+ const draft=()=>docs.get(new URL(p.url()).searchParams.get('draft')).document
  const save=async()=>{await p.waitForTimeout(1300);await p.getByText('Autosaved',{exact:true}).waitFor({timeout:10000})}
 
 
@@ -136,5 +142,64 @@ console.log('QA output:',output)
  await p.getByRole('button',{name:'Export',exact:true}).click()
  for(const kind of ['png','jpeg','svg']){await p.getByTestId('export-kind').selectOption(kind);const downloaded=p.waitForEvent('download',{timeout:60000});await p.getByRole('button',{name:new RegExp('This slide .* as '+kind.toUpperCase())}).click();const d=await downloaded;await d.saveAs(path.join(output,'canvas-export.')+kind);assert.ok(fs.statSync(path.join(output,'canvas-export.')+kind).size>500)}
  const svg=fs.readFileSync(path.join(output,'canvas-export.svg'),'utf8');assert.ok(svg.includes('linearGradient')||svg.includes('radialGradient'));assert.ok(svg.includes('feGaussianBlur'));assert.ok(!svg.includes('selection-union')&&!svg.includes('resize-handle')&&!svg.includes('guide-v'));console.log('PASS H PNG/JPEG/SVG downloads; SVG contains background, depth filter and no editing overlays')
+
+ // Supplemental acceptance: the existing operations stay in the original tests above.
+ await p.getByRole('button',{name:'Close dialog'}).click()
+ await p.getByRole('button',{name:'Position',exact:true}).click()
+ await p.getByText('Selection Pane',{exact:true}).first().click()
+ await p.getByRole('button',{name:'Select Swipe action',exact:true}).click()
+ await p.getByLabel('Lock dimensions',{exact:true}).check();await save()
+ assert.equal(current(cta.id).dimensionsLocked,true)
+ await p.getByTestId('background-layer').click()
+ await p.getByRole('button',{name:'Select Swipe action',exact:true}).click()
+ assert.equal(await p.getByLabel('Lock dimensions',{exact:true}).isChecked(),true)
+ assert.equal(await stage.getByTestId('resize-handle').isDisabled(),true)
+ await p.reload();await stage.waitFor();await node(cta.id).waitFor()
+ await p.getByRole('button',{name:'Position',exact:true}).click()
+ await p.getByText('Selection Pane',{exact:true}).first().click()
+ await p.getByRole('button',{name:'Select Swipe action',exact:true}).click()
+ assert.equal(await p.getByLabel('Lock dimensions',{exact:true}).isChecked(),true)
+ await p.getByLabel('Lock dimensions',{exact:true}).uncheck();await save()
+ console.log('PASS supplemental dimensions lock survives reselection and refresh')
+ await p.getByTestId('background-layer').click()
+ const foreground=JSON.stringify(draft().pages[0].elements)
+ await p.getByLabel('Background pattern',{exact:true}).selectOption('dots');await save()
+ assert.equal(draft().pages[0].background.kind,'pattern')
+ assert.equal(JSON.stringify(draft().pages[0].elements),foreground)
+ await p.getByRole('button',{name:'Patterns & textures',exact:true}).click()
+ await p.getByRole('button',{name:'Only texture',exact:true}).click()
+ await p.getByRole('button',{name:'Apply texture',exact:true}).click();await save()
+ assert.ok(draft().pages[0].texture)
+ assert.equal(JSON.stringify(draft().pages[0].elements),foreground)
+ await p.getByRole('button',{name:'Close textures'}).click()
+ await p.getByTestId('bg-image').click()
+ await p.getByTestId('library-image').first().click();await save()
+ assert.equal(draft().pages[0].background.kind,'image')
+ await p.getByLabel('Background image fit').selectOption('contain');await save()
+ await p.getByLabel('Background image fit').selectOption('cover')
+ await p.getByLabel('Background focus X').fill('20')
+ await p.getByLabel('Background focus Y').fill('80');await save()
+ assert.deepEqual(draft().pages[0].background.focal,{x:.2,y:.8})
+ await p.getByLabel('Background overlay opacity').fill('45');await save()
+ assert.equal(draft().pages[0].background.overlay.opacity,.45)
+ assert.equal(JSON.stringify(draft().pages[0].elements),foreground)
+ await p.screenshot({path:path.join(output,'canvas-background-image.png')})
+ console.log('PASS supplemental background pattern, texture, image crop focus and opacity')
+ const originalId=draft().id,originalPages=JSON.stringify(draft().pages),originalTitle=draft().title
+ await p.getByRole('button',{name:'Projects',exact:true}).click()
+ await p.getByRole('button',{name:'Duplicate '+originalTitle,exact:true}).click()
+ await p.waitForURL(/draft=copy_qa_/);await stage.waitFor();await node(cta.id).waitFor()
+ assert.notEqual(draft().id,originalId);assert.equal(JSON.stringify(draft().pages),originalPages)
+ await p.getByRole('button',{name:'Projects',exact:true}).click()
+ await p.getByRole('dialog',{name:'Projects'}).getByRole('button',{name:originalTitle+' 1 page',exact:true}).click()
+ await p.waitForURL(url=>url.searchParams.get('draft')===originalId);await stage.waitFor();await node(cta.id).waitFor()
+ assert.equal(JSON.stringify(draft().pages),originalPages)
+ console.log('PASS supplemental duplicate and reopen via Projects (isolated HTTP fixture)')
+ await p.getByRole('button',{name:'Design',exact:true}).click()
+ await p.getByRole('button',{name:template.name,exact:true}).click();await save()
+ assert.ok(draft().pages[0].elements.some(e=>e.depthEffect))
+ assert.ok(draft().pages[0].elements.some(e=>e.name==='Swipe action'))
+ assert.ok(!draft().pages[0].elements.some(e=>e.id===cta.id))
+ console.log('PASS supplemental saved template reuse with fresh layer IDs and effect preservation')
  }finally{await browser.close()}
  })().catch(e=>{console.error(e);process.exit(1)})

@@ -182,6 +182,9 @@ export interface ElementBase {
   visible: boolean
   /** Data only in P2: the flag survives save/reopen; nothing enforces it yet. */
   locked: boolean
+  /** Optional editing constraints. Missing means off for existing documents. */
+  dimensionsLocked?: boolean
+  maintainAspectRatio?: boolean
   /** Intelligent shadow/depth effect; optional so old projects remain unchanged. */
   depthEffect?: DepthEffect
   /** Reserved for platform adaptation. Most elements will not need it: role defaults will supply it. */

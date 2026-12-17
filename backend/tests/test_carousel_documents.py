@@ -486,3 +486,45 @@ async def test_animation_and_transition_settings_round_trip_and_hostile_values_a
         async with Session() as db:
             d = await expect(422, "invalid_document", create(db, a, d2))
         assert any(needle in e for e in d["errors"]), (needle, d["errors"])
+
+async def test_professional_canvas_constraints_groups_and_effects_survive_authenticated_save_reopen_and_duplicate(users):
+    user, _ = users
+    doc = new_doc(slides=1)
+    element = doc["pages"][0]["elements"][0]
+    element.update(x=.05, y=.08, width=.6, dimensionsLocked=True, maintainAspectRatio=True,
+                   depthEffect={"style":"glow","direction":45,"distance":.01,"blur":.02,"spread":.01,"opacity":.5,"color":"#E8B04A","mode":"independent","linked":False})
+    group = {"id":"grp_canvas","name":"Grouped headline","type":"group","role":"decorative","x":.1,"y":.2,"width":.7,"height":.4,"rotation":15,"opacity":1,"visible":True,"locked":False,"children":[element]}
+    doc["pages"][0]["elements"] = [group]
+    doc["pages"][0]["background"] = {"kind":"gradient","angle":45,"stops":[{"offset":0,"color":"#123456"},{"offset":1,"color":"#ABCD12"}]}
+    from app.models.carousel_template import CarouselTemplate
+    from app.routers import carousel_templates as templates
+    async with _engine.begin() as conn:
+        await conn.run_sync(lambda c: CarouselTemplate.__table__.create(c, checkfirst=True))
+    api = FastAPI()
+    api.include_router(car.router, prefix="/carousels")
+    api.include_router(templates.router, prefix="/carousel-templates")
+    async def override():
+        async with Session() as db:
+            yield db
+    api.dependency_overrides[get_db] = override
+    headers = {"Authorization": f"Bearer {create_token(user.id, user.username, user.role)}"}
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=api), base_url="http://test") as client:
+        created = await client.post("/carousels/",json={"document":doc},headers=headers)
+        assert created.status_code == 201, created.text
+        opened = await client.get(f"/carousels/{doc['id']}",headers=headers)
+        assert opened.status_code == 200
+        assert opened.json()["document"] == doc
+        dup = await client.post(f"/carousels/{doc['id']}/duplicate",headers=headers)
+        assert dup.status_code == 201, dup.text
+        assert dup.json()["document"]["pages"] == doc["pages"]
+        assert dup.json()["doc_id"] != doc["id"]
+        template = await client.post("/carousel-templates/",json={"name":"Canvas acceptance","description":"Private QA","kind":"layout","document":doc},headers=headers)
+        assert template.status_code == 201, template.text
+        template_id = template.json()["id"]
+        reused = await client.get(f"/carousel-templates/{template_id}",headers=headers)
+        assert reused.status_code == 200
+        assert reused.json()["document"]["pages"] == doc["pages"]
+        invalid = copy.deepcopy(doc)
+        invalid["pages"][0]["elements"][0]["children"][0]["dimensionsLocked"] = "yes"
+        rejected = await client.put(f"/carousels/{doc['id']}",json={"document":invalid,"expected_version":1},headers=headers)
+        assert rejected.status_code == 422, rejected.text

@@ -187,7 +187,10 @@ function reduce(s: EditorState, a: EditorAction, ctx?: OpContext): EditorState {
     case 'updateElement': return commit(s, updateElement(s.doc, active, a.id, a.patch, ctx))
     case 'deleteElement': if(findElementDeep(s.doc.pages.find(p=>p.id===active)?.elements??[],a.id)?.locked)throw new CarouselError('This element is locked','locked');return commit(s, deleteElement(s.doc, active, a.id, ctx), { ...sel(s.selectedIds.filter(i => i !== a.id)) })
     case 'deleteSelected': {
-      if(s.selectedIds.length===1&&elementAncestors(s.doc.pages.find(p=>p.id===active)?.elements??[],s.selectedIds[0])?.length)return commit(s,deleteElement(s.doc,active,s.selectedIds[0],ctx),sel([]))
+      if(s.selectedIds.length===1&&elementAncestors(s.doc.pages.find(p=>p.id===active)?.elements??[],s.selectedIds[0])?.length){
+        if(findElementDeep(s.doc.pages.find(p=>p.id===active)?.elements??[],s.selectedIds[0])?.locked)throw new CarouselError('This element is locked','locked')
+        return commit(s,deleteElement(s.doc,active,s.selectedIds[0],ctx),sel([]))
+      }
       const next = deleteElements(s.doc, active, s.selectedIds, ctx)
       return commit(s, next, { ...sel(cleanIds(next, active, s.selectedIds)) })
     }
@@ -198,7 +201,7 @@ function reduce(s: EditorState, a: EditorAction, ctx?: OpContext): EditorState {
     }
     case 'updateSelected': {
       let next=s.doc
-      for(const el of s.doc.pages.find(p=>p.id===active)?.elements??[]) if(s.selectedIds.includes(el.id)&&!el.locked) next=updateElement(next,active,el.id,a.patch,ctx)
+      for(const id of s.selectedIds){const el=findElementDeep(next.pages.find(p=>p.id===active)?.elements??[],id);if(el&&!el.locked)next=updateElement(next,active,id,a.patch,ctx)}
       return commit(s,next)
     }
     case 'dragResizeMany': {

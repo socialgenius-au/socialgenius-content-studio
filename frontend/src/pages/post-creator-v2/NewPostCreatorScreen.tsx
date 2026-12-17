@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Bell, Check, ChevronDown, Cloud, Download, FolderOpen, Image, Layers, Play, Plus, Redo2, Star, Undo2 } from 'lucide-react'
+import { Bell, Check, ChevronDown, Cloud, Copy, Download, FolderOpen, Image, Layers, Play, Plus, Redo2, Star, Undo2 } from 'lucide-react'
 import { carouselTemplatesApi } from '../../api/client'
 import { useAuth } from '../../contexts/AuthContext'
 import type { CarouselServer, ServerCarousel, ServerCarouselSummary } from '../../lib/carousel/serverStore'
@@ -39,7 +39,7 @@ function PostDialog({ title, onClose, children }: { title: string; onClose: () =
   </dialog>
 }
 
-function ProjectList({ server, onCreate, onOpen }: { server: CarouselServer; onCreate: () => Promise<void>; onOpen: (id: string) => Promise<void> }) {
+function ProjectList({ server, onCreate, onOpen, onDuplicate }: { server: CarouselServer; onCreate: () => Promise<void>; onOpen: (id: string) => Promise<void>; onDuplicate: (id:string)=>Promise<void> }) {
   const [projects, setProjects] = useState<ServerCarouselSummary[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -59,7 +59,10 @@ function ProjectList({ server, onCreate, onOpen }: { server: CarouselServer; onC
     <button type="button" disabled={busy} onClick={() => void run(onCreate)}><Plus size={17}/> New post project</button>
     {error && <p role="alert">{error}</p>}
     {projects === null && !error && <p>Loading projects…</p>}
-    {projects?.map(p => <button type="button" disabled={busy} key={p.id} onClick={() => void run(() => onOpen(p.id))}>{p.title} <small>{p.slideCount} {p.slideCount === 1 ? 'page' : 'pages'}</small></button>)}
+    {projects?.map(p => <div key={p.id} style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) auto',gap:6}}>
+      <button type="button" disabled={busy} onClick={() => void run(() => onOpen(p.id))}>{p.title} <small>{p.slideCount} {p.slideCount === 1 ? 'page' : 'pages'}</small></button>
+      <button type="button" disabled={busy} aria-label={'Duplicate '+p.title} title="Duplicate project" onClick={()=>void run(()=>onDuplicate(p.id))}><Copy size={17}/></button>
+    </div>)}
   </div>
 }
 
@@ -248,7 +251,7 @@ function Editor({ server, onCreate, onOpen }: { server: CarouselServer; onCreate
       {notice&&<p role="status">{notice}</p>}
     </PostDialog>}
     {dialog === 'export' && <PostDialog title="Export design" onClose={() => setDialog(null)}><BrandTokensContext.Provider value={s.tokens}><ExportPanel doc={s.doc} activeIndex={activeIndex}/></BrandTokensContext.Provider></PostDialog>}
-    {dialog === 'projects' && <PostDialog title="Projects" onClose={() => setDialog(null)}><label className="sg-post-project-name">Current project name<input value={s.doc.title} maxLength={80} onChange={e => s.updateBrief({ title: e.target.value })}/></label><ProjectList server={server} onCreate={() => ensureSaved(onCreate)} onOpen={id => ensureSaved(() => onOpen(id))}/></PostDialog>}
+    {dialog === 'projects' && <PostDialog title="Projects" onClose={() => setDialog(null)}><label className="sg-post-project-name">Current project name<input value={s.doc.title} maxLength={80} onChange={e => s.updateBrief({ title: e.target.value })}/></label><ProjectList server={server} onCreate={() => ensureSaved(onCreate)} onOpen={id => ensureSaved(() => onOpen(id))} onDuplicate={id=>ensureSaved(async()=>onOpen((await server.duplicate(id)).id))}/></PostDialog>}
     {dialog === 'template' && <PostDialog title="Save as template" onClose={() => setDialog(null)}><form className="sg-new-post-template-form" onSubmit={e => { e.preventDefault(); void saveTemplate() }}>
       <details><summary>Platform versions (optional)</summary><p>Leave unchecked for current format only.</p><div style={{maxHeight:220,overflow:'auto'}}>{recommended.map(f=><label key={formatKey(f)} style={{display:'flex',gap:8}}><input type="checkbox" checked={targets.includes(formatKey(f))} onChange={e=>setTargets(old=>e.target.checked?[...old,formatKey(f)]:old.filter(k=>k!==formatKey(f)))}/>{f.platformLabel} · {f.label} · {f.width} × {f.height}</label>)}<details><summary>Advanced sizes</summary>{advancedFormats.map(f=><label key={formatKey(f)} style={{display:'flex',gap:8}}><input type="checkbox" checked={targets.includes(formatKey(f))} onChange={e=>setTargets(old=>e.target.checked?[...old,formatKey(f)]:old.filter(k=>k!==formatKey(f)))}/>{f.platformLabel} · {f.label} · {f.width} × {f.height}</label>)}</details></div></details>
       <label>Template name<input autoFocus required maxLength={120} value={templateName} onChange={e => { setTemplateName(e.target.value); setNameConflict([]) }}/></label>
@@ -350,7 +353,7 @@ export default function NewPostCreatorScreen({ server, storage, brandStore, libr
           {!loading && <button type="button" onClick={() => setProjects(true)}>Open or create a project</button>}
         </main>
       </div>}
-    {projects && <PostDialog title="Projects" onClose={() => setProjects(false)}><ProjectList server={server} onCreate={() => create()} onOpen={load}/></PostDialog>}
+    {projects && <PostDialog title="Projects" onClose={() => setProjects(false)}><ProjectList server={server} onCreate={() => create()} onOpen={load} onDuplicate={async id=>load((await server.duplicate(id)).id)}/></PostDialog>}
     {recovery && <PostDialog title="Recover project" onClose={() => setRecovery(null)}><RecoveryPrompt title={recovery.carousel.title} serverNewer={recovery.serverNewer}
       onRestore={() => open(recovery.carousel, recovery.record)}
       onDiscard={() => { discardUnsynced(storage, recovery.carousel.id); open(recovery.carousel) }}/></PostDialog>}

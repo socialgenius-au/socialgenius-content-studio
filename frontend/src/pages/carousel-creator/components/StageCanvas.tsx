@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type KeyboardEvent, type PointerEvent, type MouseEvent } from 'react'
 import type { PostDocument, PostElement, PostPage } from '../../../lib/postDocument'
 import { fitCanvasBox } from '../../../lib/platformFormats'
-import { editableBox, snapMove, unionBox, defaultSnapOptions, type Box, type SnapGuides, type SnapOptions } from '../../../lib/carousel/geometry'
+import { editableBox, snapMove, unionBox, proportionalDragScale, defaultSnapOptions, type Box, type SnapGuides, type SnapOptions } from '../../../lib/carousel/geometry'
 import { STACKED_QUERY, useMatchMedia } from '../useMatchMedia'
 import type { EditorAction } from '../editorState'
 import SlideView from './SlideView'
@@ -10,7 +10,7 @@ import ColorPreviewPicker from './ColorPreviewPicker'
 import GradientEditor from './GradientEditor'
 import TextureEditor from './TextureEditor'
 import DepthEditor from './DepthEditor'
-import {touch,findElementDeep,elementAncestors,type ElementPatch} from '../../../lib/carousel/ops'
+import {touch,findElementDeep,elementAncestors,hasDimensionLock,type ElementPatch} from '../../../lib/carousel/ops'
 import {colorFields} from '../../../lib/carousel/creativeColors'
 import {useBrandTokens} from '../../../lib/carousel/brandContext'
 import {polygonOf} from '../../../lib/carousel/shapes'
@@ -41,9 +41,22 @@ const alphaImages=new WeakMap<HTMLImageElement,{url:string;canvas:HTMLCanvasElem
 function imagePixelTransparent(frame:HTMLElement,el:Extract<PostElement,{type:'image'}>,x:number,y:number):boolean {
   const img=frame.querySelector('img')
   if(!img?.complete||!img.naturalWidth||!img.naturalHeight)return false
-  const r=img.getBoundingClientRect(), fit=el.fit==='cover'?Math.max(r.width/img.naturalWidth,r.height/img.naturalHeight):Math.min(r.width/img.naturalWidth,r.height/img.naturalHeight)
+  // Inverse the frame rotation, then undo the inner flip and crop zoom in the
+  // same order as the renderer. The rotated bounding rectangle is not the image size.
+  const r=frame.getBoundingClientRect(),fw=frame.offsetWidth,fh=frame.offsetHeight
+  if(!fw||!fh)return false
+  const t=-el.rotation*Math.PI/180,dx=x-r.left-r.width/2,dy=y-r.top-r.height/2
+  let lx=dx*Math.cos(t)-dy*Math.sin(t)+fw/2,ly=dx*Math.sin(t)+dy*Math.cos(t)+fh/2
+  if(lx<0||ly<0||lx>=fw||ly>=fh)return true
+  const trim=el.trim
+  if(trim&&(lx<fw*trim.left||lx>fw*(1-trim.right)||ly<fh*trim.top||ly>fh*(1-trim.bottom)))return true
+  if(el.flipX)lx=fw-lx
+  if(el.flipY)ly=fh-ly
+  const fx=el.focal?.x??.5,fy=el.focal?.y??.5,zoom=el.fit==='cover'?Math.max(1,el.zoom??1):1
+  lx=(lx-fw*fx)/zoom+fw*fx;ly=(ly-fh*fy)/zoom+fh*fy
+  const fit=el.fit==='cover'?Math.max(fw/img.naturalWidth,fh/img.naturalHeight):Math.min(fw/img.naturalWidth,fh/img.naturalHeight)
   const w=img.naturalWidth*fit,h=img.naturalHeight*fit
-  const px=(x-r.left-(r.width-w)*(el.focal?.x??.5))/w,py=(y-r.top-(r.height-h)*(el.focal?.y??.5))/h
+  const px=(lx-(fw-w)*fx)/w,py=(ly-(fh-h)*fy)/h
   if(px<0||px>=1||py<0||py>=1)return true
   try{
     let cache=alphaImages.get(img)
@@ -53,7 +66,7 @@ function imagePixelTransparent(frame:HTMLElement,el:Extract<PostElement,{type:'i
       cache={url:img.currentSrc,canvas};alphaImages.set(img,cache)
     }
     const c=cache.canvas
-    return c.getContext('2d')!.getImageData(Math.min(c.width-1,Math.floor((el.flipX?1-px:px)*c.width)),Math.min(c.height-1,Math.floor((el.flipY?1-py:py)*c.height)),1,1).data[3]<16
+    return c.getContext('2d')!.getImageData(Math.min(c.width-1,Math.floor(px*c.width)),Math.min(c.height-1,Math.floor(py*c.height)),1,1).data[3]<16
   }catch{return false}
 }
 
@@ -193,7 +206,7 @@ export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap
   }
   const measurements=(els:PostElement[])=>Object.fromEntries(els.map(el=>[el.id,measure(el)]))
   const othersExcept = (skip: string[]): Box[] => page.elements.filter(e => e.visible && !skip.includes(e.id)).map(measure)
-  useLayoutEffect(()=>{if(professional&&onMeasure)onMeasure(measurements(page.elements))},[doc,pageId,box.w,box.h,fontPreview,professional,idsKey])
+  useLayoutEffect(()=>{if(professional&&onMeasure){const results=measurements(page.elements);if(nested&&selected){const node=canvasRef.current?.querySelector<HTMLElement>(`[data-element-id="${CSS.escape(selected.id)}"]`),parent=node?.parentElement?.closest<HTMLElement>('[data-element-id]');if(node&&parent?.offsetWidth&&parent.offsetHeight)results[selected.id]={x:selected.x,y:selected.y,w:node.offsetWidth/parent.offsetWidth,h:node.offsetHeight/parent.offsetHeight}}onMeasure(results)}},[doc,pageId,box.w,box.h,fontPreview,professional,idsKey])
   const point=(x:number,y:number)=>{const r=canvasRef.current!.getBoundingClientRect();return {x:(x-r.left)/r.width,y:(y-r.top)/r.height}}
   const contains=(r:DOMRect,x:number,y:number)=>x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom
   // Browser hit testing honours clipping and transforms. Skip an unpainted text-frame region
@@ -243,7 +256,7 @@ export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap
           }
         }
       }
-      if(el.type==='image'&&!el.frameFill&&!el.rotation&&imagePixelTransparent(frame,el,x,y))continue
+      if(el.type==='image'&&!el.frameFill&&imagePixelTransparent(frame,el,x,y))continue
       list.push(id)
     }
     return list
@@ -281,8 +294,12 @@ export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap
 
   const onHandleDown = (e: PointerEvent<HTMLButtonElement>, corner: ResizeCorner = 'se') => {
     e.stopPropagation()
-    if (!selected || selected.locked || parentLocked || !canvasRef.current || dimensionsLocked) return
-    drag.current = { mode: 'resize', id: selected.id, corner, startX: e.clientX, startY: e.clientY, x: selected.x, y: selected.y, w: selected.type==='text'&&selected.autoSize==='auto-width'&&professional?measure(selected).w:selected.width, h: selected.height,autoWidth:selected.type==='text'&&selected.autoSize==='auto-width',rotation:selected.rotation,scaleW:box.w,scaleH:box.h }
+    if (!selected || selected.locked || parentLocked || !canvasRef.current || dimensionsLocked || hasDimensionLock(selected)) return
+    const node=canvasRef.current.querySelector<HTMLElement>(`[data-element-id="${CSS.escape(selected.id)}"]`)
+    const parent=nested?node?.parentElement?.closest<HTMLElement>('[data-element-id]'):null
+    const scaleW=parent?.offsetWidth||box.w,scaleH=parent?.offsetHeight||box.h
+    const renderedWidth=node?node.offsetWidth/scaleW:selected.width
+    drag.current = { mode: 'resize', id: selected.id, corner, startX: e.clientX, startY: e.clientY, x: selected.x, y: selected.y, w: selected.type==='text'&&selected.autoSize==='auto-width'&&professional?renderedWidth:selected.width, h: selected.height,autoWidth:selected.type==='text'&&selected.autoSize==='auto-width',rotation:selected.rotation+ancestors.reduce((sum,g)=>sum+g.rotation,0),scaleW,scaleH }
     capture(e.pointerId)
     dispatch({ type: 'dragStart' })
   }
@@ -328,15 +345,15 @@ export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap
       } else setGuides({ v: [], h: [] })
       dispatch({ type: 'dragDelta', dx, dy, measured:d.measured })
     } else if(d.mode==='multiResize'){
-      const sx=Math.max(.1,Math.min((1-d.base.x)/d.base.w,(d.base.w+dx)/d.base.w,(1-d.base.y)/d.base.h))
-      dispatch({type:'dragResizeMany',patches:d.members.map(el=>({id:el.id,patch:{x:d.base.x+(el.x-d.base.x)*sx,y:d.base.y+(el.y-d.base.y)*sx,width:el.width*sx,...(el.height==='auto'?{}:{height:el.height*sx}),...(el.type==='text'?{style:{fontSize:Math.min(1,el.style.fontSize*sx)}}:{})} as ElementPatch}))})
+      const sx=proportionalDragScale(d.base,dx,dy,d.scaleW,d.scaleH)
+      dispatch({type:'dragResizeMany',patches:d.members.map(el=>({id:el.id,patch:{x:d.base.x+(el.x-d.base.x)*sx,y:d.base.y+(el.y-d.base.y)*sx,width:el.width*sx,...(el.height==='auto'?{}:{height:el.height*sx}),...(el.type==='text'?{style:{fontSize:Math.min(1,el.style.fontSize*sx),...(el.style.letterSpacing===undefined?{}:{letterSpacing:el.style.letterSpacing*sx})},...(el.box?{box:{...el.box,paddingX:(el.box.paddingX??0)*sx,paddingY:(el.box.paddingY??0)*sx}}:{})}:{})} as ElementPatch}))})
     } else {
       if(professional&&d.rotation){const t=-d.rotation*Math.PI/180,px=dx*d.scaleW,py=dy*d.scaleH;dx=(px*Math.cos(t)-py*Math.sin(t))/d.scaleW;dy=(px*Math.sin(t)+py*Math.cos(t))/d.scaleH}
       const west = d.corner.endsWith('w')
       const north = d.corner.startsWith('n') && d.h !== 'auto'
       const horizontal = west ? -1 : 1
       const vertical = north ? -1 : 1
-      if (snap && !e.altKey) {
+      if (snap && !e.altKey && !nested) {
         const r = snapMove({ x: d.x + (west ? 0 : d.w) + dx, y: d.y + (north || d.h === 'auto' ? 0 : d.h) + dy, w: 0, h: 0 }, othersExcept([d.id]), thr, snapOptions)
         dx += r.dx; dy += r.dy
         setGuides(r.guides)
@@ -444,15 +461,15 @@ export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap
           <div key={o.id} data-testid={o.id === selected?.id ? 'selection' : 'selection-other'} className={`pointer-events-none absolute border-2 ${o.id === selected?.id ? 'border-sky-500' : 'border-sky-400/70 border-dashed'}`} style={{ left: o.x, top: o.y, width: o.w, height: o.h,transform:o.rotation?`rotate(${o.rotation}deg)`:undefined,borderWidth:professional?1:2 }} />
         ))}
         {union && <div data-testid="selection-union" className="pointer-events-none absolute border border-sky-500/60" style={{ left: union.x, top: union.y, width: union.x2 - union.x, height: union.y2 - union.y }} />}
-        {professional&&union&&!dimensionsLocked&&<button type="button" data-testid="multi-resize" aria-label="Resize selection proportionally" className="absolute rounded-full border border-sky-500 bg-white cursor-nwse-resize" style={{left:union.x2-handle/2,top:union.y2-handle/2,width:handle,height:handle}} onPointerDown={e=>{e.stopPropagation();const members=page.elements.filter(el=>ids.includes(el.id)&&!el.locked);if(!members.length)return;drag.current={mode:'multiResize',startX:e.clientX,startY:e.clientY,base:unionBox(members.map(measure)),members,scaleW:box.w,scaleH:box.h};capture(e.pointerId);dispatch({type:'dragStart'})}}/>}
+        {professional&&union&&!dimensionsLocked&&!page.elements.some(el=>ids.includes(el.id)&&(el.locked||hasDimensionLock(el)))&&<button type="button" data-testid="multi-resize" aria-label="Resize selection proportionally" className="absolute rounded-full border border-sky-500 bg-white cursor-nwse-resize" style={{left:union.x2-handle/2,top:union.y2-handle/2,width:handle,height:handle}} onPointerDown={e=>{e.stopPropagation();const members=page.elements.filter(el=>ids.includes(el.id)&&!el.locked);if(!members.length)return;drag.current={mode:'multiResize',startX:e.clientX,startY:e.clientY,base:unionBox(members.map(measure)),members,scaleW:box.w,scaleH:box.h};capture(e.pointerId);dispatch({type:'dragStart'})}}/>}
         {primary && selected && !selected.locked && !parentLocked && outlines.length === 1 && (
           <div className="pointer-events-none absolute" style={{ left: primary.x, top: primary.y, width: primary.w, height: primary.h,transform:primary.rotation?`rotate(${primary.rotation}deg)`:undefined }}>
-            {!nested&&<button type="button" aria-label="Resize element" disabled={dimensionsLocked} data-testid="resize-handle" onPointerDown={e => onHandleDown(e)} className="pointer-events-auto absolute cursor-nwse-resize rounded-full border-2 border-sky-500 bg-white" style={{ width: handle, height: handle, right: -handle / 2, bottom: -handle / 2 }} />}
-            {!nested&&cornerHandles && selected.height !== 'auto' ? (['nw', 'ne', 'sw'] as const).map(corner =>
+            {(!nested||professional)&&<button type="button" aria-label="Resize element" disabled={dimensionsLocked} data-testid="resize-handle" onPointerDown={e => onHandleDown(e)} className="pointer-events-auto absolute cursor-nwse-resize rounded-full border-2 border-sky-500 bg-white" style={{ pointerEvents:dimensionsLocked?'none':undefined,width: handle, height: handle, right: -handle / 2, bottom: -handle / 2 }} />}
+            {(!nested||professional)&&cornerHandles && selected.height !== 'auto' ? (['nw', 'ne', 'sw'] as const).map(corner =>
               <button type="button" key={corner} aria-label={`Resize from ${{ nw: 'top left', ne: 'top right', sw: 'bottom left' }[corner]}`}
                 disabled={dimensionsLocked} data-testid={`resize-handle-${corner}`} onPointerDown={e => onHandleDown(e, corner)}
                 className="pointer-events-auto absolute rounded-full border-2 border-sky-500 bg-white"
-                style={{ width: handle, height: handle, cursor: corner + '-resize', [corner.startsWith('n') ? 'top' : 'bottom']: -handle / 2, [corner.endsWith('w') ? 'left' : 'right']: -handle / 2 }}/>
+                style={{ pointerEvents:dimensionsLocked?'none':undefined,width: handle, height: handle, cursor: corner + '-resize', [corner.startsWith('n') ? 'top' : 'bottom']: -handle / 2, [corner.endsWith('w') ? 'left' : 'right']: -handle / 2 }}/>
             ) : null}
             {(professional||!cornerHandles||selected.height==='auto')&&<>
               <button type="button" aria-label="Rotate element" data-testid="rotate-handle" onPointerDown={onRotateDown} className="pointer-events-auto absolute cursor-grab rounded-full border-2 border-sky-500 bg-white" style={{ width: handle, height: handle, left: `calc(50% - ${handle / 2}px)`, top: -(handle + (professional?6:14)) }} />

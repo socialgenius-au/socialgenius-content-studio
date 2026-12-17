@@ -209,6 +209,9 @@ def _check_elements(elements, path: str, ids: set[str], assets: set[int], errors
         if el.get("type") not in ELEMENT_TYPES:
             errors.append(f"{p}.type: unknown element type")
             continue
+        for key in ("dimensionsLocked", "maintainAspectRatio"):
+            if key in el and not isinstance(el[key], bool):
+                errors.append(f"{p}.{key}: must be boolean")
         if "depthEffect" in el:
             effect = el["depthEffect"]
             if not (isinstance(effect, dict)
