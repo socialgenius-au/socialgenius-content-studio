@@ -117,3 +117,51 @@ async def brand_identity_proposal(request: Request, body: brand_identity.BrandRe
     except ai.ProviderFailure as exc:
         raise HTTPException(502, str(exc)) from exc
     return {"proposal": proposal, "quota": await ai.quota_status(db,user.id)}
+
+
+from typing import Literal
+from pydantic import BaseModel, Field
+
+class MockupRequest(BaseModel):
+    scene: Literal["business card","brochure","website","social post"]
+    colours: list[str] = Field(min_length=3,max_length=3)
+
+@router.post("/brand-mockup")
+@limiter.limit("3/minute")
+async def brand_mockup(request: Request, body: MockupRequest, db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
+    import re
+    if not ai.configured() or not settings.POST_CREATOR_AI_IMAGE_ENABLED:
+        raise HTTPException(503,"Paid artwork generation is disabled.")
+    if any(not re.fullmatch(r"#[0-9a-fA-F]{6}",c) for c in body.colours):
+        raise HTTPException(422,"Use six-digit hex colours.")
+    scenes={
+        "business card":"Photorealistic premium product photograph, overhead flat lay of a single perfectly rectangular blank business card lying flat, parallel to image edges on a textured desk. The card is large and centered, ample blank area for graphic overlay.",
+        "brochure":"Photorealistic studio photograph of a closed blank brochure seen directly from overhead, parallel to image edges and centered on a neutral surface. Large flat blank cover, subtle shadows.",
+        "website":"Photorealistic frontal photograph of a desktop monitor showing a completely blank light screen, no interface, centered on a tasteful modern desk. Screen parallel to camera and fully visible.",
+        "social post":"Photorealistic front-facing smartphone with blank screen, centrally positioned on an elegant desktop, neutral styling, screen parallel to camera."
+    }
+    try:
+        await ai.reserve(db,user.id,True)
+    except ai.QuotaExceeded as exc:
+        raise HTTPException(429,str(exc)) from exc
+    plan=ai.PostPlan(layout="editorial",palette="olive",header="Mockup",headline="Brand preview",supporting="Blank product surface",cta="Preview",caption="Brand mockup",hashtags=[],image_prompt=scenes[body.scene]+" Use this colour direction: "+", ".join(body.colours)+". Do not include branding or typography.")
+    try:
+        png,usage=await ai.create_image(plan,"landscape")
+    except ai.ProviderFailure as exc:
+        raise HTTPException(502,str(exc)) from exc
+    folder=Path(settings.UPLOAD_DIR)/str(user.id)
+    folder.mkdir(parents=True,exist_ok=True)
+    filename=uuid4().hex+".png"
+    path=folder/filename
+    try:
+        async with aiofiles.open(path,"wb") as out:
+            await out.write(png)
+        row=Asset(user_id=user.id,original_filename="Brand mockup scene.png",stored_filename=filename,file_path=str(path),file_type="image",mime_type="image/png",file_size=len(png))
+        db.add(row)
+        await db.commit()
+        await db.refresh(row)
+    except Exception as exc:
+        await db.rollback()
+        path.unlink(missing_ok=True)
+        raise HTTPException(500,"Scene was generated but could not be saved. Check usage before retrying.") from exc
+    return {"asset":{"id":row.id,"file_path":row.file_path},"quota":await ai.quota_status(db,user.id)}
