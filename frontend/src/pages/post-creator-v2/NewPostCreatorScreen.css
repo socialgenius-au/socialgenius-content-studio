@@ -472,3 +472,12 @@
 @media(max-width:600px){.sg-ai-post-fields{grid-template-columns:1fr}}
 
 .sg-new-post.sg-creator-gold .sg-post-dialog .sg-ai-post-primary:not(:disabled) {background:#eac76a!important;color:#221a0c!important;border-color:#eac76a!important;}
+.sg-new-post.sg-creator-gold .sg-new-post-header .sg-new-post-ai {
+  background:linear-gradient(120deg,#e7c56b,#f3dc9c);
+  color:#21190c;
+  border-color:#e7c56b;
+}
+@media(max-width:1500px){
+  .sg-new-post.sg-creator-gold .sg-new-post-header {flex-wrap:wrap;gap:6px;padding-block:5px}
+  .sg-new-post.sg-creator-gold .sg-new-post-studio {display:none}
+}
