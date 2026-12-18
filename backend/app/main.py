@@ -67,6 +67,8 @@ async def lifespan(app: FastAPI):
         # table — see app/schema_patches.py's own docstring for exactly what this covers and why.
         await apply_additive_schema_patches(conn)
     await _seed_users()
+    from app.services.post_creator_client_bootstrap import seed_post_creator_client
+    await seed_post_creator_client()
     yield
     if settings.REDIS_URL:
         from app.services.queue import close_pool

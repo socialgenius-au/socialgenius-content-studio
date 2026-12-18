@@ -32,6 +32,7 @@ export const authApi = {
   login: (username: string, password: string) =>
     api.post('/auth/login', { username, password }),
   me: () => api.get('/auth/me'),
+  changePassword: (current_password:string,new_password:string)=>api.post('/auth/change-password',{current_password,new_password}),
   // Forgot Password / email verification. These never answer 401 (the interceptor above would treat that as an expired session).
   requestPasswordReset: (identifier: string) => api.post('/auth/password-reset/request', { identifier }),
   validateResetToken: (token: string) => api.post('/auth/password-reset/validate', { token }),

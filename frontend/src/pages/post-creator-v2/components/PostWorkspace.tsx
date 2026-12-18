@@ -1,4 +1,5 @@
 import { createPortal } from 'react-dom'
+import { useAuth } from '../../../contexts/AuthContext'
 import { editorReducer, initialState, type EditorAction } from '../../carousel-creator/editorState'
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { ArrowRight, CirclePlay, Crop, FolderOpen, Grid2X2, Image, Layers, LayoutTemplate, Lock, Maximize, Menu, Search, Shapes, SlidersHorizontal, Sparkles, StickyNote, Target, Type, Unlock, UploadCloud, X } from 'lucide-react'
@@ -487,6 +488,8 @@ function PostSizes({doc,onResize}:{doc:PostDocument;onResize:(d:PostDocument)=>v
 }
 
 export default function PostWorkspace({ onProjects, templateRevision = 0, onTemplateSelected, selectedTemplateId }: { onProjects?: () => void; templateRevision?: number; onTemplateSelected?: (value:{id:number;name:string}|null)=>void; selectedTemplateId?:number|null }) {
+  const {user}=useAuth()
+  const restricted=user?.role==='post_creator_client'
   const s = usePostSession()
   const {state,dispatch:rawDispatch,doc}=s
   const measured=useRef<Record<string,Box>>({})
@@ -744,7 +747,7 @@ export default function PostWorkspace({ onProjects, templateRevision = 0, onTemp
           {templateError && <button type="button" onClick={() => setRetry(v => v + 1)}>Retry loading</button>}
           {hasMore && !pageLoading && !templateError && filter === 'All' && <button ref={sentinel} type="button" className="sg-post-more" onClick={() => setOffset(v => v + TEMPLATE_BATCH)}>Load more templates</button>}
           {!pageLoading && !templateError && !matches.length && !saved.length && <p>No matching templates.</p>}
-          <a className="sg-post-more" href="/templates">See more templates <ArrowRight size={18}/></a>
+          {!restricted&&<a className="sg-post-more" href="/templates">See more templates <ArrowRight size={18}/></a>}
         </> : <div className="sg-post-library-content">
           {tool === 'Design' && designTab === 'Layouts' ? <div className="sg-post-layout-options">{LAYOUTS.map(layout => <button key={layout.id} type="button" onClick={() => dispatch({ type: 'applyLayout', layout: layout.id })}><LayoutTemplate size={18}/>{layout.label}</button>)}</div>
             : tool === 'Design' && designTab === 'Styles' ? <div className="sg-post-layout-options">{CAROUSEL_THEMES.map(style => <button type="button" key={style.id} onClick={() => {
@@ -753,7 +756,7 @@ export default function PostWorkspace({ onProjects, templateRevision = 0, onTemp
             }}><span style={{ background: style.background, borderColor: style.accent }}/>{style.label}</button>)}</div>
             : tool === 'Brand Kit' ? <BrandPanel kit={s.kit} missingKitId={s.missingKit} kits={s.kits} error={s.kitError} busy={s.kitBusy} report={s.kitReport} onChooseKit={id => void s.chooseKit(id)} onApply={s.applyKit} onDetach={() => void s.chooseKit(null)} onManage={() => window.open('/create-brief','_blank','noopener')} onAddLogo={logo => dispatch({ type: 'addPrepared', element: makeBrandLogo(logo) })} onAddName={name => dispatch({ type: 'addPrepared', element: makeBrandName(name, doc.format, theme) })}/>
             : tool === 'Apps' ? <PostSizes key={doc.format.width + 'x' + doc.format.height} doc={doc} onResize={d=>dispatch({type:"commitDoc",doc:d})}/>
-            : tool === 'AI Tools' ? <><ExternalCreativeAssistant page={page} doc={doc} onApply={p=>{dispatch({type:'commitDoc',doc:touch({...doc,pages:doc.pages.map(q=>q.id===p.id?p:q)}),activeSlideId:p.id,selectIds:[]});setNotice('ChatGPT enhancements applied.')}}/><PromptImageCreator ratio={doc.format.width+':'+doc.format.height} onInsert={async file=>{const asset=(await uploadApi.upload(file)).data as Asset;dispatch({type:'addPrepared',element:makeImage({name:'AI artwork',source:{kind:'asset',assetId:asset.id,url:storedUrlFor(asset)},origin:'ai_generated'})});setNotice('AI image added to canvas.')}}/><details open><summary style={{cursor:'pointer',padding:'10px 4px',fontWeight:600}}>Creative Intelligence — Show / Hide</summary><LocalCreative key={doc.format.width+'x'+doc.format.height} doc={doc} onApply={p=>{dispatch({type:'commitDoc',doc:touch({...doc,pages:[p]}),activeSlideId:p.id,selectIds:[]});setNotice('Creative alternative applied.')}}/></details><details><summary style={{cursor:'pointer',padding:'10px 4px',fontWeight:600}}>Optional ChatGPT artwork import</summary><CreativeStudio ratio={doc.format.width+':'+doc.format.height} onImport={async (file,layout)=>{
+            : tool === 'AI Tools' ? <><ExternalCreativeAssistant page={page} doc={doc} onApply={p=>{dispatch({type:'commitDoc',doc:touch({...doc,pages:doc.pages.map(q=>q.id===p.id?p:q)}),activeSlideId:p.id,selectIds:[]});setNotice('ChatGPT enhancements applied.')}}/>{!restricted&&<PromptImageCreator ratio={doc.format.width+':'+doc.format.height} onInsert={async file=>{const asset=(await uploadApi.upload(file)).data as Asset;dispatch({type:'addPrepared',element:makeImage({name:'AI artwork',source:{kind:'asset',assetId:asset.id,url:storedUrlFor(asset)},origin:'ai_generated'})});setNotice('AI image added to canvas.')}}/>}<details open><summary style={{cursor:'pointer',padding:'10px 4px',fontWeight:600}}>Creative Intelligence — Show / Hide</summary><LocalCreative key={doc.format.width+'x'+doc.format.height} doc={doc} onApply={p=>{dispatch({type:'commitDoc',doc:touch({...doc,pages:[p]}),activeSlideId:p.id,selectIds:[]});setNotice('Creative alternative applied.')}}/></details><details><summary style={{cursor:'pointer',padding:'10px 4px',fontWeight:600}}>Optional ChatGPT artwork import</summary><CreativeStudio ratio={doc.format.width+':'+doc.format.height} onImport={async (file,layout)=>{
               const parsed = JSON.parse(layout.trim().replace(/^\x60\x60\x60(?:json)?\s*/i,'').replace(/\s*\x60\x60\x60$/,''))
               if (!Array.isArray(parsed.layers) || parsed.layers.length<1 || parsed.layers.length>12) throw new Error('Layout must contain 1–12 text layers.')
               const layers = parsed.layers.map((v: Record<string,unknown>)=>{

@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { useAuth } from '../../contexts/AuthContext'
 import { brandKitsApi, carouselsApi, libraryItemsApi } from '../../api/client'
 import { createHttpBrandKitStore, type BrandKitStore } from '../../lib/carousel/assetsStore'
 import { createHttpLibraryStore, type LibraryStore } from '../../lib/carousel/libraryStore'
@@ -16,7 +17,8 @@ export interface PostCreatorV2Props {
 
 export default function PostCreatorV2({ server: serverProp, storage: storageProp, brandStore: brandProp, libraryStore: libraryProp }: PostCreatorV2Props = {}) {
   const server = useMemo(() => serverProp ?? createHttpCarouselServer(carouselsApi), [serverProp])
-  const storage = useMemo(() => storageProp === undefined ? browserStorage() : storageProp, [storageProp])
+  const {user}=useAuth()
+  const storage = useMemo(() => {if(storageProp!==undefined)return storageProp;const s=browserStorage();if(!s||user?.role!=='post_creator_client')return s;const prefix='sg.client.'+user.id+'.';return {getItem:(k:string)=>s.getItem(prefix+k),setItem:(k:string,v:string)=>s.setItem(prefix+k,v),removeItem:(k:string)=>s.removeItem(prefix+k)}}, [storageProp,user?.id,user?.role])
   const brandStore = useMemo(() => brandProp ?? createHttpBrandKitStore(brandKitsApi), [brandProp])
   const libraryStore = useMemo(() => libraryProp ?? createHttpLibraryStore(libraryItemsApi), [libraryProp])
   return <PostFormatProvider>

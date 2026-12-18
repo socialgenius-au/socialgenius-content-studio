@@ -26,7 +26,7 @@ async def ws_job_updates(websocket: WebSocket, job_id: int) -> None:
         # Same session rule as HTTP (app/deps.py): the account must be active and the token must carry its current token_version,
         # so a password reset also closes the door on websocket connections opened with an old token.
         user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
-        if not user or not user.is_active or int(payload.get("tv", 0)) != user.token_version:
+        if not user or not user.is_active or user.role == 'post_creator_client' or int(payload.get("tv", 0)) != user.token_version:
             await websocket.close(code=4001)
             return
 

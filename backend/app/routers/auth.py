@@ -34,3 +34,25 @@ async def login(request: Request, body: LoginRequest, db: AsyncSession = Depends
 @router.get("/me")
 async def me(user: User = Depends(current_user)):
     return {"id": user.id, "username": user.username, "email": user.email, "role": user.role}
+
+
+from pydantic import BaseModel, Field
+from app.services.auth import hash_password
+
+class ChangePassword(BaseModel):
+    current_password: str = Field(min_length=1, max_length=72)
+    new_password: str = Field(min_length=12, max_length=72)
+
+@router.post("/change-password")
+@limiter.limit("5/minute")
+async def change_password(request: Request, body: ChangePassword, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    if len(body.new_password.encode("utf-8")) > 72:
+        raise HTTPException(422, "Password must be at most 72 UTF-8 bytes.")
+    if not verify_password(body.current_password, user.hashed_password):
+        raise HTTPException(400, "Current password is incorrect.")
+    if body.new_password == body.current_password or user.username.lower() in body.new_password.lower():
+        raise HTTPException(422, "Choose a different password, without your username.")
+    user.hashed_password = hash_password(body.new_password)
+    user.token_version += 1
+    await db.commit()
+    return {"message": "Password changed. Sign in again."}

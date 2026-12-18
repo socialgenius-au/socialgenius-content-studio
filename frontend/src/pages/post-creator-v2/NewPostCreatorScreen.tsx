@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Bell, Check, ChevronDown, Cloud, Copy, Download, FolderOpen, Image, Layers, Play, Plus, Redo2, Star, Undo2, Sparkles } from 'lucide-react'
-import { carouselTemplatesApi } from '../../api/client'
+import { authApi, carouselTemplatesApi } from '../../api/client'
 import { useAuth } from '../../contexts/AuthContext'
 import type { CarouselServer, ServerCarousel, ServerCarouselSummary } from '../../lib/carousel/serverStore'
 import type { KeyValueStorage } from '../../lib/carousel/storage'
@@ -73,12 +73,16 @@ function ProjectList({ server, onCreate, onOpen, onDuplicate }: { server: Carous
 }
 
 function Wordmark() {
-  return <a className="sg-new-post-brand" href="/dashboard"><img src={postBrandMark} alt=""/><span><strong>Social Genius</strong><small>The Positioning People</small></span></a>
+  const {user}=useAuth()
+  return <a className="sg-new-post-brand" href={user?.role==='post_creator_client'?'/post-creator-v2':'/dashboard'}><img src={postBrandMark} alt=""/><span><strong>Social Genius</strong><small>The Positioning People</small></span></a>
 }
 
 function Editor({ server, brandStore, onCreate, onOpen }: { brandStore:BrandKitStore;server: CarouselServer; onCreate: () => Promise<void>; onOpen: (id: string) => Promise<void> }) {
   const s = usePostSession()
   const { user, logout } = useAuth()
+  const restricted=user?.role==='post_creator_client'
+  const [oldPassword,setOldPassword]=useState(''),[newPassword,setNewPassword]=useState(''),[passwordMessage,setPasswordMessage]=useState(''),[passwordBusy,setPasswordBusy]=useState(false)
+  const changePassword=async()=>{setPasswordBusy(true);setPasswordMessage('');try{if(!await s.saveNow()||(strategy.ready&&!await strategy.save()))throw Error('Save your work before changing your password.');await authApi.changePassword(oldPassword,newPassword);logout()}catch(e){const detail=(e as {response?:{data?:{detail?:unknown}}})?.response?.data?.detail;setPasswordMessage(typeof detail==='string'?detail:e instanceof Error?e.message:'Password could not be changed.')}finally{setPasswordBusy(false)}}
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [aiBusy,setAiBusy]=useState(false)
   const strategy=useStrategyRoom(server)
@@ -241,12 +245,12 @@ function Editor({ server, brandStore, onCreate, onOpen }: { brandStore:BrandKitS
   return <div className="sg-new-post sg-creator-gold">
     <header className="sg-new-post-header">
       <Wordmark/>
-      <a className="sg-new-post-studio" href="/dashboard"><Play size={23}/> Content Studio</a>
+      {restricted?<span className="sg-new-post-studio">Post Creator workspace</span>:<a className="sg-new-post-studio" href="/dashboard"><Play size={23}/> Content Studio</a>}
       <div className="sg-post-header-menu" ref={mode}>
         <button type="button" aria-label="Creator mode" aria-expanded={modeOpen} onClick={() => setModeOpen(value => !value)}><Image size={21}/> Post Creator <ChevronDown size={17}/></button>
         {modeOpen && <div className="sg-post-mode-options">
           <button type="button" onClick={() => setModeOpen(false)}><Image size={20}/> <span><strong>Post Creator</strong> (Single Design)</span><Check size={18}/></button>
-          <a href="/carousel-creator"><Layers size={20}/> <span><strong>Carousel Creator</strong> (Multi-Slide Design)</span></a>
+          {!restricted&&<a href="/carousel-creator"><Layers size={20}/> <span><strong>Carousel Creator</strong> (Multi-Slide Design)</span></a>}
         </div>}
       </div>
       <button type="button" className="sg-new-post-ai" onClick={()=>{setPlanned(null);setPlannedKit(null);setDialog('ai')}}><Sparkles size={18}/> Create with ChatGPT</button>
@@ -336,7 +340,7 @@ function Editor({ server, brandStore, onCreate, onOpen }: { brandStore:BrandKitS
       <label>Add existing industry<select value="" onChange={e => { const v = e.target.value; if (v) setTemplateIndustries(old => Array.from(new Set([...old.split(',').map(x => x.trim()).filter(Boolean), v])).join(', ').slice(0,180)) }}><option value="">Select industry…</option>{Array.from(new Set(['Restaurants','Retail','Beauty','Construction','Automotive','Accommodation', ...knownIndustries])).map(v => <option key={v}>{v}</option>)}</select></label>
       <label>Searchable tags (optional)<input maxLength={240} value={templateTags} onChange={e => setTemplateTags(e.target.value)} placeholder="Desire, sophistication, dramatic lighting"/></label>
       <label>Add existing creative tag<select value="" onChange={e => { const v = e.target.value; if (v) setTemplateTags(old => Array.from(new Set([...old.split(',').map(x => x.trim()).filter(Boolean), v])).join(', ').slice(0,240)) }}><option value="">Select tag…</option>{Array.from(new Set(['Attention','Curiosity','Surprise','Visual attraction','Memorability','Desire','Happiness','Belonging','Aspiration','Empathy','Sophistication','Authority','Authenticity','Approachability','Differentiation','Quality','Affordability','Exclusivity','Trust','Reassurance','Clarity','Simplicity','Education','Problem recognition','Solution confidence','Urgency','Scarcity','Incentive','Engagement','Conversion', ...knownTags])).map(v => <option key={v}>{v}</option>)}</select></label>
-      <label><input type="checkbox" checked={shareMaster} onChange={e => setShareMaster(e.target.checked)}/> Publish to shared staff library</label>
+      {!restricted&&<label><input type="checkbox" checked={shareMaster} onChange={e => setShareMaster(e.target.checked)}/> Publish to shared staff library</label>}
       {shareMaster && <p>Publishing shares referenced uploaded images with authorised staff. Only use company-approved reusable artwork; remove private client Brand Kits and logos first.</p>}
       <p>Only the currently selected page is saved as a Post Creator template. Use Carousel Creator to save multi-page templates.</p><p>Classification helps discovery only. Templates remain available across industries.</p>
       {nameConflict.length > 0 && <section role="alert" aria-label="Template already exists">
@@ -348,7 +352,7 @@ function Editor({ server, brandStore, onCreate, onOpen }: { brandStore:BrandKitS
       </section>}
       <button className="sg-post-dialog-primary" type="submit" disabled={busy || !templateName.trim() || nameConflict.length > 0}>{busy ? 'Saving…' : 'Save template'}</button>
     </form></PostDialog>}
-    {dialog === 'account' && <PostDialog title="Account" onClose={() => setDialog(null)}><p>{user?.username}</p><button className="sg-post-dialog-primary" type="button" onClick={() => void s.saveNow().then(ok => {
+    {dialog === 'account' && <PostDialog title="Account" onClose={() => setDialog(null)}><p>{user?.username}</p>{restricted&&<><p>Post Creator client · private workspace</p><label>Current password<input type="password" autoComplete="current-password" value={oldPassword} onChange={e=>setOldPassword(e.target.value)}/></label><label>New password (at least 12 characters)<input type="password" autoComplete="new-password" value={newPassword} onChange={e=>setNewPassword(e.target.value)}/></label><button type="button" disabled={passwordBusy||!oldPassword||newPassword.length<12} onClick={()=>void changePassword()}>Change password</button>{passwordMessage&&<p role="alert">{passwordMessage}</p>}</>}<button className="sg-post-dialog-primary" type="button" onClick={() => void Promise.all([s.saveNow(),strategy.ready?strategy.save():Promise.resolve(true)]).then(results => {const ok=results.every(Boolean);
       if (ok) logout()
       else { setDialog(null); setNotice('Save this project before signing out.') }
     })}>Sign out</button></PostDialog>}
@@ -358,6 +362,8 @@ function Editor({ server, brandStore, onCreate, onOpen }: { brandStore:BrandKitS
 
 export default function NewPostCreatorScreen({ server, storage, brandStore, libraryStore }: Props) {
   const { canvas } = usePostFormat()
+  const {user}=useAuth()
+  const lastDraftKey=user?.role==='post_creator_client'?'sg-last-post-draft:'+user.id:'sg-last-post-draft'
   const [opened, setOpened] = useState<OpenedPost | null>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
@@ -368,7 +374,7 @@ export default function NewPostCreatorScreen({ server, storage, brandStore, libr
 
   const open = useCallback((c: ServerCarousel, restored?: UnsyncedRecord) => {
     setOpened({ id: c.id, doc: restored?.document ?? c.document, themeId: restored?.themeId ?? c.themeId, activeSlideId: restored?.activeSlideId ?? c.activeSlideId, version: restored?.baseVersion ?? c.version, nonce: ++nonce.current, recovered: !!restored })
-    sessionStorage.setItem('sg-last-post-draft', c.id)
+    sessionStorage.setItem(lastDraftKey, c.id)
     const url = new URL(window.location.href)
     url.searchParams.set('draft', c.id)
     url.searchParams.delete('fromBrief')
@@ -376,7 +382,7 @@ export default function NewPostCreatorScreen({ server, storage, brandStore, libr
     window.history.replaceState(null, '', url)
     setRecovery(null)
     setProjects(false)
-  }, [])
+  }, [lastDraftKey])
 
   const load = useCallback(async (id: string) => {
     const carousel = await server.get(id)
@@ -416,7 +422,7 @@ export default function NewPostCreatorScreen({ server, storage, brandStore, libr
     if (started.current) return
     started.current = true
     const q = new URLSearchParams(window.location.search)
-    const id = q.get('draft') || (q.get('fromBrief') === '1' || q.has('template') ? null : sessionStorage.getItem('sg-last-post-draft'))
+    const id = q.get('draft') || (q.get('fromBrief') === '1' || q.has('template') ? null : sessionStorage.getItem(lastDraftKey))
     void (id ? load(id) : create(true))
       .catch(e => setError(e instanceof Error ? e.message : 'Could not load project.'))
       .finally(() => setLoading(false))

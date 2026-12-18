@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { Suspense, lazy, type ReactNode } from 'react'
 import { AuthProvider, useAuth } from './contexts/AuthContext'
 import { ThemeProvider } from './contexts/ThemeContext'
@@ -79,6 +79,8 @@ function PageFallback() {
 
 function AppRoutes() {
   const { user, loading } = useAuth()
+  const location = useLocation()
+  if (user?.role === 'post_creator_client' && location.pathname.replace(/\/$/, '') !== '/post-creator-v2') return <Navigate to="/post-creator-v2" replace />
 
   // Public recovery routes must render even if the backend is unavailable.
   // Protected routes retain their own RequireAuth loading guard.
