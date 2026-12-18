@@ -103,6 +103,7 @@ export interface StageCanvasProps {
   dimensionsLocked?: boolean
   zoomFactor?: number
   fitHeight?: boolean
+  safeArea?: {top:number;bottom:number;left:number;right:number}
   cornerHandles?: boolean
   /** Contextual font preview is enabled by the Post Creator workspace. */
   fontTools?: boolean
@@ -122,7 +123,7 @@ export interface StageCanvasProps {
   dispatch: Dispatch<EditorAction>
 }
 
-export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap = true, professional=false, slideSelected=false, onSelectSlide, onSelectObject, onMeasure, snapOptions=defaultSnapOptions, aspectLocked=false,dimensionsLocked=false, zoomFactor = 1, fitHeight = false, cornerHandles = false, fontTools = false, colourTools = false, colourPanelOpen = false, gradientPanelOpen = false, texturePanelOpen = false, patternPanelOpen=false, onClosePatterns, framePanelOpen=false, onCloseFrames, depthPanelOpen = false, onCloseDepth, onCloseGradients, onCloseTextures, dispatch }: StageCanvasProps) {
+export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap = true, professional=false, slideSelected=false, onSelectSlide, onSelectObject, onMeasure, snapOptions=defaultSnapOptions, aspectLocked=false,dimensionsLocked=false, zoomFactor = 1, fitHeight = false, safeArea, cornerHandles = false, fontTools = false, colourTools = false, colourPanelOpen = false, gradientPanelOpen = false, texturePanelOpen = false, patternPanelOpen=false, onClosePatterns, framePanelOpen=false, onCloseFrames, depthPanelOpen = false, onCloseDepth, onCloseGradients, onCloseTextures, dispatch }: StageCanvasProps) {
   const stageRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLDivElement>(null)
   const drag = useRef<Drag | null>(null)
@@ -460,6 +461,7 @@ export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap
         onLostPointerCapture={endDrag}
       >
         <SlideView doc={displayedDoc} pageId={pageId} style={{ width: '100%', height: '100%', aspectRatio: 'auto' }} />
+        {safeArea&&<div aria-hidden data-testid="platform-safe-area" style={{position:"absolute",inset:`${safeArea.top*100}% ${safeArea.right*100}% ${safeArea.bottom*100}% ${safeArea.left*100}%`,border:"1px dashed #E5B96B",pointerEvents:"none"}}/>}
         {editing && (()=>{const el=findElementDeep(page.elements,editing);if(el?.type!=='text')return null;return <textarea autoFocus aria-label="Edit text on canvas" value={draft} onChange={e=>setDraft(e.target.value)} onPointerDown={e=>e.stopPropagation()} onKeyDown={e=>{e.stopPropagation();if(e.key==='Escape'){cancelEdit.current=true;setEditing(null)}else if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.currentTarget.blur()}}} onBlur={()=>{if(!cancelEdit.current&&draft!==el.content)dispatch({type:'updateElement',id:el.id,patch:{content:draft} as ElementPatch});setEditing(null)}} style={{position:'absolute',zIndex:50,left:(outlines.find(o=>o.id===el.id)?.x??el.x*box.w),top:(outlines.find(o=>o.id===el.id)?.y??el.y*box.h),width:Math.max(50,outlines.find(o=>o.id===el.id)?.w??el.width*box.w),minHeight:Math.max(32,typeof el.height==='number'?el.height*box.h:el.style.fontSize*Math.min(box.w,box.h)*2),fontSize:el.style.fontSize*Math.min(box.w,box.h),fontWeight:el.style.fontWeight,textAlign:el.style.align,background:'#211d17',color:'#fff5e5',border:'2px solid #d6aa58',resize:'vertical',userSelect:'text'}}/>})()}
         {professional&&slideSelected&&<div data-testid="slide-selection" className="pointer-events-none absolute inset-0" style={{border:'1px solid #d6aa58'}}/>}
         {marquee&&<div data-testid="marquee" className="pointer-events-none absolute border border-sky-400 bg-sky-400/15" style={{left:marquee.x*box.w,top:marquee.y*box.h,width:marquee.w*box.w,height:marquee.h*box.h}}/>}

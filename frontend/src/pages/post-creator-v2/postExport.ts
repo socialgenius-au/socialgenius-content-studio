@@ -1,9 +1,10 @@
-// Finished-post export for several platforms at once. Reuses the Carousel Creator's resize (every layer kept, re-laid out) and its exporter, so a file here is drawn exactly like a normal export.
+// Finished-post export for several platforms at once. Reuses the platform-safe composition fit (every layer kept in proportion) and its exporter, so a file here is drawn exactly like a normal export.
 import type { DocumentFormat, PostDocument } from '../../lib/postDocument'
-import { formatFor, resizeDocument } from '../../lib/carousel/formats'
+import { formatFor } from '../../lib/carousel/formats'
 import { exportSlide, slug, type ExportFile, type ExportOptions, type RasterBackend } from '../../lib/carousel/exporter'
 import { buildZip } from '../../lib/carousel/zip'
 import { postCreatorFormats } from './format/formatState'
+import { platformDocumentForFormat } from './platformPreview'
 
 /** The concrete size used for another platform: the same-named format if that platform has one (e.g. feed_portrait), otherwise its first fixed-size post format. */
 export function targetFormatFor(platformKey: string, preferredFormatKey: string): DocumentFormat | null {
@@ -26,7 +27,7 @@ export async function exportForPlatforms(doc: PostDocument, platformKeys: string
   const targets = platformExports(doc, platformKeys)
   for (const t of targets) {
     if (o.signal?.aborted) { const e = new Error('Export cancelled'); e.name = 'AbortError'; throw e }
-    const resized = resizeDocument(doc, t.format, 'fit')
+    const resized = platformDocumentForFormat(doc,t.format,o.tokens)
     const f = await exportSlide(resized, 0, 'png', backend, o)
     files.push({ ...f, name: `${base}-${t.platformKey}-${t.format.formatKey}.png` })
     o.onProgress?.(files.length, targets.length + 1)

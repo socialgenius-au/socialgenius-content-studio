@@ -11,7 +11,7 @@ import { templateDocumentFrom } from '../../lib/carousel/templates'
 import { BrandTokensContext } from '../../lib/carousel/brandContext'
 import { discardUnsynced, planRecovery, type UnsyncedRecord } from '../../lib/carousel/syncEngine'
 import type { LibraryStore } from '../../lib/carousel/libraryStore'
-import { allFormatOptions, resizeDocument, sameFormat } from '../../lib/carousel/formats'
+import { allFormatOptions, sameFormat } from '../../lib/carousel/formats'
 import { browserBackend, downloadBytes } from '../../lib/carousel/browserBackend'
 import { exportAllSlidesZip, exportSlide, exportPdf } from '../../lib/carousel/exporter'
 import { withMediaToken } from '../../api/mediaAccess'
@@ -23,6 +23,7 @@ import { createPostDocument, emptyBrief } from './workflow'
 import { illustratedPage, illustratedTemplates, postBrandMark, withIllustratedStarter } from './illustratedTemplates'
 import { PostSessionProvider, usePostSession, type OpenedPost } from './session'
 import PostWorkspace from './components/PostWorkspace'
+import { platformDocumentForFormat, previewPlatforms } from './platformPreview'
 import AiPostCreator from './components/AiPostCreator'
 import { touch } from '../../lib/carousel/ops'
 import type { PostDocument } from '../../lib/postDocument'
@@ -110,9 +111,9 @@ function Editor({ server, onCreate, onOpen }: { server: CarouselServer; onCreate
   }
   const [busy, setBusy] = useState(false)
   const formats = allFormatOptions()
-  const recommended = ['Instagram','Facebook','TikTok','LinkedIn','X'].flatMap(platform=>{
+  const recommended = previewPlatforms.flatMap(platform=>{
     const options=formats.filter(f=>f.platformLabel.toLowerCase()===platform.toLowerCase())
-    const ratio=platform==='Instagram'?'4:5':platform==='TikTok'?'9:16':platform==='X'?'16:9':'1:1'
+    const ratio=platform==='Instagram'?'4:5':platform==='TikTok'?'9:16':platform==='X'||platform==='YouTube'?'16:9':platform==='Pinterest'?'2:3':platform==='Google Business Profile'?'4:3':'1:1'
     const f=options.find(p=>p.ratio===ratio&&/feed|photo|post/i.test(p.label)&&!/story|reel|video|cover|profile/i.test(p.label))??options.find(p=>p.ratio===ratio)??options[0]
     return f?[f]:[]
   })
@@ -124,8 +125,8 @@ function Editor({ server, onCreate, onOpen }: { server: CarouselServer; onCreate
   const formatKey = (f: {platformKey:string;formatKey:string}) => f.platformKey+'/'+f.formatKey
   const chosen = formats.filter(f=>targets.includes(formatKey(f)))
   const previewFormat = formats.find(f=>formatKey(f)===previewKey)
-  const previewDoc = previewFormat ? resizeDocument(s.doc,previewFormat,'fit') : s.doc
-  const variants = chosen.length ? chosen.map(f=>({label:f.platformLabel+' '+f.label,doc:resizeDocument(s.doc,f,'fit')})) : [{label:'Current format',doc:s.doc}]
+  const previewDoc = previewFormat ? platformDocumentForFormat(s.doc,previewFormat,s.tokens) : s.doc
+  const variants = chosen.length ? chosen.map(f=>({label:f.platformLabel+' '+f.label,doc:platformDocumentForFormat(s.doc,f,s.tokens)})) : [{label:'Current format',doc:s.doc}]
   const printDesign = async () => {
     setBusy(true)
     try {
@@ -141,7 +142,7 @@ function Editor({ server, onCreate, onOpen }: { server: CarouselServer; onCreate
     try {
       for(const v of variants){
         if(action==='project'){
-          if(sameFormat(v.doc.format,s.doc.format)){if(!await s.saveNow())throw new Error('Current project not saved.')}
+          if(sameFormat(v.doc.format,s.doc.format)&&v.doc.pages.every((p,i)=>p===s.doc.pages[i])){if(!await s.saveNow())throw new Error('Current project not saved.')}
           else await server.create({...v.doc,id:crypto.randomUUID(),title:(s.doc.title+' – '+v.label).slice(0,80)},{themeId:s.state.themeId})
         }else{
           const options={tokens:s.tokens,resolveUrl:withMediaToken,fileBase:(s.doc.title+'-'+v.label).replace(/[^a-z0-9_-]/gi,'-')}
@@ -270,10 +271,10 @@ function Editor({ server, onCreate, onOpen }: { server: CarouselServer; onCreate
       </div>
       <p>Simulated placement · {previewDoc.format.width} × {previewDoc.format.height}</p>
       <button type="button" disabled={previewPage===0} onClick={()=>setPreviewPage(v=>v-1)}>Previous</button> <button type="button" disabled={previewPage>=previewDoc.pages.length-1} onClick={()=>setPreviewPage(v=>v+1)}>Next</button>
-      {previewFormat&&<button type="button" onClick={()=>{s.dispatch({type:'commitDoc',doc:previewDoc});setDialog(null)}}>Apply this format to editor</button>}
+      {previewFormat&&<button type="button" onClick={()=>{s.dispatch({type:'commitDoc',doc:touch(previewDoc)});setDialog(null)}}>Apply this format to editor</button>}
     </PostDialog>}
     {dialog === 'platforms' && <PostDialog title="Save or export platform versions" onClose={()=>setDialog(null)}>
-      <p>Select placements, or leave all unchecked to save the current format. Fit preserves proportions; review each version before publishing.</p>
+      <p>Select placements, or leave all unchecked to save the current format. Auto-fit preserves proportions and suggested safe margins; review each version before publishing.</p>
       <div style={{maxHeight:300,overflow:'auto'}}>{recommended.map(f=><label key={formatKey(f)} style={{display:'flex',gap:8,alignItems:'center'}}><input type="checkbox" checked={targets.includes(formatKey(f))} onChange={e=>setTargets(old=>e.target.checked?[...old,formatKey(f)]:old.filter(k=>k!==formatKey(f)))}/>{f.platformLabel} · {f.label} · {f.width} × {f.height}</label>)}<details><summary>Advanced sizes</summary>{advancedFormats.map(f=><label key={formatKey(f)} style={{display:'flex',gap:8,alignItems:'center'}}><input type="checkbox" checked={targets.includes(formatKey(f))} onChange={e=>setTargets(old=>e.target.checked?[...old,formatKey(f)]:old.filter(k=>k!==formatKey(f)))}/>{f.platformLabel} · {f.label} · {f.width} × {f.height}</label>)}</details></div>
       <button type="button" disabled={busy} onClick={()=>void saveVariants('project')}>Save editable project versions</button>
       <button type="button" disabled={busy} onClick={()=>void saveVariants('export')}>Download ready-to-post versions</button>
