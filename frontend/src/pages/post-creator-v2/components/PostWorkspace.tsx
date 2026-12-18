@@ -26,6 +26,7 @@ import { usePostSession } from '../session'
 import {TextRoleEditor,FontCombinationPicker} from './TextRoleEditor'
 import PostImageProperties, { type ImagePanel } from './PostImageProperties'
 import './PostWorkspace.css'
+import { adaptPreview } from '../platformPreview'
 
 const tools = [
   { label: 'Design', Icon: LayoutTemplate }, { label: 'Elements', Icon: Shapes }, { label: 'Text', Icon: Type },
@@ -69,38 +70,6 @@ const propertyTabs = ['Edit', 'Effects', 'Animate'] as const
 const creativeObjectives = ['Attention','Curiosity','Surprise','Visual attraction','Memorability','Desire','Happiness','Belonging','Aspiration','Empathy','Sophistication','Authority','Authenticity','Approachability','Differentiation','Quality','Affordability','Exclusivity','Trust','Reassurance','Clarity','Simplicity','Education','Problem recognition','Solution confidence','Urgency','Scarcity','Incentive','Engagement','Conversion']
 const creativeTechniques = ['Typography','Colour','Shapes','Composition','Scale','Perspective','Lighting','Focus','Texture','Atmosphere','Depth','Space','Movement','Information graphics','Storytelling']
 
-function adaptPreview(doc:PostDocument,platform:string):PostDocument {
-    const target=platform==='TikTok'?'9:16':platform==='Instagram'?'4:5':platform==='X'?'16:9':'1:1'
-    const option=allFormatOptions().find(o=>o.platformLabel.toLowerCase()===platform.toLowerCase()&&o.ratio===target)
-    const dims=platform==='TikTok'?[1080,1920]:platform==='Instagram'?[1080,1350]:platform==='X'?[1600,900]:[1080,1080]
-    const format=option?{platformKey:option.platformKey,formatKey:option.formatKey,width:option.width,height:option.height,ratio:option.ratio}:customFormat(dims[0],dims[1])
-    const resized=resizeDocument(doc,format,'fit')
-    const top=platform==='TikTok'?.10:.04,bottom=platform==='TikTok'?.20:.04,right=platform==='TikTok'?.16:.05
-    return {...resized,pages:resized.pages.map(p=>{
-      const masterPage=doc.pages.find(q=>q.id===p.id)
-      const hero=masterPage?.elements.find(e=>e.type==='image'&&e.visible&&e.width>=.95&&typeof e.height==='number'&&e.height>=.95)
-      // Preserve the complete hero photograph; extend the canvas with a darkened cover of the same image.
-      const background:PostPage['background']=hero?.type==='image'?{kind:'image',source:hero.source,fit:'cover',focal:hero.focal,adjust:{...hero.adjust,blur:.035,brightness:48},overlay:{color:'#17110C',opacity:.48}}:p.background
-      const elements=p.elements.map(e=>{
-      const original=doc.pages.find(q=>q.id===p.id)?.elements.find(q=>q.id===e.id)
-      if(!original||original.locked)return e
-      if(e.type==='image'&&original.type==='image'&&original.width>=.95&&typeof original.height==='number'&&original.height>=.95)return {...e,fit:'contain' as const}
-      if(e.type==='text'||e.type==='shape'&&e.name.startsWith('Professional scrim · ')){
-        const width=Math.min(original.width,1-.05-right)
-        const height=e.height==='auto'?Math.max(.04,e.type==='text'?e.style.fontSize*2: .08):e.height
-        return {...e,width,x:Math.max(.05,Math.min(original.x,1-right-width)),y:Math.max(top,Math.min(top+original.y*(1-top-bottom),1-bottom-height))}
-      }
-      return e
-    });
-    const ctx=document.createElement('canvas').getContext('2d'); const short=Math.min(format.width,format.height)
-    const texts=elements.filter(e=>e.type==='text'&&e.visible&&!e.locked&&!e.dynamic&&e.rotation===0).sort((a,b)=>a.y-b.y)
-    const heights=new Map<string,number>();
-    for(const e of texts){if(e.type!=='text')continue;const font=typeof e.style.fontFamily==='string'?e.style.fontFamily:e.style.fontFamily.fallback;const size=e.style.fontSize*short; if(ctx)ctx.font=e.style.fontWeight+' '+size+'px '+JSON.stringify(font);const lines=e.content.split('\n').reduce((n,line)=>n+Math.max(1,Math.ceil((ctx?.measureText(line).width??line.length*size*.6)/(e.width*format.width*.85))),0);heights.set(e.id,Math.max(typeof e.height==='number'?e.height:0,lines*size*Math.max(1.2,e.style.lineHeight)/format.height+.012))}
-    const gap=.012,available=1-top-bottom;const total=texts.reduce((n,e)=>n+(heights.get(e.id)??0),0);const scale=Math.min(1,Math.max(.1,(available-gap*Math.max(0,texts.length-1))/Math.max(total,.001)));let cursor=top;
-    const placed=new Map<string,{y:number;h:number}>();for(let i=0;i<texts.length;i++){const e=texts[i];const h=(heights.get(e.id)??0)*scale;const remaining=texts.slice(i+1).reduce((n,v)=>n+(heights.get(v.id)??0)*scale+gap,0);const y=Math.max(cursor,Math.min(e.y,1-bottom-h-remaining));placed.set(e.id,{y,h});cursor=y+h+gap}
-    return {...p,background,elements:elements.map(e=>{const pos=placed.get(e.id);if(e.type==='text'&&pos)return {...e,y:pos.y,height:'auto' as const,style:{...e.style,fontSize:e.style.fontSize*scale,...(hero?{shadow:{color:'#000000',blur:.006,offsetX:0,offsetY:.002}}:{})}};if(e.type==='shape'&&e.name.startsWith('Professional scrim · ')&&!e.locked){const id=e.name.slice('Professional scrim · '.length);const t=placed.get(id);if(t)return {...e,y:Math.max(0,t.y-.015),height:Math.min(1-Math.max(0,t.y-.015),t.h+.03)}}return e})}
-    })}
-}
 
 type PlatformSnapshot = Pick<PostDocument,'format'|'pages'>
 type PlatformSnapshots = Record<string,PlatformSnapshot>
@@ -178,13 +147,13 @@ function ProfessionalPreview({doc,page,onApply,onAdapt}:{doc:PostDocument;page:P
   return <div style={{display:'grid',gap:10}}>
     <strong>Mobile platform preview</strong><button type="button" onClick={()=>setExpanded(true)}>Expand &amp; Edit</button>{expanded&&<ExpandedPreview doc={adapted} master={doc} pageId={page.id} platform={platform} onClose={()=>setExpanded(false)} onSave={(d,p)=>{onAdapt(saveVersions(doc,d));setRegenerate(false);setPlatform(p);setExpanded(false)}}/>}
     <select value={platform} onChange={e=>{setRegenerate(false);setPlatform(e.target.value)}}>{['Instagram','Facebook','TikTok','LinkedIn','X'].map(p=><option key={p}>{p}</option>)}</select>
-    <small>Adapted format {target} · {adapted.format.width} × {adapted.format.height}. Master canvas remains unchanged. {savedVersions(doc)[platform]?'Saved version':'Unsaved preview'}.</small>
+    <small>Adapted format {target} · {adapted.format.width} × {adapted.format.height}. Master canvas remains unchanged. {savedVersions(doc)[platform]&&!regenerate?'Saved version':'Unsaved preview'}.</small>
     <div style={{maxWidth:480,width:'100%',margin:'auto',background:platform==='TikTok'?'#111':'#fff',color:platform==='TikTok'?'#fff':'#222',border:'5px solid #555',borderRadius:18,overflow:'hidden'}}>
       <div style={{padding:10,fontWeight:700}}>{platform} · Business profile</div>
       <div style={{position:'relative'}}><SlideView doc={adapted} pageId={page.id} style={{width:'100%'}}/>{safe&&<div style={{position:'absolute',top:platform==='TikTok'?'10%':'4%',bottom:platform==='TikTok'?'20%':'4%',left:'5%',right:platform==='TikTok'?'16%':'5%',border:'1px dashed #E5B96B',pointerEvents:'none'}}/>}</div>
       <div style={{padding:10}}>{platform==='Instagram'?'♡  ◯  ➤':platform==='TikTok'?'♡  Comment  Share':'Like · Comment · Share'}</div>
     </div>
-    <label><input type="checkbox" checked={safe} onChange={e=>setSafe(e.target.checked)}/> Show suggested safe area</label><button type="button" onClick={()=>{onAdapt(saveVersions(doc,{[platform]:{format:adapted.format,pages:adapted.pages}}))}} >Save platform version</button><button type="button" onClick={()=>setRegenerate(true)}>Re-adapt from master</button><small>Approximate platform interface and safe areas. Review crop, locked elements and text overlap before publishing.</small>
+    <label><input type="checkbox" checked={safe} onChange={e=>setSafe(e.target.checked)}/> Show suggested safe area</label><button type="button" onClick={()=>{onAdapt(saveVersions(doc,{[platform]:{format:adapted.format,pages:adapted.pages}}));setRegenerate(false)}} >Save platform version</button><button type="button" onClick={()=>setRegenerate(true)}>Re-adapt from master</button><small>Preview preserves your original design and layer positions. Safe areas are guides; use Expand & Edit to adjust for the platform.</small>
     <strong>Professional Finish · local design intelligence</strong>
     <p>{small.length} text layer(s) below suggested mobile readability size (3.5% of shorter canvas side).</p>
     <small>Review contrast over busy artwork, actual font loading, headline hierarchy, logo, safe margins, CTA and visual journey. These require visual judgment.</small>
