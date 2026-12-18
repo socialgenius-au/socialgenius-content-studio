@@ -24,6 +24,7 @@ import { illustratedPage, illustratedTemplates, postBrandMark, withIllustratedSt
 import { PostSessionProvider, usePostSession, type OpenedPost } from './session'
 import PostWorkspace from './components/PostWorkspace'
 import { platformDocumentForFormat, previewPlatforms, previewFormat as strategyPreviewFormat } from './platformPreview'
+import BrandKitWorkspace from './components/BrandKitWorkspace'
 import StrategyRoom, { type StrategyTab } from './components/StrategyRoom'
 import { useStrategyRoom, dueEntries, dateKey, plannedProjectId, postIdea, type Entry } from './strategyRoom'
 import AiPostCreator from './components/AiPostCreator'
@@ -86,7 +87,10 @@ function Editor({ server, brandStore, onCreate, onOpen }: { brandStore:BrandKitS
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [aiBusy,setAiBusy]=useState(false)
   const strategy=useStrategyRoom(server)
-  const [strategyTab,setStrategyTab]=useState<StrategyTab|'editor'>('editor')
+  const [strategyTab,setStrategyTab]=useState<StrategyTab|'editor'|'brand'>('editor')
+  const [activeBrand,setActiveBrand]=useState<BrandKit|null>(null)
+  const [brandList,setBrandList]=useState(s.kits)
+  useEffect(()=>{setBrandList(s.kits)},[s.kits])
   const [planned,setPlanned]=useState<Entry|null>(null)
   const [plannedKit,setPlannedKit]=useState<BrandKit|null>(null)
   const [launchBusy,setLaunchBusy]=useState(false)
@@ -275,11 +279,11 @@ function Editor({ server, brandStore, onCreate, onOpen }: { brandStore:BrandKitS
       {s.sync.status === 'failed' && <div className="rounded bg-white p-3"><SaveBadge state={s.sync} onRetry={s.retry}/></div>}
     </div>}
     <nav className="sg-strategy-nav" aria-label="Content workflow">
-      {([['strategy','Content Strategy'],['plan','Content Plan'],['calendar','Content Calendar'],['editor','Post Creator']] as const).map(([key,label])=><button key={key} type="button" aria-pressed={strategyTab===key} onClick={()=>setStrategyTab(key)}>{label}</button>)}
+      {([['brand','Brand Kit'],['strategy','Content Strategy'],['plan','Content Plan'],['calendar','Content Calendar'],['editor','Post Creator']] as const).map(([key,label])=><button key={key} type="button" aria-pressed={strategyTab===key} onClick={()=>setStrategyTab(key)}>{label}</button>)}
       {due.length>0&&<button type="button" onClick={()=>setDialog('strategy-reminder')}>Due today / overdue · {due.length}</button>}
     </nav>
     <div className="sg-new-post-main" style={strategyTab==='editor'?undefined:{paddingTop:0}}>
-      {strategyTab==='editor'?<PostWorkspace onProjects={() => setDialog('projects')} templateRevision={templateRevision} onTemplateSelected={setSelectedTemplate} selectedTemplateId={selectedTemplate?.id ?? null}/>:<StrategyRoom store={strategy} tab={strategyTab} onTab={setStrategyTab} kits={s.kits} onCreate={entry=>void launchPlanned(entry)} onOpen={id=>void openStrategyProject(id)}/>}
+      {strategyTab==='editor'?<PostWorkspace onProjects={() => setDialog('projects')} templateRevision={templateRevision} onTemplateSelected={setSelectedTemplate} selectedTemplateId={selectedTemplate?.id ?? null}/>:strategyTab==='brand'?<BrandKitWorkspace store={brandStore} selected={strategy.data.brandKitId??s.kit?.id} onSaved={async kit=>{setActiveBrand(kit);setBrandList(await brandStore.list());strategy.change(d=>({...d,brandKitId:kit.id,brand:kit.kit.brand_names[0]?.text||kit.name}));await s.chooseKit(kit.id);if(!await strategy.save())throw Error('Brand Kit saved, but strategy selection could not be saved.');}} onContinue={()=>setStrategyTab('strategy')}/>:<StrategyRoom brandStore={brandStore} store={strategy} tab={strategyTab} onTab={setStrategyTab} kits={brandList} onCreate={entry=>void launchPlanned(entry)} onOpen={id=>void openStrategyProject(id)}/>}
     </div>
     {dialog==='strategy-reminder'&&<PostDialog title={'Your content creation reminders'} onClose={()=>setDialog(null)}>
       <p>{due.length?('You have '+due.length+' approved content task'+(due.length===1?'':'s')+' due today or overdue.'):'No content creation tasks are due.'}</p>
@@ -288,7 +292,7 @@ function Editor({ server, brandStore, onCreate, onOpen }: { brandStore:BrandKitS
     </PostDialog>}
     {dialog === 'ai' && <PostDialog title="Create with ChatGPT" onClose={()=>{if(!aiBusy)setDialog(null)}}>
       {planned&&planVersion&&<p>Approved strategy v{planVersion.version} · {planned.title} · {planned.platform}. {planned.format!=='Post'?'This creates a single cover concept; full production is separate.':''} Review the prefilled brief and select artwork before generating.</p>}
-      <AiPostCreator key={planned?.id??'manual'} format={planned?strategyPreviewFormat(planned.platform):s.doc.format} kit={planned?plannedKit:s.kit} initial={planned&&planVersion?{idea:postIdea(planned,planVersion),brand:planVersion.brand,audience:planned.audience,mode:'placeholder'}:undefined} onBusy={setAiBusy} onCreate={async doc=>{
+      <AiPostCreator key={planned?.id??'manual'} format={planned?strategyPreviewFormat(planned.platform):s.doc.format} kit={planned?plannedKit:activeBrand??s.kit} initial={planned&&planVersion?{idea:postIdea(planned,planVersion),brand:planVersion.brand,audience:planned.audience,mode:'placeholder'}:undefined} onBusy={setAiBusy} onCreate={async doc=>{
         if(strategy.ready&&!await strategy.save())throw Error('Save the Strategy Room before opening the new project.')
         if(planned&&planVersion)doc=touch({...doc,id:plannedProjectId(planned.id),context:{...doc.context,workflow:{...doc.context.workflow,strategyLink:{entryId:planned.id,strategyVersion:planVersion.version,creationDate:planned.createDate,publicationDate:planned.publishDate}}}})
         if(!await s.saveNow())throw Error('Your current project could not be saved. Keep this preview and retry saving it after resolving the current project.')

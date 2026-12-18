@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
+import type { BrandKitStore } from '../../../lib/carousel/assetsStore'
 import type { BrandKitSummary } from '../../../lib/carousel/brandKit'
 import { generateApi } from '../../../api/client'
 import { withMediaToken } from '../../../api/mediaAccess'
@@ -16,7 +17,7 @@ const blankTopic=(month:number):Topic=>({month,title:'',objective:'',audience:''
 const complete=(e:Entry)=>!!(e.title.trim()&&e.objective.trim()&&e.audience.trim()&&e.message.trim()&&e.visual.trim()&&e.createDate&&e.publishDate&&e.createDate<=e.publishDate)
 const stageNames=['Brief & discovery','Inspirations','Explore & discuss','Decisions & Creative DNA','Visualise & approve']
 const situations=['I have a clear idea','I have several ideas','I have an objective but need ideas','I am completely confused','My current strategy is not working','I have a strategy to refine']
-export default function StrategyRoom({store,tab,onTab,onCreate,onOpen,kits}:{kits:BrandKitSummary[]|null;store:StrategyStore;tab:StrategyTab;onTab:(t:StrategyTab)=>void;onCreate:(e:Entry)=>void;onOpen:(id:string)=>void}){
+export default function StrategyRoom({store,tab,onTab,onCreate,onOpen,kits,brandStore}:{brandStore:BrandKitStore;kits:BrandKitSummary[]|null;store:StrategyStore;tab:StrategyTab;onTab:(t:StrategyTab)=>void;onCreate:(e:Entry)=>void;onOpen:(id:string)=>void}){
  const {data:s,change,save,loading,status,error,ready}=store
  const [stage,setStage]=useState(0),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[quota,setQuota]=useState<AiQuota|null>(null)
  const [link,setLink]=useState(''),[note,setNote]=useState(''),[picker,setPicker]=useState(false)
@@ -46,7 +47,10 @@ export default function StrategyRoom({store,tab,onTab,onCreate,onOpen,kits}:{kit
   flight.current=true;setBusy(true);setMessage('')
   try{
    if(!await save())throw Error('Save the workspace before generating.')
-   const info=task==='strategy'?{brand:s.brand,idea:s.idea,situation:s.situation,mode:s.mode,client_decisions:s.decisions,locked:s.accepted,prior_direction:selectedDirection?.name,feedback:s.feedback,reference_notes:s.references.map(r=>({name:r.name,note:r.note,link:r.assetId?'Uploaded image':r.url,analysed:!!r.assetId&&r.analyse})),recent_discussion:s.discussion.slice(-6)}:{approved_strategy:{...version,references:version?.references.map(r=>({name:r.name,note:r.note}))}}
+   const kitId=task==='strategy'?s.brandKitId:version?.brandKitId
+   const kit=kitId?await brandStore.get(kitId):null
+   const brand_identity=kit?{name:kit.name,identity:kit.kit.identity,colors:kit.kit.colors,font_roles:kit.kit.font_roles}:null
+   const info=task==='strategy'?{brand_identity,brand:s.brand,idea:s.idea,situation:s.situation,mode:s.mode,client_decisions:s.decisions,locked:s.accepted,prior_direction:selectedDirection?.name,feedback:s.feedback,reference_notes:s.references.map(r=>({name:r.name,note:r.note,link:r.assetId?'Uploaded image':r.url,analysed:!!r.assetId&&r.analyse})),recent_discussion:s.discussion.slice(-6)}:{brand_identity,approved_strategy:{...version,references:version?.references.map(r=>({name:r.name,note:r.note}))}}
    const body={task,brief:JSON.stringify(info).slice(0,18000),months:task==='strategy'?s.duration:version!.duration,posts_per_month:task==='strategy'?s.frequency:version!.frequency,image_ids:images}
    const res=await generateApi.strategyProposal(body)
    setQuota(res.data.quota as AiQuota)

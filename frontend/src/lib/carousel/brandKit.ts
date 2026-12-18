@@ -18,6 +18,7 @@ export interface KitFont { id: string; family: string; asset_id: number; url: st
 export interface KitColors { primary?: string; secondary?: string; accent?: string; background?: string; text?: string; extra?: { name: string; hex: string }[] }
 
 export interface BrandKitData {
+  identity?: Partial<Record<'tagline'|'purpose'|'personality'|'tone'|'promise'|'messages'|'imagery'|'guidelines',string>>
   brand_names: KitName[]
   colors: KitColors
   logos: KitLogo[]
