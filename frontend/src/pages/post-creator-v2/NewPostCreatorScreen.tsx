@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Bell, Check, ChevronDown, Cloud, Copy, Download, FolderOpen, Image, Layers, Play, Plus, Redo2, Star, Undo2 } from 'lucide-react'
+import { Bell, Check, ChevronDown, Cloud, Copy, Download, FolderOpen, Image, Layers, Play, Plus, Redo2, Star, Undo2, Sparkles } from 'lucide-react'
 import { carouselTemplatesApi } from '../../api/client'
 import { useAuth } from '../../contexts/AuthContext'
 import type { CarouselServer, ServerCarousel, ServerCarouselSummary } from '../../lib/carousel/serverStore'
@@ -23,10 +23,13 @@ import { createPostDocument, emptyBrief } from './workflow'
 import { illustratedPage, illustratedTemplates, postBrandMark, withIllustratedStarter } from './illustratedTemplates'
 import { PostSessionProvider, usePostSession, type OpenedPost } from './session'
 import PostWorkspace from './components/PostWorkspace'
+import AiPostCreator from './components/AiPostCreator'
+import { touch } from '../../lib/carousel/ops'
+import type { PostDocument } from '../../lib/postDocument'
 import './NewPostCreatorScreen.css'
 
 interface Props { server: CarouselServer; storage: KeyValueStorage | null; brandStore: BrandKitStore; libraryStore: LibraryStore }
-type Dialog = 'platforms' | 'preview' | 'export' | 'projects' | 'template' | 'notifications' | 'account'
+type Dialog = 'platforms' | 'preview' | 'export' | 'projects' | 'template' | 'notifications' | 'account' | 'ai' | 'social-caption'
 
 function PostDialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -74,6 +77,9 @@ function Editor({ server, onCreate, onOpen }: { server: CarouselServer; onCreate
   const s = usePostSession()
   const { user, logout } = useAuth()
   const [dialog, setDialog] = useState<Dialog | null>(null)
+  const [aiBusy,setAiBusy]=useState(false)
+  const [captionDraft,setCaptionDraft]=useState('')
+  const [hashtagDraft,setHashtagDraft]=useState('')
   const [modeOpen, setModeOpen] = useState(false)
   const mode = useRef<HTMLDivElement>(null)
   const [notice, setNotice] = useState('')
@@ -211,6 +217,8 @@ function Editor({ server, onCreate, onOpen }: { server: CarouselServer; onCreate
           <a href="/carousel-creator"><Layers size={20}/> <span><strong>Carousel Creator</strong> (Multi-Slide Design)</span></a>
         </div>}
       </div>
+      <button type="button" className="sg-new-post-ai" onClick={()=>setDialog('ai')}><Sparkles size={18}/> Create with ChatGPT</button>
+      {s.doc.context.message?.socialCaption!==undefined&&<button type="button" onClick={()=>{setCaptionDraft(s.doc.context.message?.socialCaption??'');setHashtagDraft((s.doc.context.message?.hashtags??[]).join(' '));setDialog('social-caption')}}>Social caption</button>}
       <div className="sg-new-post-spacer"/>
       <button type="button" className="sg-post-header-icon" aria-label="Undo" disabled={!s.state.past.length} onClick={() => s.dispatch({ type: 'undo' })}><Undo2 size={23}/></button>
       <button type="button" className="sg-post-header-icon" aria-label="Redo" disabled={!s.state.future.length} onClick={() => s.dispatch({ type: 'redo' })}><Redo2 size={23}/></button>
@@ -231,6 +239,27 @@ function Editor({ server, onCreate, onOpen }: { server: CarouselServer; onCreate
       {s.sync.status === 'failed' && <div className="rounded bg-white p-3"><SaveBadge state={s.sync} onRetry={s.retry}/></div>}
     </div>}
     <div className="sg-new-post-main"><PostWorkspace onProjects={() => setDialog('projects')} templateRevision={templateRevision} onTemplateSelected={setSelectedTemplate} selectedTemplateId={selectedTemplate?.id ?? null}/></div>
+    {dialog === 'ai' && <PostDialog title="Create with ChatGPT" onClose={()=>{if(!aiBusy)setDialog(null)}}>
+      <AiPostCreator format={s.doc.format} kit={s.kit} onBusy={setAiBusy} onCreate={async doc=>{
+        if(!await s.saveNow())throw Error('Your current project could not be saved. Keep this preview and retry saving it after resolving the current project.')
+        let id=doc.id
+        try {
+          id=(await server.create(doc,{themeId:s.state.themeId,activeSlideId:doc.pages[0].id})).id
+        } catch (error) {
+          // If a previous save reached the server before a connection loss, reopen it rather than charge or create another design.
+          try { await server.get(doc.id) } catch { throw error }
+        }
+        await onOpen(id)
+        setDialog(null)
+      }}/>
+    </PostDialog>}
+    {dialog === 'social-caption' && <PostDialog title="Social caption and hashtags" onClose={()=>setDialog(null)}>
+      <label>Caption<textarea rows={6} maxLength={1500} value={captionDraft} onChange={e=>setCaptionDraft(e.target.value)}/></label>
+      <label>Hashtags<textarea rows={2} maxLength={440} value={hashtagDraft} onChange={e=>setHashtagDraft(e.target.value)}/></label>
+      <button type="button" onClick={()=>{s.dispatch({type:'commitDoc',doc:touch({...s.doc,context:{...s.doc.context,message:{...s.doc.context.message,socialCaption:captionDraft,hashtags:hashtagDraft.split(/\s+/).filter(Boolean).slice(0,8)}}})});setDialog(null)}}>Save caption</button>
+      <button type="button" onClick={()=>void navigator.clipboard.writeText(captionDraft+'\n\n'+hashtagDraft).then(()=>setNotice('Social caption copied.')).catch(()=>setNotice('Copy the caption manually.'))}>Copy caption & hashtags</button>
+      <small>Saved with this project. Social publishing and scheduling are not connected yet.</small>
+    </PostDialog>}
     {dialog === 'preview' && <PostDialog title="Social media preview" onClose={()=>setDialog(null)}>
       <label>Platform and placement<select value={previewKey} onChange={e=>setPreviewKey(e.target.value)}><option value="">Current format</option>{(advancedPreview?formats:formats.filter(f=>recommended.includes(f)||formatKey(f)===previewKey)).map(f=><option key={formatKey(f)} value={formatKey(f)}>{f.platformLabel} · {f.label}</option>)}</select></label><label><input type="checkbox" checked={advancedPreview} onChange={e=>setAdvancedPreview(e.target.checked)}/> Show advanced sizes</label>
       <div style={{background:'#fff',color:'#171717',borderRadius:14,overflow:'hidden',maxWidth:380,margin:'12px auto',border:'1px solid #aaa'}}>

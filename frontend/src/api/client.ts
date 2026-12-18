@@ -97,6 +97,9 @@ export const brandsApi = {
 }
 
 export const generateApi = {
+  postCreatorStatus: () => api.get('/generate/post-creator/status'),
+  createEditablePost: (body: {idea:string;brand:string;audience:string;layout:string;generate_image:boolean;aspect:string}) =>
+    api.post('/generate/post-creator/create', body, { timeout: 220000 }),
   geminiEnhance: (prompt: string) => api.post('/generate/gemini-enhance', {prompt}),
   generate: (body: Record<string, unknown>) => api.post('/generate/', body),
   chat: (body: Record<string, unknown>) => api.post('/generate/chat', body),

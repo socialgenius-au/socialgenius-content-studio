@@ -1,0 +1,73 @@
+"""Authenticated one-click editable post endpoint. No publication or scheduled API calls."""
+from pathlib import Path
+from uuid import uuid4
+
+import aiofiles
+from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.config import settings
+from app.database import get_db
+from app.deps import current_user
+from app.limiter import limiter
+from app.models.asset import Asset
+from app.models.user import User
+from app.services import post_creator_ai as ai
+
+router = APIRouter()
+
+
+@router.get("/status")
+async def status(db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
+    return {"configured": ai.configured(), "image_enabled": settings.POST_CREATOR_AI_IMAGE_ENABLED,
+            "quota": await ai.quota_status(db, user.id)}
+
+
+@router.post("/create")
+@limiter.limit("3/minute")
+async def create(request: Request, body: ai.PostBrief, db: AsyncSession = Depends(get_db),
+                 user: User = Depends(current_user)):
+    if not ai.configured():
+        raise HTTPException(503, "Post Creator AI has not been enabled or configured.")
+    if body.generate_image and not settings.POST_CREATOR_AI_IMAGE_ENABLED:
+        raise HTTPException(503, "Paid image generation is disabled. Choose an existing image instead.")
+    user_id = user.id
+    try:
+        await ai.reserve(db, user_id, body.generate_image)
+    except ai.QuotaExceeded as exc:
+        raise HTTPException(429, str(exc)) from exc
+    try:
+        plan, text_usage = await ai.create_plan(body)
+    except ai.ProviderFailure as exc:
+        raise HTTPException(502, str(exc)) from exc
+    asset = None
+    image_error = None
+    image_usage = {}
+    if body.generate_image:
+        try:
+            png, image_usage = await ai.create_image(plan, body.aspect)
+        except ai.ProviderFailure as exc:
+            # Preserve the valid text result rather than charging again to recover it.
+            image_error = str(exc)
+        else:
+            folder = Path(settings.UPLOAD_DIR) / str(user_id)
+            folder.mkdir(parents=True, exist_ok=True)
+            filename = uuid4().hex + ".png"
+            path = folder / filename
+            try:
+                async with aiofiles.open(path, "wb") as f:
+                    await f.write(png)
+                row = Asset(user_id=user_id, original_filename="AI-post-artwork.png",
+                            stored_filename=filename, file_path=str(path), file_type="image",
+                            mime_type="image/png", file_size=len(png))
+                db.add(row)
+                await db.commit()
+                await db.refresh(row)
+                asset = {"id": row.id, "file_path": row.file_path}
+            except Exception:
+                await db.rollback()
+                path.unlink(missing_ok=True)
+                image_error = "Artwork was generated but could not be saved. Text is available; check usage before retrying."
+    return {"plan": plan.model_dump(), "asset": asset, "image_error": image_error,
+            "text_usage": text_usage, "image_usage": image_usage,
+            "quota": await ai.quota_status(db, user_id)}

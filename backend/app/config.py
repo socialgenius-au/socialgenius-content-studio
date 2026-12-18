@@ -47,6 +47,16 @@ class Settings(BaseSettings):
     # two stay "" (falsy) until/unless that provider is selected, exactly like ANTHROPIC_API_KEY
     # already worked before this provider-neutral layer existed.
     OPENAI_API_KEY: str = ""
+    # Explicitly provisioned Post Creator key; no fallback to other AI projects.
+    POST_CREATOR_OPENAI_API_KEY: str = ""
+    POST_CREATOR_AI_ENABLED: bool = True
+    POST_CREATOR_AI_IMAGE_ENABLED: bool = True
+    POST_CREATOR_AI_TEXT_MODEL: str = "gpt-6.1-terra"
+    POST_CREATOR_AI_IMAGE_MODEL: str = "gpt-image-2.6-flare"
+    POST_CREATOR_AI_DAILY_LIMIT: int = 3
+    POST_CREATOR_AI_MONTHLY_LIMIT: int = 30
+    POST_CREATOR_AI_IMAGE_DAILY_LIMIT: int = 3
+    POST_CREATOR_AI_IMAGE_MONTHLY_LIMIT: int = 20
     PEXELS_API_KEY: str = ""
     REFERENCE_OCR_ENGINE: str = "easyocr"
     GOOGLE_AI_API_KEY: str = ""
