@@ -66,13 +66,14 @@ export interface AnimatePanelProps {
   dispatch: Dispatch<EditorAction>
   /** Where animated video frames are encoded. Defaults to the server; tests pass a fake. */
   videoSink?: VideoSink
+  pageOnly?: boolean
 }
 
 /**
  * Motion for the open carousel: how each slide arrives (transition), how long it is held, how its elements enter, leave and draw attention, a live preview, and the animated MP4 / GIF export.
  * All of it is stored with the slides and elements; the static PNG / JPEG / PDF exports ignore it completely.
  */
-export default function AnimatePanel({ doc, page, pageIndex, selected, dispatch, videoSink }: AnimatePanelProps) {
+export default function AnimatePanel({ doc, page, pageIndex, selected, dispatch, videoSink, pageOnly=false }: AnimatePanelProps) {
   const tokens = useBrandTokens()
   const sink = useMemo(() => videoSink ?? createHttpVideoSink(carouselVideoApi), [videoSink])
   const tr: SlideTransition = page.transition ?? DEFAULT_TRANSITION
@@ -157,7 +158,7 @@ export default function AnimatePanel({ doc, page, pageIndex, selected, dispatch,
         {selected && (['entrance', 'emphasis', 'exit'] as const).map(ph => <PhaseEditor key={`${selected.id}:${ph}`} phase={ph} el={selected} idFor={newAnimId} onChange={a => dispatch({ type: 'elementAnimation', id: selected.id, phase: ph, anim: a })} />)}
       </section>
 
-      <AudioPanel doc={doc} dispatch={dispatch} />
+      {!pageOnly&&<AudioPanel doc={doc} dispatch={dispatch} />}
 
       <section aria-label="Animated export" className="space-y-2 border-t border-border pt-3" data-testid="video-export">
         <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Animated video</h3>
