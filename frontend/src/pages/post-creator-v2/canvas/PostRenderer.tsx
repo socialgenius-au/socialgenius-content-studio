@@ -1,3 +1,4 @@
+import CreativeFrameLayer from './CreativeFrameLayer'
 import ArtisticPatternLayer from './ArtisticPatternLayer'
 import TextureLayer from './TextureLayer'
 // PostRenderer draws a PostDocument's first page. It contains NO creative content: every string, colour, size and position comes from the
@@ -117,7 +118,8 @@ function renderText(el: TextElement, tokens?: BrandTokens, timeMs = 0): ReactNod
   return <div key={el.id} {...attrs(el)} style={css}>{displayText(el, timeMs)}</div>
 }
 
-function renderImage(el: ImageElement, resolve: ResolveUrl = identity, tokens?: BrandTokens): ReactNode {
+function renderImage(el: ImageElement, resolve: ResolveUrl = identity, tokens?: BrandTokens,canvasShort=1000): ReactNode {
+  const frame=el.creativeFrame&&el.source.kind!=='qr'?<CreativeFrameLayer frame={el.creativeFrame} element={el} canvasShort={canvasShort} tokens={tokens}/>:null
   const css: CSSProperties = { ...frameStyle(el), borderRadius: el.cornerRadius ? u(el.cornerRadius) : undefined, overflow: 'hidden' }
   if (el.mask === 'circle') css.borderRadius = '50%'
   else if (el.mask === 'rounded' && !el.cornerRadius) css.borderRadius = u(0.04)
@@ -136,7 +138,7 @@ function renderImage(el: ImageElement, resolve: ResolveUrl = identity, tokens?: 
     }
     const n = q.size + 4
     inner = <svg viewBox={`0 0 ${n} ${n}`} preserveAspectRatio="xMidYMid meet" shapeRendering="crispEdges" style={{ width: '100%', height: '100%', display: 'block' }}><rect width={n} height={n} fill={src.bg ?? '#FFFFFF'} /><path d={qrPath(q)} fill={src.fg ?? '#000000'} /></svg>
-    return <div key={el.id} {...attrs(el)} role="img" aria-label={el.alt ?? `QR code for ${src.data}`} style={css}>{inner}</div>
+    return <div key={el.id} {...attrs(el)} role="img" aria-label={el.alt ?? `QR code for ${src.data}`} style={css}>{inner}{frame}</div>
   }
   if (src.kind === 'asset' && src.url) {
     const zoom = el.fit === 'cover' && el.zoom && el.zoom > 1 ? el.zoom : 1
@@ -158,7 +160,7 @@ function renderImage(el: ImageElement, resolve: ResolveUrl = identity, tokens?: 
       if (!el.frameFill) css.background = 'rgba(255,255,255,0.10)'
       css.border = '0.4cqmin dashed rgba(255,255,255,0.55)'
       css.fontSize = '2.6cqmin'; css.fontWeight = 600; css.color = 'rgba(255,255,255,0.85)'; css.lineHeight = 1.2; css.textAlign = 'center'
-      return <div key={el.id} {...attrs(el)} role={el.alt ? 'img' : undefined} aria-label={el.alt} style={css}><span>{label}</span></div>
+      return <div key={el.id} {...attrs(el)} role={el.alt ? 'img' : undefined} aria-label={el.alt} style={css}><span>{label}</span>{frame}</div>
     }
     css.display = 'flex'
     css.alignItems = 'center'
@@ -177,10 +179,11 @@ function renderImage(el: ImageElement, resolve: ResolveUrl = identity, tokens?: 
       </>
     )
   }
-  return <div key={el.id} {...attrs(el)} role={el.alt ? 'img' : undefined} aria-label={el.alt} style={css}>{inner}</div>
+  return <div key={el.id} {...attrs(el)} role={el.alt ? 'img' : undefined} aria-label={el.alt} style={css}>{inner}{frame}</div>
 }
 
-function renderShape(el: ShapeElement, tokens?: BrandTokens): ReactNode {
+function renderShape(el: ShapeElement, tokens?: BrandTokens,canvasShort=1000): ReactNode {
+  const frame=el.creativeFrame?<CreativeFrameLayer frame={el.creativeFrame} element={el} canvasShort={canvasShort} tokens={tokens}/>:null
   const poly = polygonOf(el.shape)
   const inside = el.text && el.text.content !== '' ? <span style={{ ...textStyleCss(el.text.style, tokens), whiteSpace: 'pre-wrap', overflowWrap: 'break-word', maxWidth: '90%', pointerEvents: 'none', position:'relative' }}>{el.text.content}</span> : null
   if (!poly) {
@@ -190,7 +193,7 @@ function renderShape(el: ShapeElement, tokens?: BrandTokens): ReactNode {
     if (el.shape === 'ellipse') css.borderRadius = '50%'
     else if (el.cornerRadius) css.borderRadius = u(el.cornerRadius)
     if (inside) { css.display = 'flex'; css.alignItems = 'center'; css.justifyContent = 'center' }
-    return <div key={el.id} {...attrs(el)} style={css}>{el.texture&&<TextureLayer texture={el.texture} tokens={tokens} clip={{borderRadius:css.borderRadius}}/>}{el.artisticPattern&&<ArtisticPatternLayer pattern={el.artisticPattern} tokens={tokens} clip={{borderRadius:css.borderRadius}}/>}{inside}</div>
+    return <div key={el.id} {...attrs(el)} style={css}>{el.texture&&<TextureLayer texture={el.texture} tokens={tokens} clip={{borderRadius:css.borderRadius}}/>}{el.artisticPattern&&<ArtisticPatternLayer pattern={el.artisticPattern} tokens={tokens} clip={{borderRadius:css.borderRadius}}/>}{inside}{frame}</div>
   }
   // A polygon shape: the fill is clipped to the polygon, the outline is an SVG drawn on top (so the clip cannot cut it in half), and any text sits in the middle.
   return (
@@ -204,6 +207,7 @@ function renderShape(el: ShapeElement, tokens?: BrandTokens): ReactNode {
         </svg>
       )}
       {inside}
+      {frame}
     </div>
   )
 }
@@ -231,8 +235,8 @@ function renderRawElement(el: PostElement, tokens?: BrandTokens, resolve: Resolv
   if (!el.visible) return null        // hidden elements stay in the data (a Layers panel will list them) but are not painted
   switch (el.type) {
     case 'text': return renderText(el, tokens, timeMs)
-    case 'image': return renderImage(el, resolve, tokens)
-    case 'shape': return renderShape(el, tokens)
+    case 'image': return renderImage(el, resolve, tokens,depth?Math.min(depth.w,depth.h):1000)
+    case 'shape': return renderShape(el, tokens,depth?Math.min(depth.w,depth.h):1000)
     case 'group':
       return (
         <div key={el.id} {...attrs(el)} style={{ ...frameStyle(el), overflow: el.clip ? 'hidden' : undefined }}>
@@ -271,6 +275,7 @@ export default function PostRenderer({ document: doc, brandTokens, pageId, resol
       {page.artisticPattern&&<ArtisticPatternLayer pattern={page.artisticPattern} tokens={brandTokens}/>}
       {/* Array order IS paint order: later siblings paint on top. */}
       {elements}
+      {page.creativeFrame&&<CreativeFrameLayer frame={page.creativeFrame} canvasShort={Math.min(size.w,size.h)} tokens={brandTokens}/>}
       {depth.filters.length>0&&<svg aria-hidden width="0" height="0" style={{position:'absolute',pointerEvents:'none'}}><defs dangerouslySetInnerHTML={{__html:depth.filters.join('')}}/></svg>}
     </div>
   )

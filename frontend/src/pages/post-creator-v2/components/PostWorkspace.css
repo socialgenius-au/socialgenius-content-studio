@@ -317,3 +317,6 @@
 .sg-pattern-channels button{display:flex;gap:5px;align-items:center;font-size:10px}
 .sg-pattern-channels i{width:14px;height:14px;border-radius:3px;border:1px solid #ffffff55;display:inline-block}
 .sg-pattern-channels button[aria-pressed=true]{border-color:#d9b66e;color:#f2d59a}
+
+.sg-frame-library i{height:76px;background:#f6eee0;padding:3px}
+.sg-frame-sample{height:120px;border:1px solid #ffffff40;border-radius:5px;background:#f6eee0;padding:5px}

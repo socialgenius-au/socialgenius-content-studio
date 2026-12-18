@@ -1,3 +1,4 @@
+import {creativeFramePreset} from '../carousel/creativeFrameCatalog'
 // Post Document — validation. Returns every problem found (with a path), never throws.
 import {artisticPatternPreset} from '../carousel/artisticPatternCatalog'
 import {texturePreset} from '../carousel/textureCatalog'
@@ -41,6 +42,14 @@ function artisticPatternOk(v: unknown): boolean {
     && range(v.spacing,0,.5)&&range(v.rotation,0,360)&&range(v.strokeWidth,.005,.12)
     && isObj(v.position)&&range(v.position.x,-1,1)&&range(v.position.y,-1,1)
     && Object.keys(v).every(k=>['id','colors','ground','opacity','scale','spacing','rotation','position','strokeWidth'].includes(k))
+}
+
+function creativeFrameOk(v:unknown):boolean{
+  if(!isObj(v)||!isStr(v.id)||!creativeFramePreset(v.id))return false
+  const range=(x:unknown,min:number,max:number)=>isNum(x)&&x>=min&&x<=max
+  return colorOk(v.primary)&&colorOk(v.accent)&&unitNum(v.opacity)
+    &&range(v.thickness,.001,.035)&&range(v.inset,0,.18)&&range(v.gap,.003,.07)&&range(v.corner,.015,.2)
+    &&Object.keys(v).every(k=>['id','primary','accent','opacity','thickness','inset','gap','corner'].includes(k))
 }
 
 function gradientOk(v: unknown): boolean {
@@ -175,6 +184,7 @@ function validateElement(el: unknown, path: string, errors: string[], ids: Set<s
     }
   }
 
+  if(e.creativeFrame!==undefined&&((e.type!=='image'&&e.type!=='shape')||!creativeFrameOk(e.creativeFrame)))errors.push(`${path}.creativeFrame: invalid creative frame`)
   switch (e.type) {
     case 'text': {
       if (e.textSlot !== undefined && !isTextSlotCode(e.textSlot)) errors.push(`${path}.textSlot: unknown code`)
@@ -286,6 +296,7 @@ export function validatePostDocument(doc: unknown): ValidationResult {
     else if (pageIds.has(p.id)) errors.push(`${path}.id: duplicate page id "${p.id}"`)
     else pageIds.add(p.id)
     if (!backgroundOk(p.background)) errors.push(`${path}.background: invalid`)
+    if(p.creativeFrame!==undefined&&!creativeFrameOk(p.creativeFrame))errors.push(`${path}.creativeFrame: invalid creative frame`)
     if(p.artisticPattern!==undefined&&!artisticPatternOk(p.artisticPattern))errors.push(`${path}.artisticPattern: invalid artistic pattern`)
     if (p.texture !== undefined && !textureOk(p.texture)) errors.push(`${path}.texture: invalid surface texture`)
     validatePageMotion(p, path, errors)

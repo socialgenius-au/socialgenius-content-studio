@@ -1,6 +1,6 @@
 // Paint-only design recolouring. Uses perceptual OKLCH lightness to retain the
 // original composition's tonal hierarchy. All changes are local to this page.
-import {resolveColor,type ArtisticPatternOverlay,type BrandTokens,type ColorRef,type Paint,type PostElement,type PostPage,type TextStyle} from '../postDocument'
+import {resolveColor,type CreativeFrameOverlay,type ArtisticPatternOverlay,type BrandTokens,type ColorRef,type Paint,type PostElement,type PostPage,type TextStyle} from '../postDocument'
 
 type Path = (string|number)[]
 export interface ColorField {key:string;path:Path;owner:string|null;label:string;color:string}
@@ -58,11 +58,16 @@ export function colorFields(page:PostPage,tokens?:BrandTokens):ColorField[]{
     pattern?.colors.forEach((color,i)=>add(color,[...path,'colors',i],owner,label+' · motif '+(i+1)))
     add(pattern?.ground,[...path,'ground'],owner,label+' · pattern ground')
   }
+  const frame=(value:CreativeFrameOverlay|undefined,path:Path,owner:string|null,label:string)=>{
+    add(value?.primary,[...path,'primary'],owner,label+' · frame primary')
+    add(value?.accent,[...path,'accent'],owner,label+' · frame accent')
+  }
   const bg=page.background,p=['background']
   if(bg.kind==='solid')add(bg.color,[...p,'color'],null,'Canvas background')
   else if(bg.kind==='gradient')paint(bg,p,null,'Canvas background')
   else if(bg.kind==='pattern'){add(bg.background,[...p,'background'],null,'Pattern background');add(bg.color,[...p,'color'],null,'Pattern colour')}
   else if(bg.kind==='image')add(bg.overlay?.color,[...p,'overlay','color'],null,'Background image overlay')
+  frame(page.creativeFrame,['creativeFrame'],null,'Canvas')
   artistic(page.artisticPattern,['artisticPattern'],null,'Canvas pattern')
   add(page.texture?.tint,['texture','tint'],null,'Canvas texture tint')
   const walk=(elements:PostElement[],path:Path,parent?:string,ancestor='')=>elements.forEach((e,i)=>{
@@ -75,11 +80,12 @@ export function colorFields(page:PostPage,tokens?:BrandTokens):ColorField[]{
       add(e.box?.stroke?.color,[...at,'box','stroke','color'],owner,label+' · box border')
     }else if(e.type==='shape'){
       paint(e.fill,[...at,'fill'],owner,label+' · fill')
+      frame(e.creativeFrame,[...at,'creativeFrame'],owner,label)
       artistic(e.artisticPattern,[...at,'artisticPattern'],owner,label)
       add(e.texture?.tint,[...at,'texture','tint'],owner,label+' · texture tint')
       add(e.stroke?.color,[...at,'stroke','color'],owner,label+' · border')
       if(e.text)style(e.text.style,[...at,'text','style'],owner,label)
-    }else if(e.type==='image')add(e.frameFill,[...at,'frameFill'],owner,label+' · frame')
+    }else if(e.type==='image'){add(e.frameFill,[...at,'frameFill'],owner,label+' · frame');frame(e.creativeFrame,[...at,'creativeFrame'],owner,label)}
     // Photo pixels and QR colours are intentionally not remapped.
   })
   walk(page.elements,['elements'])

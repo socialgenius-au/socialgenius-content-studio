@@ -1,3 +1,4 @@
+import type {FrameArtwork} from './creativeFramePaint'
 import {patternTileMarkup,type PatternPaint} from './artisticPatternPaint'
 import {depthFilterMarkup} from './depthEffects'
 import type {DepthEffect} from '../postDocument'
@@ -218,6 +219,12 @@ export class SvgContext implements Ctx2D {
     const alpha = this.globalAlpha < 1 ? ` opacity="${n(this.globalAlpha)}"` : ''
     // the transform, opacity and filter sit on a wrapping group: older renderers ignore them on a nested <svg>
     this.body.push(`<g${alpha}${this.matrixAttr(this.m)}${this.cssFilter(true)}><svg x="${n(dx)}" y="${n(dy)}" width="${n(dw)}" height="${n(dh)}" viewBox="${n(sx)} ${n(sy)} ${n(sw)} ${n(sh)}" preserveAspectRatio="none" overflow="hidden"><image width="${n(src.width)}" height="${n(src.height)}" href="${esc(href)}" xlink:href="${esc(href)}"/></svg></g>`)
+  }
+  drawCreativeFrame(a:FrameArtwork):void {
+    const id='creative-frame-'+(++this.ids)
+    this.defs.push(`<clipPath id="${id}"><path d="${a.clip}"/></clipPath>`)
+    const paths=a.items.map(p=>{const c=svgColor(p.color); return `<path d="${p.d}" fill="${p.fill?c.color:'none'}" stroke="${p.fill?'none':c.color}" stroke-width="${n(p.stroke)}" stroke-linejoin="round" stroke-linecap="${p.cap??'round'}"${p.dash?` stroke-dasharray="${p.dash.map(n).join(' ')}"`:''} opacity="${n(this.globalAlpha*c.opacity)}"/>`}).join('')
+    this.body.push(`<g data-creative-frame=""${this.matrixAttr(this.m)}><g clip-path="url(#${id})">${paths}</g></g>`)
   }
   drawArtisticPattern(a:PatternPaint,w:number,h:number,x:number,y:number,extent:number):void {
     const id='art-pattern-'+(++this.ids)

@@ -67,6 +67,18 @@ export interface ArtisticPatternOverlay {
   strokeWidth: number
 }
 
+/** A removable vector border or photo frame, relative to the shorter side of its own surface. */
+export interface CreativeFrameOverlay {
+  id: string
+  primary: ColorRef
+  accent: ColorRef
+  opacity: number
+  thickness: number
+  inset: number
+  gap: number
+  corner: number
+}
+
 export interface Point { x: number; y: number }
 export interface Rect { x: number; y: number; width: number; height: number }
 
@@ -300,6 +312,7 @@ export interface ImageElement extends ElementBase {
   mask?: ImageMask
   /** Optional solid colour behind the photograph, clipped to the same frame. Independent of the image source. */
   frameFill?: ColorRef
+  creativeFrame?: CreativeFrameOverlay
   alt?: string
   /** Always true for a brand_logo. */
   lockAspect: boolean
@@ -314,6 +327,7 @@ export interface ShapeElement extends ElementBase {
   shape: 'rect' | 'ellipse' | 'line' | PolygonShapeKind
   texture?: TextureOverlay
   artisticPattern?: ArtisticPatternOverlay
+  creativeFrame?: CreativeFrameOverlay
   /** Text shown inside the shape, centred. */
   text?: { content: string; style: TextStyle }
   fill?: Paint
@@ -340,6 +354,7 @@ export interface PostPage {
   background: Background
   texture?: TextureOverlay
   artisticPattern?: ArtisticPatternOverlay
+  creativeFrame?: CreativeFrameOverlay
   /** PAINT ORDER, back -> front. The single authority for layering. */
   elements: PostElement[]
   /** Motion: how this slide arrives, how long it is held, and how its element animations are sequenced. */

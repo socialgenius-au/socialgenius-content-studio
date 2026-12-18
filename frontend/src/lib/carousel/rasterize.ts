@@ -1,3 +1,5 @@
+import {drawCreativeFrame} from './creativeFrameRaster'
+import {frameSurface,type FrameArtwork} from './creativeFramePaint'
 import {drawArtisticPattern} from './artisticPatternRaster'
 import type {PatternPaint} from './artisticPatternPaint'
 import {depthFilterMarkup} from './depthEffects'
@@ -33,6 +35,7 @@ export interface Ctx2D {
   globalAlpha: number
   globalCompositeOperation?: GlobalCompositeOperation
   beginDepthEffect?(effect:DepthEffect,shortSide:number,width:number,height:number):void
+  drawCreativeFrame?(art:FrameArtwork):void
   drawArtisticPattern?(paint:PatternPaint,w:number,h:number,x:number,y:number,extent:number):void
   drawTexturePattern?(img:DrawableImage,tint:string,intensity:number,blend:string,size:number,x:number,y:number,extent:number):void
   font: string
@@ -275,9 +278,11 @@ export async function drawSlide(ctx: Ctx2D, doc: PostDocument, pageIndex: number
         break
       }
     }
+    if((el.type==='shape'||(el.type==='image'&&el.source.kind!=='qr'))&&el.creativeFrame)drawCreativeFrame(ctx,el.creativeFrame,{x,y,w,h:heightPx},frameSurface(el,S),opts.tokens)
     ctx.restore()
   }
   for (const el of page.elements) await drawEl(el, { x: 0, y: 0, w: W, h: H }, opts.motion?.(el) ?? null)
+  if(page.creativeFrame)drawCreativeFrame(ctx,page.creativeFrame,{x:0,y:0,w:W,h:H},undefined,opts.tokens)
 }
 
 function drawText(ctx: Ctx2D, el: Pick<TextElement, 'style' | 'box' | 'autoSize' | 'height' | 'maxLines'> & { content: string }, x: number, y: number, boxW: number, boxH: number, S: number, tokens?: BrandTokens, reveal: number | null = null, text?: string, vMiddle = false) {

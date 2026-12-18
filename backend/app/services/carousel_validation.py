@@ -204,6 +204,21 @@ def _artistic_pattern_ok(v):
             and all(_num(v.get(k), lo, hi) for k, lo, hi in (("opacity", 0, 1), ("scale", .05, 1.5), ("spacing", 0, .5), ("rotation", 0, 360), ("strokeWidth", .005, .12)))
             and isinstance(pos, dict) and _num(pos.get("x"), -1, 1) and _num(pos.get("y"), -1, 1))
 
+CREATIVE_FRAME_IDS = frozenset(['hairline', 'bold', 'double', 'triple', 'rounded', 'dashed', 'beaded', 'crop', 'corner-double', 'top-bottom', 'side-rules', 'offset', 'open-edge', 'deco-chamfer', 'deco-stepped', 'deco-fan', 'deco-diamond', 'deco-sun', 'deco-arch', 'heritage-flourish', 'heritage-scallop', 'heritage-vine', 'heritage-scroll', 'heritage-rosette', 'heritage-trellis', 'ticket', 'squiggle', 'stitch', 'checker', 'ribbon'])
+
+def _creative_frame_ok(v):
+    if not isinstance(v, dict) or not isinstance(v.get("id"), str):
+        return False
+    def color(value):
+        if isinstance(value, dict):
+            if not isinstance(value.get("token"), str) or not value["token"]:
+                return False
+            value = value.get("fallback")
+        return isinstance(value, str) and bool(re.fullmatch(r"#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})", value))
+    return (set(v) <= {"id", "primary", "accent", "opacity", "thickness", "inset", "gap", "corner"}
+            and v["id"] in CREATIVE_FRAME_IDS and color(v.get("primary")) and color(v.get("accent"))
+            and all(_num(v.get(k), lo, hi) for k, lo, hi in (("opacity", 0, 1), ("thickness", .001, .035), ("inset", 0, .18), ("gap", .003, .07), ("corner", .015, .2))))
+
 def _check_elements(elements, path: str, ids: set[str], assets: set[int], errors: list[str], depth: int) -> None:
     if depth > MAX_DEPTH:
         errors.append(f"{path}: groups are nested too deeply")
@@ -232,6 +247,8 @@ def _check_elements(elements, path: str, ids: set[str], assets: set[int], errors
         for key in ("dimensionsLocked", "maintainAspectRatio"):
             if key in el and not isinstance(el[key], bool):
                 errors.append(f"{p}.{key}: must be boolean")
+        if "creativeFrame" in el and (el.get("type") not in ("shape", "image") or not _creative_frame_ok(el["creativeFrame"])):
+            errors.append(f"{p}.creativeFrame: invalid")
         if "artisticPattern" in el and (el.get("type") != "shape" or str(el.get("shape")).startswith("line") or not _artistic_pattern_ok(el["artisticPattern"])):
             errors.append(f"{p}.artisticPattern: invalid")
         if "depthEffect" in el:
@@ -322,6 +339,8 @@ def validate_document(doc, expected_doc_id: str | None = None) -> tuple[dict, se
                 _collect_assets(bg.get("source"), assets, errors, f"{path}.background.source")
             elif bg.get("kind") == "pattern" and bg.get("pattern") not in PATTERN_IDS:
                 errors.append(f"{path}.background.pattern: unknown pattern")
+            if "creativeFrame" in p and not _creative_frame_ok(p["creativeFrame"]):
+                errors.append(f"{path}.creativeFrame: invalid")
             if "artisticPattern" in p and not _artistic_pattern_ok(p["artisticPattern"]):
                 errors.append(f"{path}.artisticPattern: invalid")
             _check_page_motion(p, path, errors)
