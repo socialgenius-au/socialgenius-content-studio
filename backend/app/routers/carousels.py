@@ -91,7 +91,7 @@ def _apply(row: CarouselDocument, doc: dict, theme_id: str, active_slide_id: str
 
 @router.get("/", response_model=list[CarouselSummary])
 async def list_carousels(db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
-    rows = (await db.execute(select(CarouselDocument).where(CarouselDocument.user_id == user.id).order_by(CarouselDocument.updated_at.desc()).limit(MAX_CAROUSELS_PER_USER))).scalars().all()
+    rows = (await db.execute(select(CarouselDocument).where(CarouselDocument.user_id == user.id, CarouselDocument.doc_id != 'sg_strategy_room_v1').order_by(CarouselDocument.updated_at.desc()).limit(MAX_CAROUSELS_PER_USER))).scalars().all()
     return rows
 
 

@@ -4,7 +4,7 @@ import { carouselTemplatesApi } from '../../api/client'
 import { useAuth } from '../../contexts/AuthContext'
 import type { CarouselServer, ServerCarousel, ServerCarouselSummary } from '../../lib/carousel/serverStore'
 import type { KeyValueStorage } from '../../lib/carousel/storage'
-import { applyBrandKit } from '../../lib/carousel/brandKit'
+import { applyBrandKit, type BrandKit } from '../../lib/carousel/brandKit'
 import { themeById } from '../../lib/carousel/layouts'
 import { type BrandKitStore } from '../../lib/carousel/assetsStore'
 import { templateDocumentFrom } from '../../lib/carousel/templates'
@@ -23,14 +23,16 @@ import { createPostDocument, emptyBrief } from './workflow'
 import { illustratedPage, illustratedTemplates, postBrandMark, withIllustratedStarter } from './illustratedTemplates'
 import { PostSessionProvider, usePostSession, type OpenedPost } from './session'
 import PostWorkspace from './components/PostWorkspace'
-import { platformDocumentForFormat, previewPlatforms } from './platformPreview'
+import { platformDocumentForFormat, previewPlatforms, previewFormat as strategyPreviewFormat } from './platformPreview'
+import StrategyRoom, { type StrategyTab } from './components/StrategyRoom'
+import { useStrategyRoom, dueEntries, dateKey, plannedProjectId, postIdea, type Entry } from './strategyRoom'
 import AiPostCreator from './components/AiPostCreator'
 import { touch } from '../../lib/carousel/ops'
 import type { PostDocument } from '../../lib/postDocument'
 import './NewPostCreatorScreen.css'
 
 interface Props { server: CarouselServer; storage: KeyValueStorage | null; brandStore: BrandKitStore; libraryStore: LibraryStore }
-type Dialog = 'platforms' | 'preview' | 'export' | 'projects' | 'template' | 'notifications' | 'account' | 'ai' | 'social-caption'
+type Dialog = 'platforms' | 'preview' | 'export' | 'projects' | 'template' | 'notifications' | 'account' | 'ai' | 'social-caption' | 'strategy-reminder'
 
 function PostDialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -74,11 +76,20 @@ function Wordmark() {
   return <a className="sg-new-post-brand" href="/dashboard"><img src={postBrandMark} alt=""/><span><strong>Social Genius</strong><small>The Positioning People</small></span></a>
 }
 
-function Editor({ server, onCreate, onOpen }: { server: CarouselServer; onCreate: () => Promise<void>; onOpen: (id: string) => Promise<void> }) {
+function Editor({ server, brandStore, onCreate, onOpen }: { brandStore:BrandKitStore;server: CarouselServer; onCreate: () => Promise<void>; onOpen: (id: string) => Promise<void> }) {
   const s = usePostSession()
   const { user, logout } = useAuth()
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [aiBusy,setAiBusy]=useState(false)
+  const strategy=useStrategyRoom(server)
+  const [strategyTab,setStrategyTab]=useState<StrategyTab|'editor'>('editor')
+  const [planned,setPlanned]=useState<Entry|null>(null)
+  const [plannedKit,setPlannedKit]=useState<BrandKit|null>(null)
+  const [launchBusy,setLaunchBusy]=useState(false)
+  const launchLock=useRef(false),reminded=useRef(false)
+  const due=dueEntries(strategy.data)
+  const planVersion=planned?strategy.data.versions.find(v=>v.version===planned.version):undefined
+  useEffect(()=>{if(!strategy.loading&&strategy.ready&&due.length&&!reminded.current&&!dialog){reminded.current=true;setDialog('strategy-reminder')}},[strategy.loading,strategy.ready,due.length,dialog])
   const [captionDraft,setCaptionDraft]=useState('')
   const [hashtagDraft,setHashtagDraft]=useState('')
   const [modeOpen, setModeOpen] = useState(false)
@@ -202,9 +213,29 @@ function Editor({ server, onCreate, onOpen }: { server: CarouselServer; onCreate
   }
 
   const ensureSaved = async (action: () => Promise<void>) => {
+    if(strategy.ready&&!await strategy.save())throw Error('Save the Strategy Room before opening another project.')
     if (!await s.saveNow()) throw new Error('Save this project before opening another.')
     await action()
     setDialog(null)
+  }
+
+  const openStrategyProject=async(id:string)=>{try{await ensureSaved(()=>onOpen(id))}catch(e){setNotice(e instanceof Error?e.message:'Could not open linked project.')}}
+  const launchPlanned=async(entry:Entry)=>{
+    if(launchLock.current)return
+    launchLock.current=true;setLaunchBusy(true);setNotice('')
+    try{
+      const v=strategy.current.current.versions.find(x=>x.version===entry.version)
+      if(!v||!entry.approved||!strategy.current.current.calendarVersions.includes(entry.version))throw Error('Approve the strategy and activate the calendar before creating.')
+      if(!await strategy.save()||!await s.saveNow())throw Error('Save the workspace and current project first.')
+      const id=entry.projectId??plannedProjectId(entry.id)
+      let exists=false
+      try{await server.get(id);exists=true}catch(e){if((e as {kind?:string})?.kind!=='not_found')throw e}
+      if(exists){strategy.change(d=>({...d,entries:d.entries.map(x=>x.id===entry.id?{...x,projectId:id,status:x.status==='planned'?'created':x.status}:x)}));if(!await strategy.save())throw Error('The project exists but the calendar link could not be saved. Retry without generating again.');await onOpen(id);setDialog(null);return}
+      if(entry.projectId)throw Error('The linked project was not found. Recover it before creating another.')
+      const kit=v.brandKitId?await brandStore.get(v.brandKitId):null
+      setPlannedKit(kit);setPlanned(entry);setDialog('ai')
+    }catch(e){setNotice(e instanceof Error?e.message:'Could not open the planned brief.');setDialog(null)}
+    finally{launchLock.current=false;setLaunchBusy(false)}
   }
 
   return <div className="sg-new-post sg-creator-gold">
@@ -218,7 +249,7 @@ function Editor({ server, onCreate, onOpen }: { server: CarouselServer; onCreate
           <a href="/carousel-creator"><Layers size={20}/> <span><strong>Carousel Creator</strong> (Multi-Slide Design)</span></a>
         </div>}
       </div>
-      <button type="button" className="sg-new-post-ai" onClick={()=>setDialog('ai')}><Sparkles size={18}/> Create with ChatGPT</button>
+      <button type="button" className="sg-new-post-ai" onClick={()=>{setPlanned(null);setPlannedKit(null);setDialog('ai')}}><Sparkles size={18}/> Create with ChatGPT</button>
       {s.doc.context.message?.socialCaption!==undefined&&<button type="button" onClick={()=>{setCaptionDraft(s.doc.context.message?.socialCaption??'');setHashtagDraft((s.doc.context.message?.hashtags??[]).join(' '));setDialog('social-caption')}}>Social caption</button>}
       <div className="sg-new-post-spacer"/>
       <button type="button" className="sg-post-header-icon" aria-label="Undo" disabled={!s.state.past.length} onClick={() => s.dispatch({ type: 'undo' })}><Undo2 size={23}/></button>
@@ -239,9 +270,23 @@ function Editor({ server, onCreate, onOpen }: { server: CarouselServer; onCreate
       <AuthBanner state={s.sync}/>
       {s.sync.status === 'failed' && <div className="rounded bg-white p-3"><SaveBadge state={s.sync} onRetry={s.retry}/></div>}
     </div>}
-    <div className="sg-new-post-main"><PostWorkspace onProjects={() => setDialog('projects')} templateRevision={templateRevision} onTemplateSelected={setSelectedTemplate} selectedTemplateId={selectedTemplate?.id ?? null}/></div>
+    <nav className="sg-strategy-nav" aria-label="Content workflow">
+      {([['strategy','Content Strategy'],['plan','Content Plan'],['calendar','Content Calendar'],['editor','Post Creator']] as const).map(([key,label])=><button key={key} type="button" aria-pressed={strategyTab===key} onClick={()=>setStrategyTab(key)}>{label}</button>)}
+      {due.length>0&&<button type="button" onClick={()=>setDialog('strategy-reminder')}>Due today / overdue · {due.length}</button>}
+    </nav>
+    <div className="sg-new-post-main" style={strategyTab==='editor'?undefined:{paddingTop:0}}>
+      {strategyTab==='editor'?<PostWorkspace onProjects={() => setDialog('projects')} templateRevision={templateRevision} onTemplateSelected={setSelectedTemplate} selectedTemplateId={selectedTemplate?.id ?? null}/>:<StrategyRoom store={strategy} tab={strategyTab} onTab={setStrategyTab} kits={s.kits} onCreate={entry=>void launchPlanned(entry)} onOpen={id=>void openStrategyProject(id)}/>}
+    </div>
+    {dialog==='strategy-reminder'&&<PostDialog title={'Your content creation reminders'} onClose={()=>setDialog(null)}>
+      <p>{due.length?('You have '+due.length+' approved content task'+(due.length===1?'':'s')+' due today or overdue.'):'No content creation tasks are due.'}</p>
+      {due.map(entry=><div className="sg-strategy-reminder" key={entry.id}><div><strong>{entry.title}</strong><p>{entry.createDate} · {entry.platform} · {entry.format}</p><small>{entry.objective}</small></div><button disabled={launchBusy} type="button" onClick={()=>void launchPlanned(entry)}>{entry.format==='Post'?'Create My Post Now':'Create cover concept'}</button><button type="button" disabled={launchBusy} onClick={()=>{strategy.change(d=>({...d,snoozed:{...d.snoozed,[entry.id]:dateKey()}}));void strategy.save()}}>Remind me tomorrow</button></div>)}
+      <button type="button" onClick={()=>{setStrategyTab('calendar');setDialog(null)}}>Open calendar / reschedule</button>
+    </PostDialog>}
     {dialog === 'ai' && <PostDialog title="Create with ChatGPT" onClose={()=>{if(!aiBusy)setDialog(null)}}>
-      <AiPostCreator format={s.doc.format} kit={s.kit} onBusy={setAiBusy} onCreate={async doc=>{
+      {planned&&planVersion&&<p>Approved strategy v{planVersion.version} · {planned.title} · {planned.platform}. {planned.format!=='Post'?'This creates a single cover concept; full production is separate.':''} Review the prefilled brief and select artwork before generating.</p>}
+      <AiPostCreator key={planned?.id??'manual'} format={planned?strategyPreviewFormat(planned.platform):s.doc.format} kit={planned?plannedKit:s.kit} initial={planned&&planVersion?{idea:postIdea(planned,planVersion),brand:planVersion.brand,audience:planned.audience,mode:'placeholder'}:undefined} onBusy={setAiBusy} onCreate={async doc=>{
+        if(strategy.ready&&!await strategy.save())throw Error('Save the Strategy Room before opening the new project.')
+        if(planned&&planVersion)doc=touch({...doc,id:plannedProjectId(planned.id),context:{...doc.context,workflow:{...doc.context.workflow,strategyLink:{entryId:planned.id,strategyVersion:planVersion.version,creationDate:planned.createDate,publicationDate:planned.publishDate}}}})
         if(!await s.saveNow())throw Error('Your current project could not be saved. Keep this preview and retry saving it after resolving the current project.')
         let id=doc.id
         try {
@@ -250,6 +295,7 @@ function Editor({ server, onCreate, onOpen }: { server: CarouselServer; onCreate
           // If a previous save reached the server before a connection loss, reopen it rather than charge or create another design.
           try { await server.get(doc.id) } catch { throw error }
         }
+        if(planned){strategy.change(d=>({...d,entries:d.entries.map(e=>e.id===planned.id?{...e,projectId:id,status:'created'}:e)}));if(!await strategy.save())throw Error('The new project is saved but the calendar link was not saved. Retry saving this preview; no new AI call is needed.')}
         await onOpen(id)
         setDialog(null)
       }}/>
@@ -377,7 +423,7 @@ export default function NewPostCreatorScreen({ server, storage, brandStore, libr
   }, [load, create])
 
   return <>
-    {opened ? <PostSessionProvider key={opened.id + ':' + opened.nonce} opened={opened} server={server} buffer={storage} brandStore={brandStore} libraryStore={libraryStore} onReload={c => { discardUnsynced(storage, c.id); open(c) }}><Editor server={server} onCreate={() => create()} onOpen={load}/></PostSessionProvider>
+    {opened ? <PostSessionProvider key={opened.id + ':' + opened.nonce} opened={opened} server={server} buffer={storage} brandStore={brandStore} libraryStore={libraryStore} onReload={c => { discardUnsynced(storage, c.id); open(c) }}><Editor server={server} brandStore={brandStore} onCreate={() => create()} onOpen={load}/></PostSessionProvider>
       : <div className="sg-new-post sg-new-post-start"><header className="sg-new-post-header"><Wordmark/><strong className="sg-new-post-studio">Content Studio</strong></header>
         <main><h1>{loading ? 'Opening Post Creator' : 'Post Creator'}</h1>{error && <p role="alert">{error}</p>}
           {!loading && <button type="button" onClick={() => setProjects(true)}>Open or create a project</button>}

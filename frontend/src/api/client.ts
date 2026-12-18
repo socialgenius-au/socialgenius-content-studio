@@ -97,6 +97,7 @@ export const brandsApi = {
 }
 
 export const generateApi = {
+  strategyProposal: (body: {task:'strategy'|'plan';brief:string;months:number;posts_per_month:number;image_ids:number[]}) => api.post('/generate/post-creator/strategy', body, {timeout:125000}),
   postCreatorStatus: () => api.get('/generate/post-creator/status'),
   createEditablePost: (body: {idea:string;brand:string;audience:string;layout:string;generate_image:boolean;aspect:string}) =>
     api.post('/generate/post-creator/create', body, { timeout: 220000 }),

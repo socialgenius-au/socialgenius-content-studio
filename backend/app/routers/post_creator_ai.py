@@ -71,3 +71,28 @@ async def create(request: Request, body: ai.PostBrief, db: AsyncSession = Depend
     return {"plan": plan.model_dump(), "asset": asset, "image_error": image_error,
             "text_usage": text_usage, "image_usage": image_usage,
             "quota": await ai.quota_status(db, user_id)}
+
+
+from app.services import strategy_room as strategy
+
+
+@router.post("/strategy")
+@limiter.limit("3/minute")
+async def strategy_proposal(request: Request, body: strategy.StrategyRequest, db: AsyncSession = Depends(get_db),
+                            user: User = Depends(current_user)):
+    if not ai.configured():
+        raise HTTPException(503, "Post Creator AI has not been enabled or configured.")
+    user_id = user.id
+    try:
+        images = await strategy.reference_images(db, user_id, body.image_ids)
+    except (ValueError, OSError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+    try:
+        await ai.reserve(db, user_id, False)
+    except ai.QuotaExceeded as exc:
+        raise HTTPException(429, str(exc)) from exc
+    try:
+        proposal = await strategy.propose(body, images)
+    except ai.ProviderFailure as exc:
+        raise HTTPException(502, str(exc)) from exc
+    return {"proposal": proposal, "quota": await ai.quota_status(db, user_id)}

@@ -14,12 +14,12 @@ const message = (e: unknown) => {
   return typeof detail==='string'?detail:e instanceof Error?e.message:'Request failed. Check API usage before retrying.'
 }
 
-export default function AiPostCreator({format,kit,onCreate,onBusy}:{format:DocumentFormat;kit:BrandKit|null;onCreate:(doc:PostDocument)=>Promise<void>;onBusy:(busy:boolean)=>void}) {
-  const [idea,setIdea]=useState('')
-  const [brand,setBrand]=useState((kit?.kit.brand_names[0]?.text||kit?.name||'').slice(0,100))
-  const [audience,setAudience]=useState('')
+export default function AiPostCreator({format,kit,onCreate,onBusy,initial}:{initial?:{idea:string;brand:string;audience:string;mode?:'generate'|'upload'|'placeholder'};format:DocumentFormat;kit:BrandKit|null;onCreate:(doc:PostDocument)=>Promise<void>;onBusy:(busy:boolean)=>void}) {
+  const [idea,setIdea]=useState(initial?.idea??'')
+  const [brand,setBrand]=useState((initial?.brand||kit?.kit.brand_names[0]?.text||kit?.name||'').slice(0,100))
+  const [audience,setAudience]=useState((initial?.audience??'').slice(0,160))
   const [layout,setLayout]=useState('auto')
-  const [mode,setMode]=useState<'generate'|'upload'|'placeholder'>('generate')
+  const [mode,setMode]=useState<'generate'|'upload'|'placeholder'>(initial?.mode??'generate')
   const [file,setFile]=useState<File|null>(null)
   const [availability,setAvailability]=useState<Availability|null>(null)
   const [busy,setBusy]=useState(false)
