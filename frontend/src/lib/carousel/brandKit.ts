@@ -17,7 +17,9 @@ export interface KitAsset { id: string; label: string; asset_id: number; url: st
 export interface KitFont { id: string; family: string; asset_id: number; url: string; weight: number; italic: boolean }
 export interface KitColors { primary?: string; secondary?: string; accent?: string; background?: string; text?: string; extra?: { name: string; hex: string }[] }
 
+export interface LogoDesign {style:string;symbol:string;orientation:string;font:string;name:string;tagline:string;background:string;ink:string;accent:string;spacing:number;markSize:number;textSize:number;weight:number}
 export interface BrandKitData {
+  logo_design?: LogoDesign
   identity?: Partial<Record<'tagline'|'purpose'|'personality'|'tone'|'promise'|'messages'|'imagery'|'guidelines',string>>
   brand_names: KitName[]
   colors: KitColors

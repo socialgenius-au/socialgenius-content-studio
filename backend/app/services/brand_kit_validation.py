@@ -204,6 +204,40 @@ def validate_kit(kit, user_id: int) -> tuple[dict, set[int], set[int]]:
             value = identity.get(key)
             if value not in (None, ''):
                 clean['identity'][key] = _str(value, 'identity.' + key, errors, max_len=800)
+    design = kit.get("logo_design")
+    if design is not None:
+        if not isinstance(design, dict):
+            errors.append("logo_design: expected object")
+        else:
+            d = {}
+            for key, allowed in {
+                "style": ("Wordmark","Symbol","Monogram","Combination","Emblem","Signature"),
+                "symbol": ("Growth","Nature","Energy","Care","Balance","Strength","Flower","Wave","Shield","Star","Horizon","Circle","Mountain","Spark","Book","Globe"),
+                "orientation": ("Stacked","Horizontal"),
+            }.items():
+                if design.get(key) not in allowed:
+                    errors.append("logo_design."+key+": unsupported value")
+                else:
+                    d[key]=design[key]
+            for key in ("font","name","tagline"):
+                v=design.get(key,"")
+                if not isinstance(v,str) or len(v)>120 or (key=="font" and not FAMILY_RE.fullmatch(v)):
+                    errors.append("logo_design."+key+": invalid value")
+                else:
+                    d[key]=v
+            for key in ("background","ink","accent"):
+                v=design.get(key)
+                if not isinstance(v,str) or not HEX.fullmatch(v):
+                    errors.append("logo_design."+key+": invalid colour")
+                else:
+                    d[key]=v
+            for key,lo,hi in (("spacing",0,6),("markSize",25,90),("textSize",12,45),("weight",400,800)):
+                v=design.get(key)
+                if isinstance(v,bool) or not isinstance(v,int) or not lo<=v<=hi:
+                    errors.append("logo_design."+key+": invalid size")
+                else:
+                    d[key]=v
+            clean["logo_design"]=d
     if errors:
         raise BrandKitValidationError(errors)
     return strip_media_tokens(clean), image_ids, font_ids
