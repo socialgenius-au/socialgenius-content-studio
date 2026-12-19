@@ -71,11 +71,11 @@ async function png(trace:Trace,parts:ReturnType<typeof layers>,c:ReconstructedLo
  return new Promise<Blob>((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('PNG export failed')),'image/png'))
 }
 
-export default function LogoReconstruction({kit,name,onChange}:{kit:BrandKitData;name:string;onChange:(k:BrandKitData)=>void}){
+export default function LogoReconstruction({kit,name,onChange,initialSourceId,directEdit=false}:{kit:BrandKitData;name:string;onChange:(k:BrandKitData)=>void;initialSourceId?:number;directEdit?:boolean}){
  const saved=kit.logo_reconstruction
- const [sourceId,setSourceId]=useState<number|null>(saved?.sourceId??null)
+ const [sourceId,setSourceId]=useState<number|null>(initialSourceId??saved?.sourceId??null)
  const source=kit.logos.find(l=>l.asset_id===sourceId)??kit.logos.find(l=>l.asset_id===saved?.sourceId)??kit.logos[0]
- const [mode,setMode]=useState<'retain'|'edit'|null>(saved?'edit':null)
+ const [mode,setMode]=useState<'retain'|'edit'|null>(directEdit||saved?'edit':null)
  const [trace,setTrace]=useState<Trace|null>(null),[config,setConfig]=useState<ReconstructedLogo|null>(null)
  const [hover,setHover]=useState<Patch>({}),[pending,setPending]=useState<Patch>({}),[locks,setLocks]=useState<Dimension[]>([])
  const [confirmed,setConfirmed]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[tab,setTab]=useState<Dimension>('colors')
@@ -125,7 +125,7 @@ export default function LogoReconstruction({kit,name,onChange}:{kit:BrandKitData
   }catch(e){setMessage(e instanceof Error?e.message:String(e))}finally{setBusy(false);operation.current=false}
  }
  return <section className="sg-reconstruction">
- <h3>2 — Existing logo: retain or improve</h3>
+ <h3>{directEdit?'Edit uploaded logo':'2 — Existing logo: retain or improve'}</h3>
  <label>Original source<select disabled={busy} value={source.asset_id} onChange={e=>setSourceId(Number(e.target.value))}>{kit.logos.map(l=><option key={l.id} value={l.asset_id}>{l.label}</option>)}</select></label>
  <div className="sg-brand-grid"><article><h4>Retain exactly as uploaded</h4><p>Keep the original artwork, lettering and colours. Build the rest of your Brand Kit around it.</p><button type="button" disabled={busy} aria-pressed={mode==='retain'} onClick={()=>{setMode('retain');keep()}}>Retain original logo</button></article><article><h4>Improve selected elements</h4><p>Approximate vector reconstruction for a stacked symbol and up to two text rows. Preview before approval.</p><button type="button" aria-pressed={mode==='edit'} disabled={busy} onClick={()=>setMode('edit')}>Convert to editable logo</button></article></div>
  {mode==='retain'&&<div className="sg-recon-original"><img src={withMediaToken(absoluteUploadUrl(source.url))} alt="Unmodified original logo"/><p>Original retained, no reconstruction or AI generation.</p></div>}
