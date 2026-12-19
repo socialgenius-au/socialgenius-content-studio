@@ -38,7 +38,7 @@ export function buildAiPost(raw: AiPlan, format: DocumentFormat, source: ImageSo
   const frame = mixHex(bg,ac,.22)
   const heading = kit?.kit.font_roles.heading || (plan.layout==='modern'?'Manrope':'Cormorant Garamond')
   const body = kit?.kit.font_roles.body || 'Montserrat'
-  const brandName = brand.trim().slice(0,100)
+  const brandName = brand.trim().slice(0,200)
   // An extreme landscape aspect uses the split design to maintain legibility.
   const layout = format.width / format.height > 1.25 ? 'editorial' : plan.layout
   const elements: PostElement[] = []
