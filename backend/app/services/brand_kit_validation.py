@@ -285,6 +285,18 @@ def validate_kit(kit, user_id: int) -> tuple[dict, set[int], set[int]]:
             else:
                 r["transparent"]=reconstruction["transparent"]
             clean["logo_reconstruction"]=r
+    applications = kit.get("applications")
+    if applications is not None:
+        allowed = {"card","letterhead","brochure","banner","website","instagram","facebook","linkedin","packaging","vehicle","uniform","signage"}
+        if not isinstance(applications, dict):
+            errors.append("applications: expected object")
+        else:
+            clean["applications"] = {}
+            for key, value in applications.items():
+                if key not in allowed or isinstance(value, bool) or not isinstance(value, int) or not 0 <= value < 5:
+                    errors.append("applications: invalid material or variation")
+                else:
+                    clean["applications"][key] = value
     if errors:
         raise BrandKitValidationError(errors)
     return strip_media_tokens(clean), image_ids, font_ids
