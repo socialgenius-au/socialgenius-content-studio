@@ -44,7 +44,7 @@ export function buildEntries(topics:Topic[],approved:Approved):Entry[]{
 }
 export const dueEntries=(s:StrategyData,today=dateKey())=>s.entries.filter(e=>e.approved&&s.calendarVersions.includes(e.version)&&e.status==='planned'&&e.createDate<=today&&(!s.snoozed[e.id]||s.snoozed[e.id]<today)).sort((a,b)=>a.createDate.localeCompare(b.createDate))
 export const plannedProjectId=(id:string)=>'sg_plan_'+id
-export function postIdea(entry:Entry,s:Approved){return ['Create the approved '+entry.format.toLowerCase()+' concept: '+entry.title,'Objective: '+entry.objective,'Message: '+entry.message,'CTA: '+entry.cta,'Visual: '+entry.visual,'Positioning: '+s.decisions.positioning,'Voice: '+s.decisions.voice,'Creative DNA: '+s.decisions.creative_dna,'Core message: '+s.decisions.message,'Follow the brand kit. Do not invent factual claims.'].join('\n').slice(0,1500)}
+export function postIdea(entry:Entry,s:Approved){return ['Create the approved '+entry.format.toLowerCase()+' concept: '+entry.title,'Objective: '+entry.objective,'Message: '+entry.message,'CTA: '+entry.cta,'Visual: '+entry.visual,'Positioning: '+s.decisions.positioning,'Voice: '+s.decisions.voice,'Creative DNA: '+s.decisions.creative_dna,'Core message: '+s.decisions.message,'Follow the brand kit. Do not invent factual claims.'].join('\n')}
 const clean=(s:StrategyData):StrategyData=>({...s,references:s.references.map(r=>({...r,url:stripMediaToken(r.url)})),versions:s.versions.map(v=>({...v,references:v.references.map(r=>({...r,url:stripMediaToken(r.url)}))}))})
 function read(doc:ServerCarousel):StrategyData {
  const v=doc.document.context.workflow?.strategyRoom as StrategyData|undefined
