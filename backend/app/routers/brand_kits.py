@@ -134,7 +134,7 @@ async def duplicate_kit(kit_id: int, db: AsyncSession = Depends(get_db), user: U
     src = await _owned(db, user, kit_id)
     if await _count(db, user) >= MAX_KITS_PER_USER:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail={"code": "limit", "message": f"You can keep up to {MAX_KITS_PER_USER} Brand Kits. Delete one first."})
-    row = BrandKit(user_id=user.id, name=f"{src.name} (copy)"[:120], kit_json=src.kit_json)
+    row = BrandKit(user_id=user.id, name=f"{src.name} (copy)"[:200], kit_json=src.kit_json)
     db.add(row)
     await db.commit()
     await db.refresh(row)
