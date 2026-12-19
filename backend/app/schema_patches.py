@@ -84,3 +84,15 @@ async def apply_additive_schema_patches(conn: AsyncConnection) -> None:
     get stuck on one that already succeeded in an earlier run."""
     for statement in _ADDITIVE_PATCHES:
         await conn.execute(text(statement))
+    # Widen existing Brand Kit names only; never narrow a wider column.
+    if conn.dialect.name == "postgresql":
+        await conn.execute(text("""
+            DO $ BEGIN
+                IF EXISTS (SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = current_schema() AND table_name = 'brand_kits'
+                    AND column_name = 'name' AND character_maximum_length < 200) THEN
+                    ALTER TABLE brand_kits ALTER COLUMN name TYPE VARCHAR(200);
+                END IF;
+            END $;
+        """))
+
