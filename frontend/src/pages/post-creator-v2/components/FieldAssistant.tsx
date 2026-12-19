@@ -15,8 +15,8 @@ export default function FieldAssistant({field,value,context,maxChars,onApply,dis
   try{
    const r=await generateApi.fieldSuggestions({field:field.slice(0,100),current:value.slice(0,6000),context:JSON.stringify(context??{}).slice(0,9000),preference:preference.slice(0,500),max_chars:Math.min(1500,Math.max(10,maxChars))})
    setOptions(r.data.options);setSelected(null)
-   const day=r.data.quota?.text_day
-   if(day)setUsage('Shared text allowance today (UTC): '+day.used+'/'+day.limit)
+   const day=r.data.quota?.gemini_day
+   if(day)setUsage('Gemini AI Assist allowance today (UTC): '+day.used+'/'+day.limit)
   }catch(e){const detail=(e as {response?:{data?:{detail?:unknown}}})?.response?.data?.detail;setError(typeof detail==='string'?detail:e instanceof Error?e.message:'Could not get suggestions. Your field has not changed.')}
   finally{flight.current=false;setBusy(false);onUsage?.()}
  }
@@ -25,7 +25,7 @@ export default function FieldAssistant({field,value,context,maxChars,onApply,dis
   {open&&<section className="sg-field-ai-panel" aria-label={'AI assistant: '+field}>
    <div className="sg-field-ai-heading"><strong>Ideas for {field.toLowerCase()}</strong><button type="button" aria-label="Close suggestions" disabled={busy} onClick={()=>setOpen(false)}>×</button></div>
    <label>Optional direction<input value={preference} maxLength={500} disabled={disabled||busy} onChange={e=>setPreference(e.target.value)} placeholder="e.g. short, premium, more approachable"/></label>
-   <small>Uses one shared text AI attempt per batch. No image generation. Nothing is applied until you choose.</small>
+   <small>Powered by Gemini. Uses one Gemini AI Assist attempt per batch, not the OpenAI image or text allowance. Nothing is applied until you choose. Avoid entering confidential or personal information; free-tier Gemini may use submitted content to improve Google products.</small>
    <button type="button" disabled={disabled||busy} onClick={()=>void run()}>{busy?'Generating suggestions…':options.length?'Generate other suggestions':'Suggest options'}</button>
    {error&&<p role="alert">{error}</p>}{usage&&<small>{usage}</small>}
    {options.map((o,i)=><button key={i} type="button" className="sg-field-ai-option" aria-pressed={selected===i} disabled={disabled||busy} onClick={()=>setSelected(i)}><small>{o.label}</small><strong>{o.text}</strong><span>{o.reason}</span></button>)}
@@ -33,3 +33,4 @@ export default function FieldAssistant({field,value,context,maxChars,onApply,dis
   </section>}
  </div>
 }
+

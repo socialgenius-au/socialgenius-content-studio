@@ -92,6 +92,11 @@ async def reserve(db: AsyncSession, user_id: int, image: bool) -> None:
 
     Failed or uncertain calls count: no automatic retries or refund of reservations.
     """
+    await reserve_buckets(db, quota_buckets(user_id, image))
+
+
+async def reserve_buckets(db: AsyncSession, buckets: list[tuple[str, int]]) -> None:
+    """Atomically reserve an independent set of named quota buckets."""
     dialect = db.get_bind().dialect.name
     if dialect == "postgresql":
         insert = pg_insert
@@ -100,7 +105,7 @@ async def reserve(db: AsyncSession, user_id: int, image: bool) -> None:
     else:
         raise RuntimeError("Unsupported quota database")
     try:
-        for bucket, limit in quota_buckets(user_id, image):
+        for bucket, limit in buckets:
             if limit <= 0:
                 raise QuotaExceeded("AI generation has been disabled by the administrator.")
             statement = insert(PostCreatorQuota).values(bucket=bucket, attempts=1)
@@ -208,3 +213,4 @@ async def create_image(plan: PostPlan, aspect: str) -> tuple[bytes, dict]:
         return png, result.get("usage") or {}
     except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as exc:
         raise ProviderFailure("Image generation failed. Check API usage before retrying; no automatic retry was made.") from exc
+

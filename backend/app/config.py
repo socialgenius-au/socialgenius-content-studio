@@ -55,6 +55,9 @@ class Settings(BaseSettings):
     POST_CREATOR_AI_IMAGE_MODEL: str = "gpt-image-2.6-flare"
     POST_CREATOR_AI_DAILY_LIMIT: int = 3
     POST_CREATOR_AI_MONTHLY_LIMIT: int = 30
+    # Independent Gemini field-assistance caps, using the existing quota table.
+    POST_CREATOR_GEMINI_DAILY_LIMIT: int = 20
+    POST_CREATOR_GEMINI_MONTHLY_LIMIT: int = 300
     POST_CREATOR_AI_IMAGE_DAILY_LIMIT: int = 3
     POST_CREATOR_AI_IMAGE_MONTHLY_LIMIT: int = 20
     PEXELS_API_KEY: str = ""
@@ -210,3 +213,4 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
