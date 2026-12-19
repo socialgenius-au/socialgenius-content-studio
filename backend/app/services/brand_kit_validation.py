@@ -203,7 +203,7 @@ def validate_kit(kit, user_id: int) -> tuple[dict, set[int], set[int]]:
         for key in ('tagline','industry','purpose','personality','tone','promise','messages','imagery','guidelines'):
             value = identity.get(key)
             if value not in (None, ''):
-                clean['identity'][key] = _str(value, 'identity.' + key, errors, max_len=800)
+                clean['identity'][key] = _str(value, 'identity.' + key, errors, max_len={'tagline':300,'industry':300,'purpose':3000,'promise':3000}.get(key,5000))
     design = kit.get("logo_design")
     if design is not None:
         if not isinstance(design, dict):
