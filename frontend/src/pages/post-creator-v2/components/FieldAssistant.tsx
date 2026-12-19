@@ -13,7 +13,7 @@ export default function FieldAssistant({field,value,context,maxChars,onApply,dis
   if(disabled||flight.current)return
   flight.current=true;setBusy(true);setError('')
   try{
-   const r=await generateApi.fieldSuggestions({field:field.slice(0,100),current:value.slice(0,6000),context:JSON.stringify(context??{}).slice(0,9000),preference:preference.slice(0,500),max_chars:Math.min(1500,Math.max(10,maxChars))})
+   const r=await generateApi.fieldSuggestions({field:field.slice(0,100),current:value,context:JSON.stringify(context??{}),preference:preference.slice(0,500),max_chars:Math.min(20000,Math.max(10,maxChars))})
    setOptions(r.data.options);setSelected(null)
    const day=r.data.quota?.gemini_day
    if(day)setUsage('Gemini AI Assist allowance today (UTC): '+day.used+'/'+day.limit)
@@ -29,7 +29,7 @@ export default function FieldAssistant({field,value,context,maxChars,onApply,dis
    <button type="button" disabled={disabled||busy} onClick={()=>void run()}>{busy?'Generating suggestions…':options.length?'Generate other suggestions':'Suggest options'}</button>
    {error&&<p role="alert">{error}</p>}{usage&&<small>{usage}</small>}
    {options.map((o,i)=><button key={i} type="button" className="sg-field-ai-option" aria-pressed={selected===i} disabled={disabled||busy} onClick={()=>setSelected(i)}><small>{o.label}</small><strong>{o.text}</strong><span>{o.reason}</span></button>)}
-   {selected!==null&&options[selected]&&<div className="sg-field-ai-preview"><small>Selected suggestion</small><p>{options[selected].text}</p><button type="button" disabled={disabled||busy} onClick={()=>{onApply(options[selected].text.slice(0,maxChars));setOpen(false)}}>Use this suggestion</button></div>}
+   {selected!==null&&options[selected]&&<div className="sg-field-ai-preview"><small>Selected suggestion</small><p>{options[selected].text}</p><button type="button" disabled={disabled||busy} onClick={()=>{onApply(options[selected].text);setOpen(false)}}>Use this suggestion</button></div>}
   </section>}
  </div>
 }
