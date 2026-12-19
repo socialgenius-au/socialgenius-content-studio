@@ -120,7 +120,7 @@ export default function LogoReconstruction({kit,name,onChange,initialSourceId,di
    const path=uploadUrlPath(a.file_path);if(!a.id||!path)throw Error('Invalid asset response')
    const logo={id:crypto.randomUUID(),label:'Approved reconstructed logo',asset_id:a.id,url:'/uploads/'+path}
    const {logo_design:_d,...rest}=kit
-   onChange({...rest,logos:[logo,...kit.logos.filter(l=>l.asset_id!==saved?.outputId||l.asset_id===source.asset_id)],logo_reconstruction:{...config,outputId:a.id},colors:{...kit.colors,primary:config.colors[0],text:config.colors[0],secondary:config.colors[1],accent:config.colors[2],background:config.colors[3]}})
+   onChange({...rest,logos:[logo,...kit.logos.filter(l=>l.asset_id!==saved?.outputId||l.asset_id===source.asset_id)],logo_reconstruction:{...config,outputId:a.id},font_roles:{...kit.font_roles,...(config.primaryFont&&config.primaryFont!=='Original lettering'?{heading:config.primaryFont}:{}),...(config.secondaryFont&&config.secondaryFont!=='Original lettering'?{body:config.secondaryFont}:{})},colors:{...kit.colors,primary:config.colors[0],text:config.colors[0],secondary:config.colors[1],accent:config.colors[2],background:config.colors[3]}})
    setConfig({...config,outputId:a.id});setMessage('Approved reconstruction added as primary. Your original is preserved. Click Save Changes to save the Brand Kit.')
   }catch(e){setMessage(e instanceof Error?e.message:String(e))}finally{setBusy(false);operation.current=false}
  }
