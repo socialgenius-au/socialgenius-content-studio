@@ -37,9 +37,9 @@ class PostPlan(BaseModel):
 
 class PostBrief(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    idea: str = Field(min_length=3, max_length=1500)
-    brand: str = Field(default="", max_length=100)
-    audience: str = Field(default="", max_length=160)
+    idea: str = Field(min_length=3, max_length=20000)
+    brand: str = Field(default="", max_length=200)
+    audience: str = Field(default="", max_length=5000)
     layout: Literal["auto", "editorial", "gallery", "modern"] = "auto"
     generate_image: bool = True
     aspect: Literal["portrait", "square", "landscape"] = "portrait"
