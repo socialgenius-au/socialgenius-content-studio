@@ -51,7 +51,7 @@ export default function StrategyRoom({store,tab,onTab,onCreate,onOpen,kits,brand
    const kit=kitId?await brandStore.get(kitId):null
    const brand_identity=kit?{name:kit.name,identity:kit.kit.identity,colors:kit.kit.colors,font_roles:kit.kit.font_roles}:null
    const info=task==='strategy'?{brand_identity,brand:s.brand,idea:s.idea,situation:s.situation,mode:s.mode,client_decisions:s.decisions,locked:s.accepted,prior_direction:selectedDirection?.name,feedback:s.feedback,reference_notes:s.references.map(r=>({name:r.name,note:r.note,link:r.assetId?'Uploaded image':r.url,analysed:!!r.assetId&&r.analyse})),recent_discussion:s.discussion.slice(-6)}:{brand_identity,approved_strategy:{...version,references:version?.references.map(r=>({name:r.name,note:r.note}))}}
-   const body={task,brief:JSON.stringify(info).slice(0,18000),months:task==='strategy'?s.duration:version!.duration,posts_per_month:task==='strategy'?s.frequency:version!.frequency,image_ids:images}
+   const body={task,brief:JSON.stringify(info),months:task==='strategy'?s.duration:version!.duration,posts_per_month:task==='strategy'?s.frequency:version!.frequency,image_ids:images}
    const res=await generateApi.strategyProposal(body)
    setQuota(res.data.quota as AiQuota)
    if(task==='strategy'){const p=res.data.proposal as Proposal;change(d=>applyProposal(d,p));setStage(2)}
