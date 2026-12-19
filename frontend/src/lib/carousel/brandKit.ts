@@ -18,7 +18,9 @@ export interface KitFont { id: string; family: string; asset_id: number; url: st
 export interface KitColors { primary?: string; secondary?: string; accent?: string; background?: string; text?: string; extra?: { name: string; hex: string }[] }
 
 export interface LogoDesign {style:string;symbol:string;orientation:string;font:string;name:string;tagline:string;background:string;ink:string;accent:string;spacing:number;markSize:number;textSize:number;weight:number}
+export interface ReconstructedLogo {sourceId:number;outputId?:number;colors:[string,string,string,string];split1:number;split2:number;primaryFont:string;secondaryFont:string;primaryText:string;secondaryText:string;primaryWeight:number;secondaryWeight:number;primarySpacing:number;secondarySpacing:number;primaryScale:number;secondaryScale:number;transparent:boolean}
 export interface BrandKitData {
+  logo_reconstruction?: ReconstructedLogo
   logo_design?: LogoDesign
   identity?: Partial<Record<'tagline'|'purpose'|'personality'|'tone'|'promise'|'messages'|'imagery'|'guidelines',string>>
   brand_names: KitName[]

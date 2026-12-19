@@ -238,6 +238,53 @@ def validate_kit(kit, user_id: int) -> tuple[dict, set[int], set[int]]:
                 else:
                     d[key]=v
             clean["logo_design"]=d
+    reconstruction = kit.get("logo_reconstruction")
+    if reconstruction is not None:
+        if not isinstance(reconstruction, dict):
+            errors.append("logo_reconstruction: expected object")
+        else:
+            r = {}
+            for key in ("sourceId", "outputId"):
+                v = reconstruction.get(key)
+                if key == "outputId" and v is None:
+                    continue
+                if isinstance(v, bool) or not isinstance(v, int) or v <= 0:
+                    errors.append("logo_reconstruction."+key+": invalid asset")
+                else:
+                    r[key] = v
+                    image_ids.add(v)
+            if r.get("sourceId") not in {a["asset_id"] for a in clean["logos"]}:
+                errors.append("logo_reconstruction.sourceId: preserve the source logo in your kit")
+            palette = reconstruction.get("colors")
+            if not isinstance(palette, list) or len(palette) != 4 or any(not isinstance(c, str) or not re.fullmatch(r"#[0-9A-Fa-f]{6}", c) for c in palette):
+                errors.append("logo_reconstruction.colors: expected four six-digit colours")
+            else:
+                r["colors"] = palette
+            for key in ("primaryFont","secondaryFont"):
+                v = reconstruction.get(key)
+                if not isinstance(v,str) or not FAMILY_RE.fullmatch(v):
+                    errors.append("logo_reconstruction."+key+": invalid font")
+                else:
+                    r[key] = v
+            for key in ("primaryText","secondaryText"):
+                v = reconstruction.get(key)
+                if not isinstance(v,str) or len(v)>120:
+                    errors.append("logo_reconstruction."+key+": invalid text")
+                else:
+                    r[key]=v
+            for key, lo, hi in (("split1",1,98),("split2",2,99),("primaryWeight",100,900),("secondaryWeight",100,900),("primarySpacing",0,20),("secondarySpacing",0,20),("primaryScale",50,150),("secondaryScale",50,150)):
+                v = reconstruction.get(key)
+                if isinstance(v,bool) or not isinstance(v,int) or not lo<=v<=hi:
+                    errors.append("logo_reconstruction."+key+": invalid control")
+                else:
+                    r[key]=v
+            if r.get("split1",100)>=r.get("split2",0):
+                errors.append("logo_reconstruction: boundaries must be ordered")
+            if not isinstance(reconstruction.get("transparent"),bool):
+                errors.append("logo_reconstruction.transparent: expected boolean")
+            else:
+                r["transparent"]=reconstruction["transparent"]
+            clean["logo_reconstruction"]=r
     if errors:
         raise BrandKitValidationError(errors)
     return strip_media_tokens(clean), image_ids, font_ids
