@@ -21,7 +21,7 @@ class Strict(BaseModel):
 
 class StrategyRequest(Strict):
     task: Literal["strategy", "plan"]
-    brief: str = Field(min_length=3, max_length=18000)
+    brief: str = Field(min_length=3, max_length=200000)
     months: int = Field(ge=1, le=12)
     posts_per_month: int = Field(ge=1, le=8)
     image_ids: list[int] = Field(default_factory=list, max_length=3)
