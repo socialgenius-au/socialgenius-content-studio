@@ -11,14 +11,14 @@ from app.services import post_creator_ai as ai
 
 class FieldRequest(Strict):
     field: str = Field(min_length=1,max_length=100)
-    current: str = Field(default="",max_length=6000)
-    context: str = Field(default="",max_length=9000)
+    current: str = Field(default="",max_length=20000)
+    context: str = Field(default="",max_length=200000)
     preference: str = Field(default="",max_length=500)
-    max_chars: int = Field(ge=10,le=1500)
+    max_chars: int = Field(ge=10,le=20000)
 
 class Suggestion(Strict):
     label: str = Field(min_length=1,max_length=70)
-    text: str = Field(min_length=1,max_length=1500)
+    text: str = Field(min_length=1,max_length=20000)
     reason: str = Field(min_length=1,max_length=200)
 
 class Suggestions(Strict):
