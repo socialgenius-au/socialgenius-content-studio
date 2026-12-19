@@ -165,3 +165,20 @@ async def brand_mockup(request: Request, body: MockupRequest, db: AsyncSession =
         path.unlink(missing_ok=True)
         raise HTTPException(500,"Scene was generated but could not be saved. Check usage before retrying.") from exc
     return {"asset":{"id":row.id,"file_path":row.file_path},"quota":await ai.quota_status(db,user.id)}
+
+
+from app.services import field_assistant
+
+@router.post("/field-suggestions")
+@limiter.limit("3/minute")
+async def field_suggestions(request: Request, body: field_assistant.FieldRequest, db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
+    if not ai.configured():
+        raise HTTPException(503,"Post Creator AI is not configured.")
+    try:
+        await ai.reserve(db,user.id,False)
+        options=await field_assistant.suggest(body)
+    except ai.QuotaExceeded as exc:
+        raise HTTPException(429,str(exc)) from exc
+    except ai.ProviderFailure as exc:
+        raise HTTPException(502,str(exc)) from exc
+    return {"options":options,"quota":await ai.quota_status(db,user.id)}

@@ -22,7 +22,7 @@ export interface ReconstructedLogo {sourceId:number;outputId?:number;colors:[str
 export interface BrandKitData {
   logo_reconstruction?: ReconstructedLogo
   logo_design?: LogoDesign
-  identity?: Partial<Record<'tagline'|'purpose'|'personality'|'tone'|'promise'|'messages'|'imagery'|'guidelines',string>>
+  identity?: Partial<Record<'tagline'|'industry'|'purpose'|'personality'|'tone'|'promise'|'messages'|'imagery'|'guidelines',string>>
   brand_names: KitName[]
   colors: KitColors
   logos: KitLogo[]

@@ -6,7 +6,7 @@ _RULES = [
     ({"POST"}, r"/auth/change-password"),
     ({"POST"}, r"/media/token"),
     ({"GET"}, r"/generate/post-creator/status"),
-    ({"POST"}, r"/generate/post-creator/(?:create|strategy|brand-identity|brand-mockup)"),
+    ({"POST"}, r"/generate/post-creator/(?:create|strategy|brand-identity|brand-mockup|field-suggestions)"),
     ({"POST"}, r"/generate/gemini-enhance"),
     ({"POST"}, r"/upload"),
     ({"GET"}, r"/assets(?:/integrity)?"),

@@ -1,3 +1,4 @@
+import FieldAssistant from './FieldAssistant'
 import { useEffect, useRef, useState } from 'react'
 import { Sparkles, UploadCloud } from 'lucide-react'
 import { generateApi, uploadApi } from '../../../api/client'
@@ -61,8 +62,8 @@ export default function AiPostCreator({format,kit,onCreate,onBusy,initial}:{init
   }
   return <div className="sg-ai-post-form">
     <p className="sg-ai-post-intro">Describe the post. ChatGPT creates the wording and artwork; Social Genius assembles an editable design in a new project.</p>
-    <label>What should the post be about?<textarea aria-label="Post idea" value={idea} onChange={e=>setIdea(e.target.value)} maxLength={1500} rows={4} disabled={busy||!!preview} placeholder="Create an elegant wellness post about ageing with confidence, encouraging readers to book a consultation."/></label>
-    <div className="sg-ai-post-fields"><label>Brand or business name<input value={brand} onChange={e=>setBrand(e.target.value)} maxLength={100} disabled={busy||!!preview} placeholder="Flourish Wellness"/></label><label>Audience (optional)<input value={audience} onChange={e=>setAudience(e.target.value)} maxLength={160} disabled={busy||!!preview} placeholder="Women aged 45+"/></label></div>
+    <div className="sg-field-with-assistant"><label>What should the post be about?<textarea aria-label="Post idea" value={idea} onChange={e=>setIdea(e.target.value)} maxLength={1500} rows={4} disabled={busy||!!preview} placeholder="Create an elegant wellness post about ageing with confidence, encouraging readers to book a consultation."/></label><FieldAssistant field="Post idea" value={idea} context={{brand,audience,identity:kit?.kit.identity}} maxChars={1500} onApply={setIdea} disabled={busy||!!preview} onUsage={()=>void load()}/></div>
+    <div className="sg-ai-post-fields"><label>Brand or business name<input value={brand} onChange={e=>setBrand(e.target.value)} maxLength={100} disabled={busy||!!preview} placeholder="Flourish Wellness"/></label><div className="sg-field-with-assistant"><label>Audience (optional)<input value={audience} onChange={e=>setAudience(e.target.value)} maxLength={160} disabled={busy||!!preview} placeholder="Women aged 45+"/></label><FieldAssistant field="Target audience" value={audience} context={{brand,idea,identity:kit?.kit.identity}} maxChars={160} onApply={setAudience} disabled={busy||!!preview} onUsage={()=>void load()}/></div></div>
     <label>Design<select disabled={busy||!!preview} value={layout} onChange={e=>setLayout(e.target.value)}><option value="auto">Let ChatGPT choose</option>{Object.entries(AI_LAYOUTS).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
     <label>Artwork<select disabled={busy||!!preview} value={mode} onChange={e=>setMode(e.target.value as typeof mode)}><option value="generate" disabled={availability?.image_enabled===false}>Generate new artwork</option><option value="upload">Use my own image</option><option value="placeholder">Add an image later (text only)</option></select></label>
     {mode==='upload'&&<label><UploadCloud size={16}/> Choose image<input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy||!!preview} onChange={e=>setFile(e.target.files?.[0]??null)}/></label>}
@@ -76,7 +77,7 @@ export default function AiPostCreator({format,kit,onCreate,onBusy,initial}:{init
     {preview&&<div className="sg-ai-post-preview">
       {imageError&&<p role="alert">{imageError} Your text is ready. You can save it with a replaceable image placeholder.</p>}
       <SlideView doc={preview} pageId={preview.pages[0].id} style={{maxHeight:360,width:'100%'}}/>
-      <label>Social caption<textarea value={preview.context.message?.socialCaption??''} rows={3} maxLength={1500} onChange={e=>setPreview(v=>v?{...v,context:{...v.context,message:{...v.context.message,socialCaption:e.target.value}}}:null)}/></label>
+      <div className="sg-field-with-assistant"><label>Social caption<textarea value={preview.context.message?.socialCaption??''} rows={3} maxLength={1500} onChange={e=>setPreview(v=>v?{...v,context:{...v.context,message:{...v.context.message,socialCaption:e.target.value}}}:null)}/></label><FieldAssistant field="Social caption" value={preview.context.message?.socialCaption??''} context={{brand,idea,audience,identity:kit?.kit.identity}} maxChars={1500} onApply={text=>setPreview(v=>v?{...v,context:{...v.context,message:{...v.context.message,socialCaption:text}}}:null)} disabled={busy} onUsage={()=>void load()}/></div>
       <button type="button" disabled={busy} onClick={()=>void savePreview()}>Save as new editable project</button>
       <button type="button" disabled={busy} onClick={()=>{setPreview(null);setError('');setImageError('')}}>Discard draft</button>
     </div>}

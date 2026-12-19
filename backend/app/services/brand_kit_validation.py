@@ -200,7 +200,7 @@ def validate_kit(kit, user_id: int) -> tuple[dict, set[int], set[int]]:
         errors.append('identity: must be an object')
     else:
         clean['identity'] = {}
-        for key in ('tagline','purpose','personality','tone','promise','messages','imagery','guidelines'):
+        for key in ('tagline','industry','purpose','personality','tone','promise','messages','imagery','guidelines'):
             value = identity.get(key)
             if value not in (None, ''):
                 clean['identity'][key] = _str(value, 'identity.' + key, errors, max_len=800)
