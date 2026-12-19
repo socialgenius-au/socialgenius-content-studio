@@ -115,7 +115,7 @@ def validate_kit(kit, user_id: int) -> tuple[dict, set[int], set[int]]:
         if not isinstance(n, dict):
             errors.append(f"{p}: not an object")
             continue
-        names.append({"id": item_id(n, p), "label": _str(n.get("label"), f"{p}.label", errors, max_len=60), "text": _str(n.get("text"), f"{p}.text", errors, max_len=120)})
+        names.append({"id": item_id(n, p), "label": _str(n.get("label"), f"{p}.label", errors, max_len=60), "text": _str(n.get("text"), f"{p}.text", errors, max_len=200)})
     clean["brand_names"] = names
 
     colors_in = kit.get("colors", {})
