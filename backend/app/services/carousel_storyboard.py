@@ -1,5 +1,6 @@
 """SR-14: one free-tier Gemini structured request, sharing Field Assistant quotas."""
 import os
+import logging
 from typing import Literal
 
 import httpx
@@ -8,6 +9,9 @@ from pydantic import Field, ValidationError
 from app.services import field_assistant as gemini
 from app.services import post_creator_ai as ai
 from app.services.strategy_room import Strict
+
+
+logger = logging.getLogger(__name__)
 
 
 class Slide(Strict):
@@ -44,11 +48,26 @@ class ArtworkRequest(Strict):
 async def generate(body: StoryboardRequest) -> dict:
     if not gemini.configured():
         raise ai.ProviderFailure("Gemini free-tier storyboard generation is not configured. Create the storyboard manually.")
-    schema = Storyboard.model_json_schema()
-    # Inline the simple slide schema: Gemini's structured output accepts JSON Schema without local refs.
-    slide_schema = schema.pop("$defs")["Slide"]
-    schema["properties"]["slides"]["items"] = slide_schema
-    schema["properties"]["slides"]["maxItems"] = body.max_slides
+    # Match the proven Field Assistant schema subset; enforce lengths locally.
+    fields = Slide.model_json_schema()["properties"]
+    slide_schema = {
+        "type": "object",
+        "properties": {
+            key: {"type": "string", **({"enum": field["enum"]} if "enum" in field else {})}
+            for key, field in fields.items()
+        },
+        "required": list(fields),
+        "additionalProperties": False,
+    }
+    schema = {
+        "type": "object",
+        "properties": {
+            **{key: {"type": "string"} for key in ("narrative", "knowledgeReward", "creativeDirection")},
+            "slides": {"type": "array", "minItems": 2, "maxItems": body.max_slides, "items": slide_schema},
+        },
+        "required": ["narrative", "knowledgeReward", "creativeDirection", "slides"],
+        "additionalProperties": False,
+    }
     if body.selected_slide is not None:
         schema = slide_schema
     instructions = (
@@ -78,7 +97,8 @@ async def generate(body: StoryboardRequest) -> dict:
         if response.status_code == 429:
             raise gemini.GeminiQuotaExceeded("Gemini free-tier quota reached. No paid fallback was used.")
         if response.status_code != 200:
-            raise ai.ProviderFailure("Gemini storyboard generation unavailable. No paid fallback was used.")
+            logger.warning("Gemini storyboard provider rejected request: HTTP %s", response.status_code)
+            raise ai.ProviderFailure(f"Gemini storyboard generation unavailable (HTTP {response.status_code}). No paid fallback was used.")
         candidate = response.json()["candidates"][0]
         if candidate.get("finishReason") != "STOP":
             raise ValueError("Incomplete storyboard")
