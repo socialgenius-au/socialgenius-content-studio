@@ -126,7 +126,7 @@ export default function Inspector({ doc, page, selected, selectedIds, swatches =
         <Row label="Layout">
           <span className="flex items-center gap-1.5">
             <select className={field} aria-label="Layout to apply" value={layout} onChange={e => setLayout(e.target.value as LayoutId)} data-testid="apply-layout-select">{LAYOUTS.map(l => <option key={l.id} value={l.id}>{l.label}</option>)}</select>
-            <button type="button" className="h-8 shrink-0 rounded-md border border-border px-2 text-xs font-medium hover:bg-muted" onClick={() => { if (page.elements.length === 0 || window.confirm('Replace this slide’s content with the sample layout? You can undo this.')) dispatch({ type: 'applyLayout', layout }) }} data-testid="apply-layout">Apply</button>
+            <button type="button" className="h-8 shrink-0 rounded-md border border-border px-2 text-xs font-medium hover:bg-muted" onClick={() => { dispatch({ type: 'applyLayout', layout }) }} data-testid="apply-layout">Change layout</button>
           </span>
         </Row>
       </section>}
@@ -141,7 +141,7 @@ export default function Inspector({ doc, page, selected, selectedIds, swatches =
           <button type="button" className="h-8 rounded-md border border-border px-2.5 text-xs font-medium hover:bg-muted" onClick={() => dispatch({ type: 'addElement', kind: 'shape' })} data-testid="add-shape">+ Shape</button>
         </div>
 
-        {manyPicker && <ImagePicker onPick={() => undefined} onPickMany={imgs => { dispatch({ type: 'addImages', items: imgs }); setManyPicker(false) }} />}
+        {manyPicker && <ImagePicker insertionModes onPick={() => undefined} onPickMany={(imgs,mode) => { dispatch({ type: 'addImages', items: imgs,mode }); setManyPicker(false) }} />}
 
         {count >= 2 && (
           <div className="space-y-2 rounded-md border border-border p-2" data-testid="multi-panel">

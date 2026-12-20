@@ -12,10 +12,11 @@ import {depthFilterMarkup} from '../../../lib/carousel/depthEffects'
 import { Sparkles } from 'lucide-react'
 import {
   primaryPage, resolveColor, resolveFont,
-  type Background, type BrandTokens, type ImageElement, type Paint, type PostDocument, type PostElement, type ShapeElement, type TextElement, type TextStyle,
+  type Background, type BrandTokens, type ImageElement, type Paint, type PostDocument, type PostElement, type ShapeElement, type TextElement, type TextStyle, type Point,
 } from '../../../lib/postDocument'
 import {gradientCss} from '../../../lib/carousel/gradientPaint'
-import { maskClipPath } from '../../../lib/carousel/masks'
+import { depthGlyphOpacity, depthRevealStops, effectiveTextBox, fittedTextFont, polygonPathData, projectedSubject, subjectForText } from '../../../lib/carousel/composition'
+import { maskClipPath, MASK_POLYGONS } from '../../../lib/carousel/masks'
 import { clipPathOf, polygonOf, svgPoints } from '../../../lib/carousel/shapes'
 import { PATTERN_BY_ID, tileDataUrl } from '../../../lib/carousel/patterns'
 import { cssFilter } from '../../../lib/carousel/adjust'
@@ -99,23 +100,44 @@ function textStyleCss(style: TextStyle, tokens?: BrandTokens): CSSProperties {
   return css
 }
 
-function renderText(el: TextElement, tokens?: BrandTokens, timeMs = 0): ReactNode {
-  const { style, box } = el
+function renderText(el: TextElement, tokens?: BrandTokens, timeMs = 0, canvas?:{w:number;h:number;subject?:Point[]|null}): ReactNode {
+  const { style, composition:c } = el
+  const box=effectiveTextBox(el)
+  const scratch=canvas&&c?.fit==='auto-fit'&&el.height!=='auto'&&typeof window!=='undefined'?window.document.createElement('canvas').getContext('2d'):null
+  const fontSize=canvas&&c?.fit==='auto-fit'&&el.height!=='auto'?fittedTextFont(el,el.width*canvas.w,el.height*canvas.h,Math.min(canvas.w,canvas.h),scratch?(candidate,txt)=>{
+    scratch.font=`${style.italic?'italic ':''}${style.fontWeight} ${candidate}px ${resolveFont(style.fontFamily,tokens)}`
+    if('letterSpacing' in scratch)scratch.letterSpacing=`${(style.letterSpacing??0)*Math.min(canvas.w,canvas.h)}px`
+    return scratch.measureText(txt).width
+  }:undefined):style.fontSize
   const css: CSSProperties = {
     ...frameStyle(el),
-    ...textStyleCss(style, tokens),
+    ...textStyleCss({...style,fontSize}, tokens),
     whiteSpace: el.maxLines === 1 ? 'nowrap' : 'pre-wrap',
     overflowWrap: 'break-word',
     margin: 0,
   }
   if (el.autoSize === 'auto-width') { css.width = 'fit-content'; css.maxWidth = pct(el.width) }
   if (box) {
-    if (box.fill) css.background = paintCss(box.fill, tokens)
+    if (box.fill&&c?.boxOpacity===undefined) css.background = paintCss(box.fill, tokens)
     if (box.radius !== undefined) css.borderRadius = u(box.radius)
-    if (box.stroke) css.border = `${u(box.stroke.width)} solid ${resolveColor(box.stroke.color, tokens)}`
+    if (box.stroke&&c?.boxBorderOpacity===undefined) css.border = `${u(box.stroke.width)} solid ${resolveColor(box.stroke.color, tokens)}`
     if (box.paddingX !== undefined || box.paddingY !== undefined) css.padding = `${u(box.paddingY ?? 0)} ${u(box.paddingX ?? 0)}`
   }
-  return <div key={el.id} {...attrs(el)} style={css}>{displayText(el, timeMs)}</div>
+  const subject=c?.depthReveal&&canvas?.subject&&typeof el.height==='number'?subjectForText(canvas.subject,el.x*canvas.w,el.y*canvas.h,el.width*canvas.w,el.height*canvas.h,el.rotation):null
+  const glyphs=displayText(el,timeMs)
+  const shape=subject?polygonPathData(subject):''
+  const extent=canvas?Math.max(canvas.w,canvas.h)*4:0
+  const outside=subject?`path(evenodd, "M-${extent} -${extent} H${extent} V${extent} H-${extent} Z ${shape}")`:undefined
+  const inside=subject?`path("${shape}")`:undefined
+  const reveal=c?.depthReveal
+  const revealStyle:CSSProperties=reveal?.variant==='outline'?{color:'transparent',WebkitTextStroke:`${u(style.stroke?.width??.003)} ${resolveColor(style.stroke?.color??style.color,tokens)}`}:reveal?.variant==='gradient'?{maskImage:`linear-gradient(${reveal.direction??90}deg, ${depthRevealStops(reveal).map(([o,a])=>`rgba(0,0,0,${a}) ${o*100}%`).join(', ')})`}:{}
+
+  return <div key={el.id} {...attrs(el)} style={css}>
+    {c?.readability&&c.readability.opacity>0&&<div aria-hidden style={{position:'absolute',inset:0,pointerEvents:'none',background:c.readability.kind==='linear'?`linear-gradient(${c.readability.direction??90}deg, ${resolveColor(c.readability.color,tokens)} 0%, ${resolveColor(c.readability.color,tokens)} ${Math.min(100,c.readability.spread*(1-(c.readability.feather??1))*100)}%, transparent ${c.readability.spread*100}%)`:`radial-gradient(circle farthest-corner at center, ${resolveColor(c.readability.color,tokens)} 0%, ${resolveColor(c.readability.color,tokens)} ${c.readability.spread*(1-(c.readability.feather??1))*100}%, transparent ${c.readability.spread*100}%)`,opacity:c.readability.opacity}}/>}
+    {box?.fill&&c?.boxOpacity!==undefined&&<div aria-hidden style={{position:'absolute',inset:0,borderRadius:'inherit',background:paintCss(box.fill,tokens),opacity:c.boxOpacity,pointerEvents:'none'}}/>}
+    {box?.stroke&&c?.boxBorderOpacity!==undefined&&<div aria-hidden style={{position:'absolute',inset:0,borderRadius:'inherit',border:`${u(box.stroke.width)} solid ${resolveColor(box.stroke.color,tokens)}`,opacity:c.boxBorderOpacity,pointerEvents:'none',boxSizing:'border-box'}}/>}
+    {subject?<><div style={{position:'absolute',inset:0,padding:css.padding,clipPath:outside,opacity:c?.textOpacity??1}}>{glyphs}</div><div aria-hidden style={{position:'absolute',inset:0,padding:css.padding,clipPath:inside,opacity:(c?.textOpacity??1)*depthGlyphOpacity(c!.depthReveal!.subjectOpacity),pointerEvents:'none',...revealStyle}}>{glyphs}</div></>:c?<span style={{position:'relative',opacity:c.textOpacity??1}}>{glyphs}</span>:glyphs}
+  </div>
 }
 
 function renderImage(el: ImageElement, resolve: ResolveUrl = identity, tokens?: BrandTokens,canvasShort=1000): ReactNode {
@@ -123,6 +145,9 @@ function renderImage(el: ImageElement, resolve: ResolveUrl = identity, tokens?: 
   const css: CSSProperties = { ...frameStyle(el), borderRadius: el.cornerRadius ? u(el.cornerRadius) : undefined, overflow: 'hidden' }
   if (el.mask === 'circle') css.borderRadius = '50%'
   else if (el.mask === 'rounded' && !el.cornerRadius) css.borderRadius = u(0.04)
+  const container=el.composition?.mode==='shape'?el.composition.container:undefined
+  const pictureOpacity=el.composition?.imageOpacity??1
+  const pictureRotation=el.composition?.imageRotation??0
   const clip = maskClipPath(el.mask)
   if (clip) css.clipPath = clip
   if (el.frameFill) css.background = resolveColor(el.frameFill, tokens)
@@ -144,10 +169,10 @@ function renderImage(el: ImageElement, resolve: ResolveUrl = identity, tokens?: 
     const zoom = el.fit === 'cover' && el.zoom && el.zoom > 1 ? el.zoom : 1
     const fx = (el.focal?.x ?? 0.5) * 100
     const fy = (el.focal?.y ?? 0.5) * 100
-    const flip = `${el.flipX ? 'scaleX(-1)' : ''}${el.flipY ? ' scaleY(-1)' : ''}`.trim()
+    const flip = `${el.flipX ? 'scaleX(-1)' : ''}${el.flipY ? ' scaleY(-1)' : ''}${pictureRotation? ' rotate('+pictureRotation+'deg)':''}`.trim()
     const filter = [cssFilter(el.adjust), el.shadow ? `drop-shadow(0 ${u(el.shadow * .32)} ${u(el.shadow / 2)} #0009)` : undefined].filter(Boolean).join(' ') || undefined
     const img = <img src={resolve(src.url)} alt={el.alt ?? ''} draggable={false} onError={e=>{e.currentTarget.style.visibility='hidden';e.currentTarget.parentElement?.setAttribute('title','Artwork unavailable — select the element to replace it.')}} onLoad={e=>{e.currentTarget.style.visibility='visible';e.currentTarget.parentElement?.removeAttribute('title')}} style={{ width: '100%', height: '100%', objectFit: el.fit, objectPosition: `${fx}% ${fy}%`, display: 'block', transform: zoom > 1 ? `scale(${zoom})` : undefined, transformOrigin: `${fx}% ${fy}%`, filter }} />
-    inner = <div style={{ position: 'absolute', inset: 0, clipPath: trimClip }}><div style={{ width: '100%', height: '100%', transform: flip || undefined }}>{img}</div></div>
+    inner = <div style={{ position: 'absolute', inset: 0, clipPath: trimClip, opacity:pictureOpacity }}><div style={{ width: '100%', height: '100%', transform: flip || undefined }}>{img}</div></div>
   } else if (src.kind === 'placeholder' || src.kind === 'brand') {
     // No real image yet: a wordmark placeholder sized from the element's own box (never stretched; the content keeps its own proportions).
     const label = src.kind === 'placeholder' ? src.label : 'LOGO'
@@ -179,7 +204,10 @@ function renderImage(el: ImageElement, resolve: ResolveUrl = identity, tokens?: 
       </>
     )
   }
-  return <div key={el.id} {...attrs(el)} role={el.alt ? 'img' : undefined} aria-label={el.alt} style={css}>{inner}{frame}</div>
+  const fill=container?<>{container.fillOpacity>0&&<div aria-hidden style={{position:'absolute',inset:0,background:paintCss(container.fill,tokens),opacity:container.fillOpacity,pointerEvents:'none'}}/>}{container.texture&&<TextureLayer texture={container.texture} tokens={tokens}/>}{container.artisticPattern&&<ArtisticPatternLayer pattern={container.artisticPattern} tokens={tokens}/>}</>:null
+  const poly=el.mask&&MASK_POLYGONS[el.mask]
+  const border=container?.border&&container.border.width>0&&!poly?<div aria-hidden style={{position:'absolute',inset:0,borderRadius:'inherit',border:`${u(container.border.width)} solid ${resolveColor(container.border.color,tokens)}`,opacity:container.borderOpacity,pointerEvents:'none',boxSizing:'border-box'}}/>:container?.border&&container.border.width>0?<svg aria-hidden viewBox="0 0 100 100" preserveAspectRatio="none" style={{position:'absolute',inset:0,width:'100%',height:'100%',pointerEvents:'none',opacity:container.borderOpacity}}><g fill="none" stroke={resolveColor(container.border.color,tokens)} strokeWidth={container.border.width*canvasShort*2} vectorEffect="non-scaling-stroke">{poly?<polygon points={poly.map(([x,y])=>`${x*100},${y*100}`).join(' ')} vectorEffect="non-scaling-stroke"/>:el.mask==='circle'?<ellipse cx="50" cy="50" rx="50" ry="50" vectorEffect="non-scaling-stroke"/>:<rect x="0" y="0" width="100" height="100" vectorEffect="non-scaling-stroke"/>}</g></svg>:null
+  return <div key={el.id} {...attrs(el)} role={el.alt ? 'img' : undefined} aria-label={el.alt} style={css}>{container?.placement==='under'&&fill}{inner}{container?.placement==='overlay'&&fill}{border}{frame}</div>
 }
 
 function renderShape(el: ShapeElement, tokens?: BrandTokens,canvasShort=1000): ReactNode {
@@ -212,7 +240,7 @@ function renderShape(el: ShapeElement, tokens?: BrandTokens,canvasShort=1000): R
   )
 }
 
-type DepthRender={prefix:string;w:number;h:number;filters:string[]}
+type DepthRender={prefix:string;w:number;h:number;filters:string[];subject?:Point[]|null}
 function renderElement(el: PostElement, tokens?: BrandTokens, resolve: ResolveUrl = identity, timeMs = 0, depth?:DepthRender, parentRotation=0): ReactNode {
   if(!el.visible)return null
   if(!el.depthEffect||!depth)return renderRawElement(el,tokens,resolve,timeMs,depth,parentRotation)
@@ -234,13 +262,13 @@ function renderElement(el: PostElement, tokens?: BrandTokens, resolve: ResolveUr
 function renderRawElement(el: PostElement, tokens?: BrandTokens, resolve: ResolveUrl = identity, timeMs = 0, depth?:DepthRender, parentRotation=0): ReactNode {
   if (!el.visible) return null        // hidden elements stay in the data (a Layers panel will list them) but are not painted
   switch (el.type) {
-    case 'text': return renderText(el, tokens, timeMs)
+    case 'text': return renderText(el, tokens, timeMs, depth)
     case 'image': return renderImage(el, resolve, tokens,depth?Math.min(depth.w,depth.h):1000)
     case 'shape': return renderShape(el, tokens,depth?Math.min(depth.w,depth.h):1000)
     case 'group':
       return (
         <div key={el.id} {...attrs(el)} style={{ ...frameStyle(el), overflow: el.clip ? 'hidden' : undefined }}>
-          {el.children.map(c => renderElement(c, tokens, resolve, timeMs, depth, parentRotation+el.rotation))}
+          {el.children.map(c => renderElement(c, tokens, resolve, timeMs, depth?{...depth,subject:null}:undefined, parentRotation+el.rotation))}
         </div>
       )
   }
@@ -260,7 +288,7 @@ export default function PostRenderer({ document: doc, brandTokens, pageId, resol
     if(typeof ResizeObserver==='undefined')return
     const ro=new ResizeObserver(measure);ro.observe(node);return ()=>ro.disconnect()
   },[])
-  const depth:DepthRender={prefix,...size,filters:[]}
+  const depth:DepthRender={prefix,...size,filters:[],subject:projectedSubject(page,size.w,size.h)}
   const elements=page.elements.map(el=>renderElement(el,brandTokens,resolveUrl,timeMs,depth))
   return (
     <div ref={ref}

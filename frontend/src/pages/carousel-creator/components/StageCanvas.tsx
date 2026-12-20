@@ -17,6 +17,7 @@ import {colorFields} from '../../../lib/carousel/creativeColors'
 import {useBrandTokens} from '../../../lib/carousel/brandContext'
 import {polygonOf} from '../../../lib/carousel/shapes'
 import {COMMON_CAPABILITIES, RegisteredDesignPanel, type CommonCapability} from '../../../components/common-design/capabilities'
+import {imageMode, scaleTextStyle} from '../../../lib/carousel/composition'
 import {textSlots} from '../../../lib/carousel/textRoles'
 
 let copiedElements: PostElement[] = []
@@ -73,11 +74,11 @@ function imagePixelTransparent(frame:HTMLElement,el:Extract<PostElement,{type:'i
   }catch{return false}
 }
 
-type ResizeCorner = 'nw' | 'ne' | 'sw' | 'se'
+type ResizeCorner = 'nw' | 'ne' | 'sw' | 'se' | 'n' | 's' | 'e' | 'w'
 
 type Drag =
   | { mode: 'move'; ids: string[]; startX: number; startY: number; base: Box; others: Box[]; measured?: Record<string, Box>; scaleW:number; scaleH:number }
-  | { mode: 'resize'; id: string; corner: ResizeCorner; startX: number; startY: number; x: number; y: number; w: number; h: number | 'auto'; autoWidth:boolean;rotation:number; scaleW:number;scaleH:number }
+  | { mode: 'resize'; id: string; corner: ResizeCorner; startX: number; startY: number; x: number; y: number; w: number; h: number | 'auto'; autoWidth:boolean;rotation:number; scaleW:number;scaleH:number; startElement:PostElement; measuredHeight:number }
   | { mode:'childMove';id:string;startX:number;startY:number;x:number;y:number;scaleW:number;scaleH:number;rotation:number }
   | { mode: 'marquee'; startX:number; startY:number; additive:boolean }
   | { mode: 'multiResize'; startX:number;startY:number; base:Box; members:PostElement[];scaleW:number;scaleH:number }
@@ -125,11 +126,12 @@ export interface StageCanvasProps {
   activeDesignTool?: string|null
   defaultColorMode?: 'theme'|'element'
   onCloseDesignTool?: ()=>void
+  onOpenDesignTool?: (id:string)=>void
   commonCapabilities?: readonly CommonCapability[]
   dispatch: Dispatch<EditorAction>
 }
 
-export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap = true, professional=false, slideSelected=false, onSelectSlide, onSelectObject, onMeasure, snapOptions=defaultSnapOptions, aspectLocked=false,dimensionsLocked=false, zoomFactor = 1, fitHeight = false, safeArea, cornerHandles = false, fontTools = false, colourTools = false, colourPanelOpen = false, gradientPanelOpen = false, texturePanelOpen = false, patternPanelOpen=false, onClosePatterns, framePanelOpen=false, onCloseFrames, depthPanelOpen = false, onCloseDepth, onCloseGradients, onCloseTextures, activeDesignTool=null,defaultColorMode,onCloseDesignTool,commonCapabilities=COMMON_CAPABILITIES, dispatch }: StageCanvasProps) {
+export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap = true, professional=false, slideSelected=false, onSelectSlide, onSelectObject, onMeasure, snapOptions=defaultSnapOptions, aspectLocked=false,dimensionsLocked=false, zoomFactor = 1, fitHeight = false, safeArea, cornerHandles = false, fontTools = false, colourTools = false, colourPanelOpen = false, gradientPanelOpen = false, texturePanelOpen = false, patternPanelOpen=false, onClosePatterns, framePanelOpen=false, onCloseFrames, depthPanelOpen = false, onCloseDepth, onCloseGradients, onCloseTextures, activeDesignTool=null,defaultColorMode,onCloseDesignTool,onOpenDesignTool,commonCapabilities=COMMON_CAPABILITIES, dispatch }: StageCanvasProps) {
   const stageRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLDivElement>(null)
   const drag = useRef<Drag | null>(null)
@@ -239,7 +241,7 @@ export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap
       if(!id||list.includes(id))continue
       const el=page.elements.find(e=>e.id===id), frame=canvas.querySelector<HTMLElement>(`[data-element-id="${CSS.escape(id)}"]`)
       if(!el||!frame||!el.visible||el.opacity===0)continue
-      if(el.type==='text'&&!el.box?.fill&&!el.box?.stroke&&!el.rotation){
+      if(el.type==='text'&&el.composition?.mode!=='shape'&&!el.box?.fill&&!el.box?.stroke&&!el.rotation){
         const range=document.createRange();range.selectNodeContents(frame)
         // A depth wrapper contains a block; only use the text node rectangles.
         const walker=document.createTreeWalker(frame,NodeFilter.SHOW_TEXT)
@@ -272,7 +274,7 @@ export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap
           }
         }
       }
-      if(el.type==='image'&&!el.frameFill&&imagePixelTransparent(frame,el,x,y))continue
+      if(el.type==='image'&&imageMode(el)!=='shape'&&!el.frameFill&&imagePixelTransparent(frame,el,x,y))continue
       list.push(id)
     }
     return list
@@ -315,7 +317,7 @@ export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap
     const parent=nested?node?.parentElement?.closest<HTMLElement>('[data-element-id]'):null
     const scaleW=parent?.offsetWidth||box.w,scaleH=parent?.offsetHeight||box.h
     const renderedWidth=node?node.offsetWidth/scaleW:selected.width
-    drag.current = { mode: 'resize', id: selected.id, corner, startX: e.clientX, startY: e.clientY, x: selected.x, y: selected.y, w: selected.type==='text'&&selected.autoSize==='auto-width'&&professional?renderedWidth:selected.width, h: selected.height,autoWidth:selected.type==='text'&&selected.autoSize==='auto-width',rotation:selected.rotation+ancestors.reduce((sum,g)=>sum+g.rotation,0),scaleW,scaleH }
+    drag.current = { mode: 'resize', id: selected.id, corner, startX: e.clientX, startY: e.clientY, x: selected.x, y: selected.y, w: selected.type==='text'&&selected.autoSize==='auto-width'&&professional?renderedWidth:selected.width, h: selected.height,autoWidth:selected.type==='text'&&selected.autoSize==='auto-width',rotation:selected.rotation+ancestors.reduce((sum,g)=>sum+g.rotation,0),scaleW,scaleH,startElement:selected,measuredHeight:node?.offsetHeight?node.offsetHeight/scaleH:editableBox(selected,doc.format).h }
     capture(e.pointerId)
     dispatch({ type: 'dragStart' })
   }
@@ -365,6 +367,35 @@ export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap
       dispatch({type:'dragResizeMany',patches:d.members.map(el=>({id:el.id,patch:{x:d.base.x+(el.x-d.base.x)*sx,y:d.base.y+(el.y-d.base.y)*sx,width:el.width*sx,...(el.height==='auto'?{}:{height:el.height*sx}),...(el.type==='text'?{style:{fontSize:Math.min(1,el.style.fontSize*sx),...(el.style.letterSpacing===undefined?{}:{letterSpacing:el.style.letterSpacing*sx})},...(el.box?{box:{...el.box,paddingX:(el.box.paddingX??0)*sx,paddingY:(el.box.paddingY??0)*sx}}:{})}:{})} as ElementPatch}))})
     } else {
       if(professional&&d.rotation){const t=-d.rotation*Math.PI/180,px=dx*d.scaleW,py=dy*d.scaleH;dx=(px*Math.cos(t)-py*Math.sin(t))/d.scaleW;dy=(px*Math.sin(t)+py*Math.cos(t))/d.scaleH}
+      const start=d.startElement,side=d.corner.length===1
+      if(professional&&(start.type==='text'||start.type==='image'&&start.composition)){
+        const west=d.corner.includes('w'),north=d.corner.includes('n'),horizontal=d.corner.includes('w')||d.corner.includes('e'),vertical=d.corner.includes('n')||d.corner.includes('s')
+        const baseH=typeof d.h==='number'?d.h:d.measuredHeight
+        if(snap&&!e.altKey&&!nested&&!d.rotation){
+          const r=snapMove({x:d.x+(west?0:d.w)+dx,y:d.y+(north?0:baseH)+dy,w:0,h:0},othersExcept([d.id]),thr,snapOptions)
+          if(horizontal)dx+=r.dx
+          if(vertical)dy+=r.dy
+          setGuides({v:horizontal?r.guides.v:[],h:vertical?r.guides.h:[]})
+        }else setGuides({v:[],h:[]})
+        const textFit=start.type==='text'?start.composition?.fit??'scale':undefined
+        const proportional=!side&&(start.type==='image'||textFit==='scale'||e.shiftKey)
+        let width=horizontal?Math.max(.04,d.w+dx*(west?-1:1)):d.w
+        let height=vertical?Math.max(.02,baseH+dy*(north?-1:1)):baseH
+        let factor=1
+        if(proportional){
+          factor=proportionalDragScale({x:0,y:0,w:d.w,h:baseH},dx*(west?-1:1),dy*(north?-1:1),d.scaleW,d.scaleH)
+          factor=Math.max(.08,Math.min(factor,1/d.w,1/baseH))
+          width=d.w*factor;height=baseH*factor
+        }
+        const patch:ElementPatch={width,...(west?{x:d.x+d.w-width}:{}),...(north?{y:d.y+baseH-height}:{})}
+        if(start.type==='text'){
+          if(proportional)Object.assign(patch,scaleTextStyle(start,factor))
+          if(side&&horizontal&&start.autoSize==='auto-width')Object.assign(patch,{autoSize:'auto-height'})
+          if(start.height!=='auto'||vertical&&side)Object.assign(patch,{height,autoSize:start.autoSize==='auto-height'&&vertical&&side?'fixed':start.autoSize})
+          if(textFit==='auto-fit')Object.assign(patch,{height,autoSize:'shrink-to-fit'})
+        }else Object.assign(patch,{height})
+        dispatch({type:'dragResizeMany',patches:[{id:d.id,patch}]});return
+      }
       const west = d.corner.endsWith('w')
       const north = d.corner.startsWith('n') && d.h !== 'auto'
       const horizontal = west ? -1 : 1
@@ -460,7 +491,7 @@ export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap
         data-box-height={box.h}
         className="relative m-auto shrink-0 touch-none select-none shadow-lg"
         style={{ width: box.w, height: box.h }}
-        onDoubleClick={e=>{const top=hit(e),deep=(e.target as HTMLElement).closest<HTMLElement>('[data-element-id]')?.dataset.elementId;const id=professional&&deep?deep:top;const el=findElementDeep(page.elements,id);if(!el||el.locked||(elementAncestors(page.elements,el.id)??[]).some(g=>g.locked))return;if(el.id!==top){onSelectObject?.();dispatch({type:'selectElement',id:el.id})}if(el.type==='text'){cancelEdit.current=false;setDraft(el.content);setEditing(el.id)}}}
+        onDoubleClick={e=>{const top=hit(e),deep=(e.target as HTMLElement).closest<HTMLElement>('[data-element-id]')?.dataset.elementId;const id=professional&&deep?deep:top;const el=findElementDeep(page.elements,id);if(!el||el.locked||(elementAncestors(page.elements,el.id)??[]).some(g=>g.locked))return;if(el.id!==top){onSelectObject?.();dispatch({type:'selectElement',id:el.id})}if(el.type==='image'){dispatch({type:'selectElement',id:el.id});onOpenDesignTool?.('composition')}else if(el.type==='text'){cancelEdit.current=false;setDraft(el.content);setEditing(el.id)}}}
         onPointerOver={e=>{if((!fontTools&&!colourTools)||coarse||drag.current||editing)return;const id=topLevelElementId(e.target as HTMLElement,canvasRef.current!);if(id&&paints.some(f=>f.owner===id)){setHoverColour(id);setHoverText(page.elements.some(v=>v.id===id&&v.type==='text')?id:null)}else if(page.elements.some(v=>v.id===id&&v.type==='text'&&!v.locked&&v.visible))setHoverText(id)}}
         onPointerDown={e=>{setFontPreview(null);setColourPreview(null);if(fontTools||colourTools){const id=topLevelElementId(e.target as HTMLElement,canvasRef.current!);setHoverColour(id&&paints.some(f=>f.owner===id)?id:null);setHoverText(page.elements.some(v=>v.id===id&&v.type==='text'&&!v.locked)?id:null)}onPointerDown(e)}}
         onContextMenu={(e:MouseEvent<HTMLDivElement>)=>{if(!professional)return;e.preventDefault();const list=hits(e.clientX,e.clientY,e.target as HTMLElement);if(list.length&&!ids.includes(list[0])){onSelectObject?.();dispatch({type:'selectElement',id:list[0]})}const r=canvasRef.current!.getBoundingClientRect();setMenu({x:Math.max(0,Math.min(e.clientX-r.left,box.w-156)),y:Math.max(0,Math.min(e.clientY-r.top,box.h-210)),ids:list})}}
@@ -482,12 +513,13 @@ export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap
         {primary && selected && !selected.locked && !parentLocked && outlines.length === 1 && (
           <div className="pointer-events-none absolute" style={{ left: primary.x, top: primary.y, width: primary.w, height: primary.h,transform:primary.rotation?`rotate(${primary.rotation}deg)`:undefined }}>
             {(!nested||professional)&&<button type="button" aria-label="Resize element" disabled={dimensionsLocked} data-testid="resize-handle" onPointerDown={e => onHandleDown(e)} className="pointer-events-auto absolute cursor-nwse-resize rounded-full border-2 border-sky-500 bg-white" style={{ pointerEvents:dimensionsLocked?'none':undefined,width: handle, height: handle, right: -handle / 2, bottom: -handle / 2 }} />}
-            {(!nested||professional)&&cornerHandles && selected.height !== 'auto' ? (['nw', 'ne', 'sw'] as const).map(corner =>
+            {(!nested||professional)&&cornerHandles && (selected.height !== 'auto'||professional&&selected.type==='text') ? (['nw', 'ne', 'sw'] as const).map(corner =>
               <button type="button" key={corner} aria-label={`Resize from ${{ nw: 'top left', ne: 'top right', sw: 'bottom left' }[corner]}`}
                 disabled={dimensionsLocked} data-testid={`resize-handle-${corner}`} onPointerDown={e => onHandleDown(e, corner)}
                 className="pointer-events-auto absolute rounded-full border-2 border-sky-500 bg-white"
                 style={{ pointerEvents:dimensionsLocked?'none':undefined,width: handle, height: handle, cursor: corner + '-resize', [corner.startsWith('n') ? 'top' : 'bottom']: -handle / 2, [corner.endsWith('w') ? 'left' : 'right']: -handle / 2 }}/>
             ) : null}
+            {professional&&(selected.type==='text'||selected.type==='image'&&selected.composition)&&(['n','s','e','w'] as const).map(side=><button type="button" key={side} aria-label={`Resize ${side==='n'?'top':side==='s'?'bottom':side==='e'?'right':'left'} edge`} disabled={dimensionsLocked} data-testid={`resize-handle-${side}`} onPointerDown={e=>onHandleDown(e,side)} className="pointer-events-auto absolute rounded border border-primary bg-background" style={{width:side==='n'||side==='s'?handle*2:handle,height:side==='n'||side==='s'?handle:handle*2,left:side==='w'?-handle/2:side==='e'?`calc(100% - ${handle/2}px)`:`calc(50% - ${handle}px)`,top:side==='n'?-handle/2:side==='s'?`calc(100% - ${handle/2}px)`:`calc(50% - ${handle}px)`,cursor:side==='n'||side==='s'?'ns-resize':'ew-resize'}}/>)}
             {(professional||!cornerHandles||selected.height==='auto')&&<>
               <button type="button" aria-label="Rotate element" data-testid="rotate-handle" onPointerDown={onRotateDown} className="pointer-events-auto absolute cursor-grab rounded-full border-2 border-sky-500 bg-white" style={{ width: handle, height: handle, left: `calc(50% - ${handle / 2}px)`, top: -(handle + (professional?6:14)) }} />
               <span className="absolute left-1/2 w-px -translate-x-1/2 bg-sky-500" style={{ top: professional?-6:-14, height: professional?6:14 }} />

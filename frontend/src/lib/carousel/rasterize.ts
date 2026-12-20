@@ -11,9 +11,10 @@ import {textureUrl} from './textureCatalog'
 // It follows the SAME rules as PostRenderer (the on-screen renderer): geometry is canvas-relative (a group's children are relative to the group's box), typography, strokes and
 // radii are fractions of the CANVAS's shorter side, paint order is array order, hidden elements are skipped, rotation is about the element's centre. It is written against a
 // minimal 2D-context interface so it runs unchanged on a real <canvas> in the browser and on a recording stub in tests.
-import {gradientLayers,gradientLine,radialGeometry} from './gradientPaint'
+import {gradientLayers,gradientLine,radialGeometry,rgba} from './gradientPaint'
 export {gradientLine} from './gradientPaint'
 import { MASK_POLYGONS } from './masks'
+import { depthGlyphOpacity, depthRevealStops, effectiveTextBox, fittedTextFont, projectedSubject, subjectForText } from './composition'
 import { elementBox } from './geometry'
 import { polygonOf } from './shapes'
 import { PATTERN_BY_ID, tilePx } from './patterns'
@@ -56,7 +57,7 @@ export interface Ctx2D {
   rect(x: number, y: number, w: number, h: number): void
   fill(): void
   stroke(): void
-  clip(): void
+  clip(rule?: CanvasFillRule): void
   fillRect(x: number, y: number, w: number, h: number): void
   fillText(text: string, x: number, y: number): void
   strokeText(text: string, x: number, y: number): void
@@ -68,7 +69,7 @@ export interface Ctx2D {
   shadowOffsetY?: number
   /** CSS filter string (brightness, blur ...). Not supported by every browser; where it is missing the picture is drawn unadjusted. */
   filter?: string
-  measureText(text: string): { width: number }
+  measureText(text: string): { width: number; fontBoundingBoxAscent?: number; fontBoundingBoxDescent?: number }
   drawImage(img: unknown, sx: number, sy: number, sw: number, sh: number, dx: number, dy: number, dw: number, dh: number): void
   createLinearGradient(x0: number, y0: number, x1: number, y1: number): GradientLike
   createRadialGradient(x0:number,y0:number,r0:number,x1:number,y1:number,r1:number):GradientLike
@@ -96,27 +97,8 @@ export interface RasterOptions {
 
 // ── geometry helpers (pure; exported for tests) ──────────────────────────────────────────────
 
-/** Greedy word wrap of `content` into lines no wider than `maxWidth` (px). "\n" always breaks. A word wider than the line is split by characters. */
-export function wrapText(content: string, maxWidth: number, measure: (s: string) => number, maxLines?: number): string[] {
-  const out: string[] = []
-  for (const para of content.split('\n')) {
-    if (para === '') { out.push(''); continue }
-    let line = ''
-    for (const word of para.split(/(\s+)/).filter(w => w !== '')) {
-      const trial = line + word
-      if (line !== '' && measure(trial.trimEnd()) > maxWidth) {
-        out.push(line.trimEnd()); line = word.trimStart()
-      } else line = trial
-      while (measure(line.trimEnd()) > maxWidth && line.trimEnd().length > 1) {        // a single over-long word (a trailing space is not part of the line's width)
-        let cut = line.length - 1
-        while (cut > 1 && measure(line.slice(0, cut)) > maxWidth) cut--
-        out.push(line.slice(0, cut)); line = line.slice(cut)
-      }
-    }
-    out.push(line.trimEnd())
-  }
-  return maxLines && out.length > maxLines ? out.slice(0, maxLines) : out
-}
+export {wrapText} from './textWrap'
+import {wrapText} from './textWrap'
 
 /** Source and destination rectangles for drawing an image of srcW x srcH into dstW x dstH. cover = fill and crop (focal point decides which part survives); contain = fit and centre. */
 export function fitRects(srcW: number, srcH: number, dstW: number, dstH: number, fit: 'cover' | 'contain', focal: Point = { x: 0.5, y: 0.5 }) {
@@ -129,7 +111,7 @@ export function fitRects(srcW: number, srcH: number, dstW: number, dstH: number,
   }
   const dw = srcW * scale
   const dh = srcH * scale
-  return { sx: 0, sy: 0, sw: srcW, sh: srcH, dx: (dstW - dw) / 2, dy: (dstH - dh) / 2, dw, dh }
+  return { sx: 0, sy: 0, sw: srcW, sh: srcH, dx: (dstW - dw) * focal.x, dy: (dstH - dh) * focal.y, dw, dh }
 }
 
 function drawPaint(ctx:Ctx2D,paint:Paint,x:number,y:number,w:number,h:number,draw:()=>void,tokens?:BrandTokens){
@@ -176,6 +158,7 @@ export function collectImageUrls(doc: PostDocument, pageIndex: number): string[]
       if (!e.visible) continue
       if (e.type === 'image' && e.source.kind === 'asset' && e.source.url) urls.add(e.source.url)
       if (e.type === 'shape')addTexture(e.texture?.id)
+      if(e.type==='image'&&e.composition?.mode==='shape')addTexture(e.composition.container?.texture?.id)
       if (e.type === 'group') walk(e.children)
     }
   }
@@ -215,6 +198,7 @@ export async function drawSlide(ctx: Ctx2D, doc: PostDocument, pageIndex: number
   if(page.artisticPattern)drawArtisticPattern(ctx,page.artisticPattern,{x:0,y:0,w:W,h:H},S,opts.tokens)
   ctx.restore()
 
+  const subject=projectedSubject(page,W,H)
   const drawEl = async (el: PostElement, parent: Box, motion: MotionState | null = null, target:Ctx2D=ctx, skipDepth=false):Promise<void> => {
     const ctx=target
     if(el.depthEffect&&!skipDepth&&el.visible&&!ctx.beginDepthEffect){
@@ -268,7 +252,10 @@ export async function drawSlide(ctx: Ctx2D, doc: PostDocument, pageIndex: number
       ctx.translate(cx, cy); ctx.rotate((el.rotation * Math.PI) / 180); ctx.translate(-cx, -cy)
     }
     switch (el.type) {
-      case 'text': drawText(ctx, el, x, y, w, heightPx, S, opts.tokens, motion?.reveal ?? null, displayText(el, opts.timeMs ?? 0, opts.now)); break
+      case 'text': {
+        const outline=subject&&parent.w===W&&parent.h===H&&el.composition?.depthReveal&&typeof el.height==='number'&&!motion?.rotation&&!motion?.dx&&!motion?.dy&&(!motion||motion.scale===1)?subjectForText(subject,x,y,w,heightPx,el.rotation).map(p=>({x:p.x+x,y:p.y+y})):null
+        drawText(ctx,el,x,y,w,heightPx,S,opts.tokens,motion?.reveal??null,displayText(el,opts.timeMs??0,opts.now),false,outline); break
+      }
       case 'shape': drawShape(ctx, el, { x, y, w, h: heightPx }, S, images, opts.tokens); break
       case 'image': drawImageEl(ctx, el, { x, y, w, h: heightPx }, S, images, opts.tokens); break
       case 'group': {
@@ -285,12 +272,17 @@ export async function drawSlide(ctx: Ctx2D, doc: PostDocument, pageIndex: number
   if(page.creativeFrame)drawCreativeFrame(ctx,page.creativeFrame,{x:0,y:0,w:W,h:H},undefined,opts.tokens)
 }
 
-function drawText(ctx: Ctx2D, el: Pick<TextElement, 'style' | 'box' | 'autoSize' | 'height' | 'maxLines'> & { content: string }, x: number, y: number, boxW: number, boxH: number, S: number, tokens?: BrandTokens, reveal: number | null = null, text?: string, vMiddle = false) {
+function drawText(ctx: Ctx2D, el: Pick<TextElement, 'style' | 'box' | 'autoSize' | 'height' | 'maxLines' | 'composition'> & { content: string }, x: number, y: number, boxW: number, boxH: number, S: number, tokens?: BrandTokens, reveal: number | null = null, text?: string, vMiddle = false, subject:Point[]|null=null) {
   const st = el.style
-  const px = st.fontSize * S
+  const px = fittedTextFont(el,boxW,boxH,S,(candidate,txt)=>{
+    ctx.font=`${st.italic?'italic ':''}${st.fontWeight} ${candidate}px ${resolveFont(st.fontFamily,tokens)}`
+    if('letterSpacing' in ctx)ctx.letterSpacing=`${(st.letterSpacing??0)*S}px`
+    return ctx.measureText(txt).width
+  }) * S
   const lh = px * st.lineHeight
-  const padX = (el.box?.paddingX ?? 0) * S
-  const padY = (el.box?.paddingY ?? 0) * S
+  const box=effectiveTextBox(el)
+  const padX = (box?.paddingX ?? 0) * S
+  const padY = (box?.paddingY ?? 0) * S
   ctx.font = `${st.italic ? 'italic ' : ''}${st.fontWeight} ${px}px ${resolveFont(st.fontFamily, tokens)}`
   ctx.textBaseline = 'middle'
   ctx.textAlign = 'left'
@@ -301,14 +293,43 @@ function drawText(ctx: Ctx2D, el: Pick<TextElement, 'style' | 'box' | 'autoSize'
   const widest = Math.max(0, ...lines.map(measure))
   const w = el.autoSize === 'auto-width' ? Math.min(boxW, widest + 2 * padX) : boxW
   const h = el.autoSize === 'fixed' || el.height !== 'auto' ? boxH : lines.length * lh + 2 * padY
-  const box = el.box
+  const c=el.composition
+  // The CSS line box uses the font's ascent/descent, not the canvas middle-baseline
+  // heuristic. Apply the same measured alphabetic baseline for new composition text.
+  if(c)ctx.textBaseline='alphabetic'
+  const metrics=ctx.measureText('Mg')
+  const hasMetrics=!!c&&Number.isFinite(metrics.fontBoundingBoxAscent)&&Number.isFinite(metrics.fontBoundingBoxDescent)
+  const baselineShift=hasMetrics?(metrics.fontBoundingBoxAscent!-metrics.fontBoundingBoxDescent!)/2:0
+  if(!hasMetrics)ctx.textBaseline='middle'
+  if(c?.readability&&c.readability.opacity>0){
+    ctx.save()
+    const a=(c.readability.direction??90)*Math.PI/180,dx=Math.sin(a),dy=-Math.cos(a),len=Math.abs(w*dx)+Math.abs(h*dy)
+    const grad=c.readability.kind==='linear'?ctx.createLinearGradient(x+w/2-dx*len/2,y+h/2-dy*len/2,x+w/2+dx*len*(c.readability.spread-.5),y+h/2+dy*len*(c.readability.spread-.5)):ctx.createRadialGradient(x+w/2,y+h/2,0,x+w/2,y+h/2,Math.max(1,Math.hypot(w,h)/2*c.readability.spread))
+    const color=resolveColor(c.readability.color,tokens)
+    grad.addColorStop(0,color);grad.addColorStop(1-(c.readability.feather??1),color);grad.addColorStop(1,'rgba(0,0,0,0)')
+    ctx.fillStyle=grad;ctx.globalAlpha*=c.readability.opacity;ctx.fillRect(x,y,w,h);ctx.restore()
+  }
   if (box && (box.fill || box.stroke)) {
     roundedRectPath(ctx, x, y, w, h, (box.radius ?? 0) * S)
-    if (box.fill) { drawPaint(ctx,box.fill,x,y,w,h,()=>ctx.fill(),tokens) }
-    if (box.stroke && box.stroke.width > 0) { ctx.strokeStyle = resolveColor(box.stroke.color, tokens); ctx.lineWidth = box.stroke.width * S; ctx.stroke() }
+    if (box.fill) { ctx.save();ctx.globalAlpha*=c?.boxOpacity??1;drawPaint(ctx,box.fill,x,y,w,h,()=>ctx.fill(),tokens);ctx.restore() }
+    if (box.stroke && box.stroke.width > 0) { ctx.save();ctx.globalAlpha*=c?.boxBorderOpacity??1;ctx.strokeStyle = resolveColor(box.stroke.color, tokens); ctx.lineWidth = box.stroke.width * S; ctx.stroke();ctx.restore() }
   }
+  ctx.globalAlpha*=c?.textOpacity??1
   ctx.fillStyle = resolveColor(st.color, tokens)
   // Typewriter: the text is laid out in full (so lines never jump as it grows) and only the first `reveal` fraction of its characters is drawn.
+  const glyphPass=(inside=false)=>{
+  const depth=inside?c?.depthReveal:undefined
+  const outline=depth?.variant==='outline'
+  const paint=(color:string)=>{
+    if(depth?.variant!=='gradient')return color
+    const line=gradientLine(depth.direction??90,w,h)
+    const grad=ctx.createLinearGradient(x+line.x0,y+line.y0,x+line.x1,y+line.y1)
+    const rgb=rgba(color)
+    for(const [pos,alpha] of depthRevealStops(depth))grad.addColorStop(pos,`rgba(${rgb[0]},${rgb[1]},${rgb[2]},${rgb[3]*alpha})`)
+    return grad
+  }
+  ctx.fillStyle=paint(resolveColor(st.color,tokens))
+
   let remaining = reveal === null ? Infinity : Math.ceil(Math.max(0, Math.min(1, reveal)) * lines.reduce((n, l) => n + l.length, 0))
   const top = vMiddle ? y + (boxH - lines.length * lh) / 2 : y + padY
   lines.forEach((line, i) => {
@@ -317,17 +338,25 @@ function drawText(ctx: Ctx2D, el: Pick<TextElement, 'style' | 'box' | 'autoSize'
     const shown = remaining >= line.length ? line : line.slice(0, Math.max(0, remaining))
     remaining -= line.length
     if (!shown) return
-    const ty = top + lh * (i + 0.5)
+    const ty = top + lh * (i + 0.5) + baselineShift
     if (st.shadow) { ctx.shadowColor = resolveColor(st.shadow.color, tokens); ctx.shadowBlur = st.shadow.blur * S; ctx.shadowOffsetX = st.shadow.offsetX * S; ctx.shadowOffsetY = st.shadow.offsetY * S }
-    if (st.stroke && st.stroke.width > 0) {          // outline first, so the fill sits on top (matches the screen: paint-order stroke fill)
-      ctx.strokeStyle = resolveColor(st.stroke.color, tokens); ctx.lineWidth = st.stroke.width * S; ctx.lineJoin = 'round'
+    if (outline||st.stroke && st.stroke.width > 0) {          // outline first, so the fill sits on top (matches the screen: paint-order stroke fill)
+      ctx.strokeStyle = paint(resolveColor(st.stroke?.color??st.color, tokens)); ctx.lineWidth = (st.stroke?.width??.003) * S; ctx.lineJoin = 'round'
       ctx.strokeText(shown, lx, ty)
       ctx.shadowColor = 'rgba(0,0,0,0)'; ctx.shadowBlur = 0; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0
       if (st.shadow) { ctx.shadowColor = resolveColor(st.shadow.color, tokens); ctx.shadowBlur = st.shadow.blur * S; ctx.shadowOffsetX = st.shadow.offsetX * S; ctx.shadowOffsetY = st.shadow.offsetY * S }
     }
-    ctx.fillText(shown, lx, ty)
+    if(!outline)ctx.fillText(shown, lx, ty)
     if (st.shadow) { ctx.shadowColor = 'rgba(0,0,0,0)'; ctx.shadowBlur = 0; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0 }
   })
+  }
+  if(subject&&c?.depthReveal){
+    const mask=()=>{subject.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath()}
+    const extent=Math.max(boxW,boxH,S)*20
+    ctx.save();ctx.beginPath();ctx.rect(-extent,-extent,extent*2,extent*2);mask();ctx.clip('evenodd');glyphPass();ctx.restore()
+    ctx.save();ctx.beginPath();mask();ctx.clip();ctx.globalAlpha*=depthGlyphOpacity(c.depthReveal.subjectOpacity);glyphPass(true);ctx.restore()
+  }else glyphPass()
+
 }
 
 function polygonPath(ctx: Ctx2D, pts: [number, number][], b: Box) {
@@ -371,13 +400,23 @@ function drawPattern(ctx: Ctx2D, bg: Extract<Background, { kind: 'pattern' }>, W
 }
 
 function drawImageEl(ctx: Ctx2D, el: ImageElement, b: Box, S: number, images: Map<string, DrawableImage | null>, tokens?: BrandTokens) {
-  const clipToMask = () => {
+  const container=el.composition?.mode==='shape'?el.composition.container:undefined
+  const maskPath = () => {
     const poly = el.mask ? MASK_POLYGONS[el.mask] : undefined
     if (poly) polygonPath(ctx, poly, b)
     else if (el.mask === 'circle') { ctx.beginPath(); ctx.ellipse(b.x + b.w / 2, b.y + b.h / 2, b.w / 2, b.h / 2, 0, 0, Math.PI * 2) }
     else roundedRectPath(ctx, b.x, b.y, b.w, b.h, (el.mask === 'rounded' && !el.cornerRadius ? 0.04 : el.cornerRadius ?? 0) * S)
-    ctx.clip()
   }
+  const clipToMask=()=>{maskPath();ctx.clip()}
+  const renderContainer=(placement:'under'|'overlay')=>{
+    if(!container||container.placement!==placement)return
+    ctx.save();clipToMask()
+    if(container.fillOpacity>0){ctx.save();ctx.globalAlpha*=container.fillOpacity;drawPaint(ctx,container.fill,b.x,b.y,b.w,b.h,()=>ctx.fillRect(b.x,b.y,b.w,b.h),tokens);ctx.restore()}
+    if(container.texture)drawTexture(ctx,container.texture,b,S,images,tokens)
+    if(container.artisticPattern)drawArtisticPattern(ctx,container.artisticPattern,b,S,tokens)
+    ctx.restore()
+  }
+  const renderBorder=()=>{if(!container?.border||container.border.width<=0)return;ctx.save();clipToMask();maskPath();ctx.globalAlpha*=container.borderOpacity;ctx.strokeStyle=resolveColor(container.border.color,tokens);ctx.lineWidth=container.border.width*S*2;ctx.stroke();ctx.restore()}
   if (el.source.kind === 'qr') {                                   // a QR code is generated, never loaded
     const q = qrFor(el.source.data)
     if (q instanceof QrError) return
@@ -398,14 +437,17 @@ function drawImageEl(ctx: Ctx2D, el: ImageElement, b: Box, S: number, images: Ma
     ctx.fillStyle = resolveColor(el.frameFill, tokens); ctx.fillRect(b.x, b.y, b.w, b.h)
     ctx.restore()
   }
+  renderContainer('under')
   const url = el.source.kind === 'asset' ? el.source.url : undefined
   const img = url ? images.get(url) : null
-  if (!img) return
+  if (!img) {renderContainer('overlay');renderBorder();return}
   ctx.save()
   clipToMask()
+  ctx.globalAlpha*=el.composition?.imageOpacity??1
   const t = el.trim
   if (t && (t.top || t.right || t.bottom || t.left)) { ctx.beginPath(); ctx.rect(b.x + t.left * b.w, b.y + t.top * b.h, b.w * (1 - t.left - t.right), b.h * (1 - t.top - t.bottom)); ctx.clip() }
   if (el.flipX || el.flipY) { const cx = b.x + b.w / 2, cy = b.y + b.h / 2; ctx.translate(cx, cy); ctx.scale(el.flipX ? -1 : 1, el.flipY ? -1 : 1); ctx.translate(-cx, -cy) }
+  if(el.composition?.imageRotation){const cx=b.x+b.w/2,cy=b.y+b.h/2;ctx.translate(cx,cy);ctx.rotate(el.composition.imageRotation*Math.PI/180);ctx.translate(-cx,-cy)}
   const r = fitRects(img.width, img.height, b.w, b.h, el.fit, el.focal)
   const zoom = el.fit === 'cover' && el.zoom && el.zoom > 1 ? el.zoom : 1
   if (zoom > 1) {            // zoom about the focal point of the frame, exactly like the on-screen transform-origin
@@ -422,5 +464,6 @@ function drawImageEl(ctx: Ctx2D, el: ImageElement, b: Box, S: number, images: Ma
   ctx.drawImage(img, r.sx, r.sy, r.sw, r.sh, b.x + r.dx, b.y + r.dy, r.dw, r.dh)
   if (hasAdjust(el.adjust)) ctx.filter = 'none'
   ctx.restore()
+  renderContainer('overlay');renderBorder()
 }
 

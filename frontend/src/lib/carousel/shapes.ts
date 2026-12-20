@@ -43,6 +43,7 @@ const arrowRight: [number, number][] = [[0, 0.3], [0.6, 0.3], [0.6, 0.05], [1, 0
 const flip = (pts: [number, number][], fx: boolean, fy: boolean, swap = false): [number, number][] => pts.map(([x, y]) => { const [a, b] = swap ? [y, x] : [x, y]; return [r4(fx ? 1 - a : a), r4(fy ? 1 - b : b)] as [number, number] })
 
 export const SHAPES: ShapeDef[] = [
+  { id:'arch',label:'Arch',category:'Basic',points:[...Array.from({length:33},(_,i)=>{const a=Math.PI+i*Math.PI/32;return [r4(.5+.5*Math.cos(a)),r4(.5+.5*Math.sin(a))] as [number,number]}),[1,1],[0,1]] },
   { id: 'triangle', label: 'Triangle', category: 'Basic', points: [[0.5, 0], [1, 1], [0, 1]] },
   { id: 'right-triangle', label: 'Right triangle', category: 'Basic', points: [[0, 0], [1, 1], [0, 1]] },
   { id: 'diamond', label: 'Diamond', category: 'Basic', points: [[0.5, 0], [1, 0.5], [0.5, 1], [0, 0.5]] },

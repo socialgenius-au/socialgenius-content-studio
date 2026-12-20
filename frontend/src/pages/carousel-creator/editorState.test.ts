@@ -87,15 +87,18 @@ describe('editor state: elements', () => {
     expect(s.selectedElementId).toBeNull()
   })
 
-  it('switching slides clears the element selection; applying a layout replaces the slide content', () => {
+  it('switching slides clears the element selection; changing a layout preserves all content and IDs', () => {
     const c = ctx()
     let s = start(c)
     s = run(s, c, { type: 'selectElement', id: s.doc.pages[0].elements[0].id })
     expect(s.selectedElementId).not.toBeNull()
     s = run(s, c, { type: 'selectSlide', id: s.doc.pages[1].id })
     expect(s.selectedElementId).toBeNull()
+    const before=s.doc.pages[1]
     s = run(s, c, { type: 'applyLayout', layout: 'statement' })
-    expect(s.doc.pages[1].elements.map(e => e.name)).toEqual(['Accent bar', 'Statement'])
+    expect(s.doc.pages[1].elements.map(e => e.id)).toEqual(before.elements.map(e=>e.id))
+    expect(s.doc.pages[1].elements.filter(e=>e.type==='text').map(e=>e.content)).toEqual(before.elements.filter(e=>e.type==='text').map(e=>e.content))
+    expect(s.doc.pages[1].background).toEqual(before.background)
     expect(s.doc.pages[1].id).toBe(s.activeSlideId)
   })
 

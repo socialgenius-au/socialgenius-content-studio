@@ -12,6 +12,8 @@ import {
   type ElementPatch, type ImageItem, type LayerMove, type OpContext, type SlideMotionPatch,
 } from '../../lib/carousel/ops'
 import type { AlignMode, AlignTo, Box } from '../../lib/carousel/geometry'
+import { rearrangeLayout, convertImageMode, insertImageMode, convertTextMode } from '../../lib/carousel/composition'
+import type { ImageMode, TextMode } from '../../lib/postDocument'
 import { buildLayout, themeById, type LayoutId } from '../../lib/carousel/layouts'
 
 export const HISTORY_LIMIT = 60
@@ -49,11 +51,14 @@ export type EditorAction =
   | { type: 'moveSlide'; id: string; to: number }
   | { type: 'renameSlide'; id: string; name: string }
   | { type: 'applyLayout'; layout: LayoutId }
+  | { type: 'insertImageMode'; element: Extract<PostElement,{type:'image'}>; mode: ImageMode }
+  | { type: 'convertImageMode'; id: string; mode: ImageMode }
+  | { type: 'addTextMode'; mode: TextMode }
   | { type: 'setBackground'; background: Background }
   | { type: 'setTitle'; title: string }
   | { type: 'setTheme'; themeId: string }
   | { type: 'addElement'; kind: 'text' | 'shape' | 'image' }
-  | { type: 'addImages'; items: ImageItem[] }
+  | { type: 'addImages'; items: ImageItem[]; mode?:ImageMode }
   /** Replaces the document with a prepared one (applying a Brand Kit or a template) as ONE undo step; optionally opens a slide and selects elements. */
   | { type: 'commitDoc'; doc: PostDocument; activeSlideId?: string; selectIds?: string[] }
   | { type: 'addPrepared'; element: PostElement }
@@ -150,8 +155,22 @@ function reduce(s: EditorState, a: EditorAction, ctx?: OpContext): EditorState {
     case 'moveSlide': return commit(s, moveSlide(s.doc, a.id, a.to, ctx))
     case 'renameSlide': return commit(s, renameSlide(s.doc, a.id, a.name, ctx))
     case 'applyLayout': {
-      const built = buildLayout(a.layout, s.doc.format, themeById(s.themeId), {}, ctx)
-      return commit(s, setSlideElements(setSlideBackground(s.doc, active, built.background, ctx), active, built.elements, ctx), { ...sel([]) })
+      const current=s.doc.pages.find(p=>p.id===active)!
+      const next=rearrangeLayout(current,s.doc.format,a.layout,themeById(s.themeId))
+      return commit(s,setSlideElements(s.doc,active,next.elements,ctx),{...sel(s.selectedIds)})
+    }
+    case 'insertImageMode': {
+      const next=insertImageMode(s.doc.pages.find(p=>p.id===active)!,a.element,a.mode)
+      return commit(s,setSlideElements(s.doc,active,next.elements,ctx),{...sel([a.element.id])})
+    }
+    case 'convertImageMode': {
+      const current=s.doc.pages.find(p=>p.id===active)!
+      const next=convertImageMode(current,a.id,a.mode)
+      return next===current?s:commit(s,setSlideElements(s.doc,active,next.elements,ctx),{...sel([a.id])})
+    }
+    case 'addTextMode': {
+      const e=convertTextMode(makeText(s.doc.format,{},ctx),a.mode)
+      return commit(s,addElement(s.doc,active,e,ctx),{...sel([e.id])})
     }
     case 'setBackground': return commit(s, setSlideBackground(s.doc, active, a.background, ctx))
     case 'setTitle': return commit(s, { ...s.doc, title: a.title })
@@ -162,7 +181,9 @@ function reduce(s: EditorState, a: EditorAction, ctx?: OpContext): EditorState {
     }
     case 'addImages': {
       const r = addImages(s.doc, active, a.items, ctx)
-      return commit(s, r.doc, { ...sel(r.ids) })
+      const p=r.doc.pages.find(p=>p.id===active)!
+      const next=a.mode&&a.mode!=='independent'?r.ids.reduce((pg,id)=>convertImageMode(pg,id,a.mode!),p):p
+      return commit(s,next===p?r.doc:setSlideElements(r.doc,active,next.elements,ctx),{...sel(r.ids)})
     }
     case 'commitDoc': {
       const open = a.activeSlideId && a.doc.pages.some(p => p.id === a.activeSlideId) ? a.activeSlideId : (a.doc.pages.some(p => p.id === active) ? active : a.doc.pages[0].id)

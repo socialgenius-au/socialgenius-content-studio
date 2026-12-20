@@ -9,6 +9,7 @@ export function artisticPatternTargets(page:PostPage):PatternTarget[]{
   if(!e.visible||e.locked)return
   const at=[...path,i],top=owner??e.id,name=anc+e.name
   if(e.type==='group')walk(e.children,[...at,'children'],top,name+' / ')
+  else if(e.type==='image'&&e.composition?.mode==='shape'&&e.composition.container)out.push({key:e.id,owner:top,name:name+' · shape pattern',path:[...at,'composition','container','artisticPattern'],pattern:e.composition.container.artisticPattern})
   else if(e.type==='shape'&&e.shape!=='line'&&!e.shape.startsWith('line-arrow'))out.push({key:e.id,owner:top,name,path:[...at,'artisticPattern'],pattern:e.artisticPattern})
  })
  walk(page.elements,['elements'])

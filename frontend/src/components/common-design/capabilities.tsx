@@ -6,6 +6,7 @@ import GradientEditor from '../../pages/carousel-creator/components/GradientEdit
 import TextureEditor from '../../pages/carousel-creator/components/TextureEditor'
 import PatternEditor from '../../pages/carousel-creator/components/PatternEditor'
 import FrameEditor from '../../pages/carousel-creator/components/FrameEditor'
+import CompositionPanel from './CompositionPanel'
 import DepthEditor from '../../pages/carousel-creator/components/DepthEditor'
 
 export interface ToolPanelProps {
@@ -30,6 +31,7 @@ export const COMMON_CAPABILITIES: readonly CommonCapability[] = [
   {id:'pattern',label:'Patterns',classification:'COMMON',Panel:PatternEditor},
   {id:'frame',label:'Frames',classification:'COMMON',Panel:FrameEditor},
   {id:'depth',label:'Shadows',classification:'COMMON',Panel:DepthEditor},
+  {id:'composition',label:'Composition',classification:'COMMON',Panel:CompositionPanel},
 ]
 export function CommonDesignToolbar({active,onChange,capabilities=COMMON_CAPABILITIES}:{active:string|null;onChange:(id:string|null)=>void;capabilities?:readonly CommonCapability[]}) {
   return <>{capabilities.map(c=><button key={c.id} type="button" aria-pressed={active===c.id} data-common-capability={c.id} onClick={()=>onChange(active===c.id?null:c.id)}>{c.label}</button>)}</>

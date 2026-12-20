@@ -9,6 +9,7 @@ export function textureTargets(page:PostPage):TextureTarget[]{
   if(!e.visible||e.locked)return
   const at=[...path,i],top=owner??e.id,name=anc+e.name
   if(e.type==='group')walk(e.children,[...at,'children'],top,name+' / ')
+  else if(e.type==='image'&&e.composition?.mode==='shape'&&e.composition.container)out.push({key:e.id,owner:top,name:name+' · shape texture',path:[...at,'composition','container','texture'],texture:e.composition.container.texture})
   else if(e.type==='shape'&&e.shape!=='line'&&!e.shape.startsWith('line-arrow'))out.push({key:e.id,owner:top,name:name+' · texture',path:[...at,'texture'],texture:e.texture})
  })
  walk(page.elements,['elements'])

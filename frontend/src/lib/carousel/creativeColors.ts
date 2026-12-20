@@ -85,7 +85,10 @@ export function colorFields(page:PostPage,tokens?:BrandTokens):ColorField[]{
       add(e.texture?.tint,[...at,'texture','tint'],owner,label+' · texture tint')
       add(e.stroke?.color,[...at,'stroke','color'],owner,label+' · border')
       if(e.text)style(e.text.style,[...at,'text','style'],owner,label)
-    }else if(e.type==='image'){add(e.frameFill,[...at,'frameFill'],owner,label+' · frame');frame(e.creativeFrame,[...at,'creativeFrame'],owner,label)}
+    }else if(e.type==='image'){add(e.frameFill,[...at,'frameFill'],owner,label+' · frame');frame(e.creativeFrame,[...at,'creativeFrame'],owner,label)
+      const c=e.composition?.mode==='shape'?e.composition.container:undefined
+      if(c){const path=[...at,'composition','container'];paint(c.fill,[...path,'fill'],owner,label+' · shape fill');add(c.border?.color,[...path,'border','color'],owner,label+' · shape border');add(c.texture?.tint,[...path,'texture','tint'],owner,label+' · shape texture');artistic(c.artisticPattern,[...path,'artisticPattern'],owner,label)}
+    }
     // Photo pixels and QR colours are intentionally not remapped.
   })
   walk(page.elements,['elements'])

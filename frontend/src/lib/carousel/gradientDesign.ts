@@ -44,6 +44,7 @@ export function gradientTargets(page:PostPage):GradientTarget[]{
   if(e.locked||!e.visible)return
   const at=[...path,i],top=owner??e.id,name=parents+e.name
   if(e.type==='group')walk(e.children,[...at,'children'],top,name+' / ')
+  else if(e.type==='image'&&e.composition?.mode==='shape'&&e.composition.container)result.push({key:e.id,owner:top,name:name+' · shape fill',path:[...at,'composition','container','fill'],paint:e.composition.container.fill})
   else if(e.type==='shape'&&e.shape!=='line')result.push({key:e.id,owner:top,name:name+' · fill',path:[...at,'fill'],paint:e.fill})
   else if(e.type==='text'&&e.box?.fill)result.push({key:e.id,owner:top,name:name+' · text box',path:[...at,'box','fill'],paint:e.box.fill})
  })

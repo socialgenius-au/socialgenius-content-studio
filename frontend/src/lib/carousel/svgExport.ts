@@ -47,6 +47,7 @@ export interface SvgStats { filters: boolean; shadows: boolean; text: boolean; i
 export interface SvgContextOptions {
   /** Width of `text` in `font` (a CSS font string) with the given letter spacing. Lets text wrap exactly as it does in the other exports. */
   measure: (font: string, text: string, letterSpacing: string | undefined) => number
+  fontMetrics?: (font: string) => { fontBoundingBoxAscent: number; fontBoundingBoxDescent: number }
   /** The data (or other) address of a loaded picture. */
   imageHref?: (img: unknown) => string | null
 }
@@ -190,15 +191,15 @@ export class SvgContext implements Ctx2D {
   fillRect(x: number, y: number, w: number, h: number): void {
     this.body.push(`<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}"${this.paint('fill', this.fillStyle)}${this.matrixAttr(this.m)}/>`)
   }
-  clip(): void {
+  clip(rule?: CanvasFillRule): void {
     if (!this.path.length) return
     const id = `c${++this.ids}`
-    this.defs.push(`<clipPath id="${id}"><path d="${this.d()}"${this.matrixAttr(this.pathM)}/></clipPath>`)
+    this.defs.push(`<clipPath id="${id}"><path d="${this.d()}"${rule==='evenodd'?' clip-rule="evenodd"':''}${this.matrixAttr(this.pathM)}/></clipPath>`)
     this.body.push(`<g clip-path="url(#${id})">`)
     this.open++
   }
 
-  measureText(text: string): { width: number } { return { width: this.opts.measure(this.font, text, this.letterSpacing) } }
+  measureText(text: string) { return { width: this.opts.measure(this.font, text, this.letterSpacing), ...this.opts.fontMetrics?.(this.font) } }
   private textEl(text: string, x: number, y: number, mode: 'fill' | 'stroke'): void {
     const f = /^(italic )?(\d+)\s+([\d.]+)px\s+(.+)$/.exec(this.font)
     const weight = f ? f[2] : '400', size = f ? f[3] : '16', family = f ? f[4] : 'sans-serif'
@@ -206,7 +207,7 @@ export class SvgContext implements Ctx2D {
     family.split(',').map(s => s.trim().replace(/^["']|["']$/g, '')).filter(Boolean).forEach(s => this.stats.fonts.add(s))
     const attrs = mode === 'fill' ? this.paint('fill', this.fillStyle) : ` fill="none"${this.paint('stroke', this.strokeStyle)} stroke-width="${n(this.lineWidth)}" stroke-linejoin="round"`
     const ls = this.letterSpacing && this.letterSpacing !== '0px' && this.letterSpacing !== 'normal' ? ` letter-spacing="${esc(this.letterSpacing)}"` : ''
-    this.body.push(`<text x="${n(x)}" y="${n(y)}" font-family="${esc(family)}" font-size="${size}" font-weight="${weight}"${f && f[1] ? ' font-style="italic"' : ''}${ls} dominant-baseline="central" xml:space="preserve"${attrs}${this.matrixAttr(this.m)}${this.cssFilter(false)}>${esc(text)}</text>`)
+    this.body.push(`<text x="${n(x)}" y="${n(y)}" font-family="${esc(family)}" font-size="${size}" font-weight="${weight}"${f && f[1] ? ' font-style="italic"' : ''}${ls} dominant-baseline="${this.textBaseline==='alphabetic'?'alphabetic':'central'}" xml:space="preserve"${attrs}${this.matrixAttr(this.m)}${this.cssFilter(false)}>${esc(text)}</text>`)
   }
   fillText(text: string, x: number, y: number): void { this.textEl(text, x, y, 'fill') }
   strokeText(text: string, x: number, y: number): void { this.textEl(text, x, y, 'stroke') }
@@ -261,6 +262,7 @@ export class SvgContext implements Ctx2D {
 // ── whole-slide export ───────────────────────────────────────────────────────────────────────
 
 export interface SvgBackend {
+  fontMetrics?: SvgContextOptions['fontMetrics']
   /** Loads a picture and returns it with its embeddable address (`href`, normally a data: URL). */
   loadImage(url: string): Promise<(DrawableImage & { href?: string }) | null>
   measure(font: string, text: string, letterSpacing: string | undefined): number
@@ -273,7 +275,7 @@ const walkAll = (els: PostElement[], f: (e: PostElement) => void) => { for (cons
 export async function slideToSvg(doc: PostDocument, index: number, backend: SvgBackend, o: SvgExportOptions = {}): Promise<SvgSlide> {
   await ensureCreativeFonts(doc.pages[index]?[doc.pages[index]]:[],o.tokens)
   const { width, height } = exportPixelSize(doc, o.scale)
-  const ctx = new SvgContext({ measure: backend.measure })
+  const ctx = new SvgContext({ measure: backend.measure, fontMetrics: backend.fontMetrics })
   let failed = 0
   const loadImage = async (url: string) => { const img = await backend.loadImage(url).catch(() => null); if (!img) failed++; return img }
   await drawSlide(ctx, doc, index, { width, height, resolveUrl: o.resolveUrl, tokens: o.tokens, loadImage })

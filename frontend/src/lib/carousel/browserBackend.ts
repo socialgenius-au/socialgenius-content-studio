@@ -80,6 +80,12 @@ export function svgBackend(): SvgBackend {
         })
       } catch { return null }
     },
+    fontMetrics(font) {
+      scratch ??= document.createElement('canvas').getContext('2d')!
+      scratch.font=font
+      const m=scratch.measureText('Mg')
+      return {fontBoundingBoxAscent:m.fontBoundingBoxAscent,fontBoundingBoxDescent:m.fontBoundingBoxDescent}
+    },
     measure(font, text, letterSpacing) {
       scratch ??= document.createElement('canvas').getContext('2d')
       if (!scratch) return text.length * 8

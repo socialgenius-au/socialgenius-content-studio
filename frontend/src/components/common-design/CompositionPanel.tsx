@@ -1,0 +1,172 @@
+import {useEffect,useState} from 'react'
+import type {ImageComposition,ImageElement,ImageMode,Point,PostElement,PostPage,TextComposition,TextElement,TextFitMode,TextMode} from '../../lib/postDocument'
+import {resolveColor} from '../../lib/postDocument'
+import {ARTWORK_BLACK,ARTWORK_WHITE,analysePixels,compositionAlternatives,convertImageMode,convertTextMode,DEFAULT_SUBJECT_OPACITY,imageMode,insertImageMode,setTextFit,subjectPhoto,recommendReadability,type DetailSample,validSubjectPolygon} from '../../lib/carousel/composition'
+import {makeImage,makeText} from '../../lib/carousel/ops'
+import {IMAGE_MASKS} from '../../lib/carousel/masks'
+import {elementBox} from '../../lib/carousel/geometry'
+import {collectImageUrls,drawSlide} from '../../lib/carousel/rasterize'
+import {browserBackend} from '../../lib/carousel/browserBackend'
+import {createCarouselDocument} from '../../lib/carousel/document'
+import {withMediaToken} from '../../api/mediaAccess'
+import {useBrandTokens} from '../../lib/carousel/brandContext'
+import ImagePicker from '../../pages/carousel-creator/components/ImagePicker'
+import type {ToolPanelProps} from './capabilities'
+
+export const IMAGE_MODES:{id:ImageMode;label:string}[]=[{id:'background',label:'Slide background'},{id:'independent',label:'Independent image'},{id:'shape',label:'Image with shape'}]
+export const TEXT_MODES:{id:TextMode;label:string}[]=[{id:'background',label:'Background-integrated text'},{id:'independent',label:'Independent text'},{id:'shape',label:'Text with shape'}]
+const FIT_MODES:{id:TextFitMode;label:string}[]=[{id:'scale',label:'Scale proportionally'},{id:'reflow',label:'Reflow text'},{id:'auto-fit',label:'Auto-fit container'},{id:'fixed',label:'Fixed font size'},{id:'auto-expand',label:'Auto-expand text box'}]
+const field='w-full rounded border border-border bg-background px-2 py-1 text-foreground'
+export function ImageModeSelect({mode,onChange}:{mode:ImageMode;onChange:(v:ImageMode)=>void}){
+ return <label className="block text-xs">Insert image as<select className={field} aria-label="Image insertion mode" value={mode} onChange={e=>onChange(e.target.value as ImageMode)}>{IMAGE_MODES.map(m=><option key={m.id} value={m.id}>{m.label}</option>)}</select></label>
+}
+export function TextModeSelect({mode,onChange}:{mode:TextMode;onChange:(v:TextMode)=>void}){
+ return <label className="block text-xs">Text mode<select className={field} aria-label="Text insertion mode" value={mode} onChange={e=>onChange(e.target.value as TextMode)}>{TEXT_MODES.map(m=><option key={m.id} value={m.id}>{m.label}</option>)}</select></label>
+}
+function Range({label,value,onChange,min=0,max=100,step=1}:{label:string;value:number;onChange:(v:number)=>void;min?:number;max?:number;step?:number}){
+ return <label>{label} <small>{Math.round(value*100)/100}</small><input type="range" aria-label={label} min={min} max={max} step={step} value={value} onChange={e=>onChange(Number(e.target.value))}/></label>
+}
+function Slider({label,value,onChange}:{label:string;value:number;onChange:(v:number)=>void}){return <Range label={label} value={value*100} onChange={v=>onChange(v/100)}/>}
+const applyElement=(page:PostPage,el:PostElement):PostPage=>({...page,elements:page.elements.map(e=>e.id===el.id?el:e)})
+export default function CompositionPanel({page,format,owner,onClose,onPreview,onApply}:ToolPanelProps){
+ const tokens=useBrandTokens()
+ const [draft,setDraft]=useState<PostPage|null>(null)
+ const [imageInsert,setImageInsert]=useState<ImageMode>('independent')
+ const [textInsert,setTextInsert]=useState<TextMode>('independent')
+ const [pick,setPick]=useState(false)
+ const [maskEditor,setMaskEditor]=useState(false)
+ const [points,setPoints]=useState<Point[]>([])
+ const [outlineInput,setOutlineInput]=useState('')
+ useEffect(()=>setOutlineInput(points.map(p=>`${p.x.toFixed(3)},${p.y.toFixed(3)}`).join('\n')),[points])
+ const [natural,setNatural]=useState<{width:number;height:number}|null>(null)
+ const [samples,setSamples]=useState<DetailSample[]>([])
+ const [analysisStatus,setAnalysisStatus]=useState('Geometry-only suggestions')
+ const [previewId,setPreviewId]=useState<string|null>(null)
+ useEffect(()=>{setDraft(null);setPreviewId(null);onPreview(null)},[page,owner])
+ const current=draft??page
+ const el=current.elements.find(e=>e.id===owner)
+ const photo=subjectPhoto(current)
+ const photoUrl=photo?.url
+ useEffect(()=>{setNatural(null);setPoints(page.subjectMask?.sourceUrl===photoUrl?page.subjectMask?.points??[]:[]);setMaskEditor(false);setSamples([]);setAnalysisStatus('Geometry-only suggestions')},[photoUrl,page.id])
+ const change=(p:PostPage)=>{setDraft(p);onPreview(p)}
+ const commit=(p:PostPage)=>{setDraft(null);setPreviewId(null);onPreview(null);onApply(p)}
+ const reset=()=>{setPreviewId(null);onPreview(draft)}
+ const applyMode=(mode:ImageMode)=>{if(el?.type==='image'&&!el.locked)change(convertImageMode(current,el.id,mode))}
+ const alternatives=compositionAlternatives(current,format,owner,samples)
+ const editText=(v:Partial<TextComposition>,extra:Partial<TextElement>={})=>{if(el?.type==='text'&&!el.locked)change(applyElement(current,{...el,...extra,composition:{...(el.composition??{mode:'independent'}),...v}}))}
+ const editPhoto=(v:Partial<ImageComposition>,extra:Partial<ImageElement>={})=>{if(el?.type==='image'&&!el.locked)change(applyElement(current,{...el,...extra,composition:{...(el.composition??{mode:imageMode(el)}),...v}}))}
+ const hex=(value:any)=>{const col=resolveColor(typeof value==='object'&&value.kind==='gradient'?value.stops[0]?.color??'#FFFFFF':value,tokens);return /^#[0-9a-f]{6}$/i.test(col)?col:'#FFFFFF'}
+ const analyse=async()=>{
+  setAnalysisStatus('Analysing composition locally…')
+  try{
+   const canvas=document.createElement('canvas');canvas.width=160;canvas.height=Math.max(24,Math.round(160*format.height/format.width))
+   const c=canvas.getContext('2d');if(!c)throw Error('Canvas unavailable')
+   const under=el?.type==='text'?current.elements.slice(0,current.elements.findIndex(e=>e.id===owner)):current.elements.filter(e=>e.type!=='text')
+   const doc={...createCarouselDocument({layouts:['cover']}),format,pages:[{...current,elements:under}]}
+   const loader=browserBackend().loadImage
+   const images=new Map(await Promise.all(collectImageUrls(doc,0).map(async url=>[url,await loader(withMediaToken(url))] as const)))
+   if([...images.values()].some(v=>!v))throw Error('Photo pixels unavailable')
+   await drawSlide(c,doc,0,{width:canvas.width,height:canvas.height,loadImage:loader,images,tokens})
+   setSamples(analysePixels(c.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height));setAnalysisStatus('Photo detail and brightness analysed on this device. Includes editable background paint and texture. Not automatic subject segmentation.')
+  }catch{setSamples([]);setAnalysisStatus('Composition pixels unavailable; geometry-only recommendations remain available.')}
+ }
+ const recommendedReadability=el?.type==='text'&&samples.length?recommendReadability(el,format,samples,resolveColor(el.style.color,tokens)):null
+
+ return <section className="sg-colors sg-gradient-editor" aria-label="Intelligent composition" data-testid="common-composition">
+  <div className="sg-gradient-top"><strong>Composition</strong><button aria-label="Close composition" type="button" onClick={()=>{onPreview(null);onClose()}}>×</button></div>
+  <div className="sg-gradient-section">
+    <strong>Add editable content</strong>
+    <ImageModeSelect mode={imageInsert} onChange={setImageInsert}/>
+    <button type="button" onClick={()=>setPick(v=>!v)} aria-expanded={pick}>Choose photograph</button>
+    {pick&&<ImagePicker onPick={a=>{const e=makeImage({name:a.name,alt:a.name,source:{kind:'asset',assetId:a.assetId,url:a.url}});change(insertImageMode(current,e,imageInsert));setPick(false)}}/>}
+    <TextModeSelect mode={textInsert} onChange={setTextInsert}/>
+    <button type="button" onClick={()=>change({...current,elements:[...current.elements,convertTextMode(makeText(format),textInsert)]})}>Add text in selected mode</button>
+  </div>
+  {el?.locked?<p>Unlock the selected object before editing its composition.</p>:null}
+  {el?.type==='image'&&!el.locked&&el.source.kind!=='qr'&&<div className="sg-gradient-section">
+   <strong>{el.name}</strong>
+   <label>Image mode<select className={field} aria-label="Convert image mode" value={imageMode(el)} onChange={e=>applyMode(e.target.value as ImageMode)}>{IMAGE_MODES.map(m=><option key={m.id} value={m.id}>{m.label}</option>)}</select></label>
+   <small>Conversion previews crop and frame changes. The original photo is retained. Apply to commit or Cancel to restore.</small>
+   <Slider label="Image opacity %" value={el.composition?.imageOpacity??1} onChange={v=>editPhoto({imageOpacity:v})}/>
+   <label>Fit<select className={field} value={el.fit} aria-label="Composition image fit" onChange={e=>editPhoto({}, {fit:e.target.value as ImageElement['fit']})}><option value="cover">Fill</option><option value="contain">Fit</option></select></label>
+   <Slider label="Focal point X %" value={el.focal?.x??.5} onChange={v=>editPhoto({},{focal:{x:v,y:el.focal?.y??.5}})}/>
+   <Slider label="Focal point Y %" value={el.focal?.y??.5} onChange={v=>editPhoto({},{focal:{x:el.focal?.x??.5,y:v}})}/>
+   <Range label="Image zoom" min={1} max={8} step={.05} value={el.zoom??1} onChange={v=>editPhoto({},{zoom:v})}/>
+   <Range label="Photo rotation inside frame" min={-180} max={180} value={el.composition?.imageRotation??0} onChange={v=>editPhoto({imageRotation:v})}/>
+   {imageMode(el)==='shape'&&(()=>{
+    const container=el.composition?.container??{fill:ARTWORK_WHITE,fillOpacity:0,placement:'under' as const,borderOpacity:1}
+    const edit=(patch:Partial<NonNullable<ImageComposition['container']>>)=>editPhoto({container:{...container,...patch}})
+    return <>
+     <label>Shape<select className={field} aria-label="Image container shape" value={el.mask??'none'} onChange={e=>editPhoto({},{mask:e.target.value as ImageElement['mask']})}>{IMAGE_MASKS.map(m=><option key={m.id} value={m.id}>{m.id==='none'?'Rectangle':m.label}</option>)}</select></label>
+     <Range label="Corner radius %" min={0} max={20} value={(el.cornerRadius??.04)*100} onChange={v=>editPhoto({},{cornerRadius:v/100})}/>
+     <label>Shape fill<input type="color" aria-label="Shape fill colour" value={hex(container.fill)} onChange={e=>edit({fill:e.target.value})}/></label>
+     <Slider label="Shape opacity %" value={container.fillOpacity} onChange={v=>edit({fillOpacity:v})}/>
+     <label>Fill position<select className={field} value={container.placement} onChange={e=>edit({placement:e.target.value as 'under'|'overlay'})}><option value="under">Behind image</option><option value="overlay">Colour overlay above image</option></select></label>
+     <small>Opaque photos hide a fill beneath them. Use the overlay setting to tint the image without changing image opacity.</small>
+     <label>Border colour<input type="color" aria-label="Shape border colour" value={hex(container.border?.color??'#FFFFFF')} onChange={e=>edit({border:{color:e.target.value,width:container.border?.width??.006}})}/></label>
+     <Range label="Border thickness %" min={0} max={5} step={.1} value={(container.border?.width??0)*100} onChange={v=>edit({border:v?{color:container.border?.color??'#FFFFFF',width:v/100}:undefined})}/>
+     <Slider label="Border opacity %" value={container.borderOpacity} onChange={v=>edit({borderOpacity:v})}/>
+    </>
+   })()}
+  </div>}
+  {el?.type==='text'&&!el.locked&&<div className="sg-gradient-section">
+    <strong>{el.name}</strong>
+    <label>Text mode<select className={field} aria-label="Convert text mode" value={el.composition?.mode??'independent'} onChange={e=>change(applyElement(current,convertTextMode(el,e.target.value as TextMode)))}>{TEXT_MODES.map(m=><option key={m.id} value={m.id}>{m.label}</option>)}</select></label>
+    <label>Text fitting<select className={field} aria-label="Text fitting behaviour" value={el.composition?.fit??'scale'} onChange={e=>change(applyElement(current,setTextFit(el,e.target.value as TextFitMode,format)))}>{FIT_MODES.map(m=><option key={m.id} value={m.id}>{m.label}</option>)}</select></label>
+    <Slider label="Text opacity %" value={el.composition?.textOpacity??1} onChange={v=>editText({textOpacity:v})}/>
+    {el.composition?.mode==='shape'&&<>
+      <label>Text shape colour<input type="color" aria-label="Text shape colour" value={hex(el.box?.fill??'#FFFFFF')} onChange={e=>editText({},{box:{...el.box,fill:e.target.value}})}/></label>
+      <Slider label="Text shape opacity %" value={el.composition?.boxOpacity??0} onChange={v=>editText({boxOpacity:v})}/>
+      <label>Text border colour<input type="color" aria-label="Text border colour" value={hex(el.box?.stroke?.color??ARTWORK_WHITE)} onChange={e=>editText({},{box:{...el.box,stroke:{color:e.target.value,width:el.box?.stroke?.width??.004}}})}/></label>
+      <Range label="Text border thickness %" min={0} max={5} step={.1} value={(el.box?.stroke?.width??0)*100} onChange={v=>editText({},{box:{...el.box,stroke:v?{color:el.box?.stroke?.color??ARTWORK_WHITE,width:v/100}:undefined}})}/>
+      <Slider label="Text border opacity %" value={el.composition.boxBorderOpacity??1} onChange={v=>editText({boxBorderOpacity:v})}/>
+      <Range label="Horizontal padding %" min={0} max={10} step={.1} value={(el.box?.paddingX??0)*100} onChange={v=>editText({},{box:{...el.box,paddingX:v/100}})}/>
+      <Range label="Vertical padding %" min={0} max={10} step={.1} value={(el.box?.paddingY??0)*100} onChange={v=>editText({},{box:{...el.box,paddingY:v/100}})}/>
+    </>}
+    <strong>Readability halo</strong>
+    {recommendedReadability&&<button type="button" onClick={()=>editText({readability:recommendedReadability})}>Preview local contrast recommendation</button>}
+    {samples.length>0&&!recommendedReadability&&<small>Local brightness and text colour suggest no halo is necessary.</small>}
+    <div className="sg-gradient-styles">
+     <button type="button" onClick={()=>editText({readability:{color:ARTWORK_BLACK,opacity:.45,spread:1}})}>Darken behind text</button>
+     <button type="button" onClick={()=>editText({readability:{color:ARTWORK_WHITE,opacity:.45,spread:1}})}>Lighten behind text</button>
+     <button type="button" onClick={()=>editText({readability:undefined})}>Remove halo</button>
+    </div>
+    {el.composition?.readability&&<><Slider label="Halo opacity %" value={el.composition.readability.opacity} onChange={v=>editText({readability:{...el.composition!.readability!,opacity:v}})}/><label>Halo style<select className={field} aria-label="Halo style" value={el.composition.readability.kind??'radial'} onChange={e=>editText({readability:{...el.composition!.readability!,kind:e.target.value as 'radial'|'linear'}})}><option value="radial">Soft halo</option><option value="linear">Directional gradient</option></select></label>
+    <label>Halo colour<input type="color" aria-label="Halo colour" value={hex(el.composition.readability.color)} onChange={e=>editText({readability:{...el.composition!.readability!,color:e.target.value}})}/></label>
+    {el.composition.readability.kind==='linear'&&<Range label="Halo direction" min={0} max={360} value={el.composition.readability.direction??90} onChange={v=>editText({readability:{...el.composition!.readability!,direction:v}})}/>}
+    <Slider label="Halo feather %" value={el.composition.readability.feather??1} onChange={v=>editText({readability:{...el.composition!.readability!,feather:v}})}/>
+    <Range label="Halo affected area" min={.2} max={1.5} step={.05} value={el.composition.readability.spread} onChange={v=>editText({readability:{...el.composition!.readability!,spread:v}})}/></>}
+    <strong>Selective Depth Reveal</strong>
+    {!current.subjectMask||current.subjectMask.sourceUrl!==photoUrl?<small>Outline a foreground subject in the background photo first.</small>:<>
+     {el.composition?.depthReveal?<><Slider label="Foreground subject opacity %" value={el.composition.depthReveal.subjectOpacity} onChange={v=>editText({depthReveal:{...el.composition!.depthReveal!,subjectOpacity:v}})}/><div className="sg-gradient-styles">{[['Natural',1],['Transparent',.3],['Ghost',.7],['Bold',.1]] .map(([label,v])=><button type="button" key={String(label)} onClick={()=>editText({depthReveal:{subjectOpacity:Number(v)}})}>{label}</button>)}<button type="button" onClick={()=>editText({depthReveal:{subjectOpacity:.3,variant:'outline'}})}>Outline</button>
+     <button type="button" onClick={()=>editText({depthReveal:{subjectOpacity:.3,variant:'gradient',direction:90,feather:1,intensity:1}})}>Gradient</button>
+     <button type="button" onClick={()=>editText({depthReveal:undefined})}>Disable reveal</button></div>
+     {el.composition.depthReveal.variant==='gradient'&&<><Range label="Reveal direction" min={0} max={360} value={el.composition.depthReveal.direction??90} onChange={v=>editText({depthReveal:{...el.composition!.depthReveal!,direction:v}})}/><Slider label="Reveal gradient feather %" value={el.composition.depthReveal.feather??1} onChange={v=>editText({depthReveal:{...el.composition!.depthReveal!,feather:v}})}/><Slider label="Reveal effect intensity %" value={el.composition.depthReveal.intensity??1} onChange={v=>editText({depthReveal:{...el.composition!.depthReveal!,intensity:v}})}/></>}
+     </>:<button type="button" onClick={()=>editText({mode:'background',depthReveal:{subjectOpacity:DEFAULT_SUBJECT_OPACITY}},{height:typeof el.height==='number'?el.height:Math.max(.01,elementBox(el,format).h),autoSize:'fixed'})}>Enable 30% subject reveal</button>}
+     <small>Only the overlap between the outlined subject and text changes. The original photo remains intact. Keep this text above the background layer.</small>
+    </>}
+  </div>}
+  <div className="sg-gradient-section">
+   <strong>Design Around Image</strong>
+   <button type="button" disabled={!photo} onClick={()=>setMaskEditor(v=>!v)} aria-expanded={maskEditor}>Edit foreground subject outline</button>
+   {maskEditor&&photo&&<div>
+    <small>Click around the subject on the original image. At least three points. The outline follows crop and zoom.</small>
+    <div className="relative" data-testid="subject-outline" onPointerDown={e=>{const r=e.currentTarget.getBoundingClientRect();if(points.length<128)setPoints(old=>[...old,{x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))}])}}>
+     <img alt="Original background for manual subject outline" src={withMediaToken(photo.url)} className="block w-full" draggable={false} onLoad={e=>setNatural({width:e.currentTarget.naturalWidth,height:e.currentTarget.naturalHeight})}/>
+     <svg aria-hidden viewBox="0 0 100 100" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 h-full w-full"><polygon points={points.map(p=>`${p.x*100},${p.y*100}`).join(' ')} fill="currentColor" fillOpacity=".2" stroke="currentColor" strokeWidth=".65"/>{points.map((p,i)=><circle key={i} cx={p.x*100} cy={p.y*100} r="1.4" fill="currentColor"/>)}</svg>
+    </div>
+    <label>Outline points (normalised X,Y)<textarea aria-label="Subject outline points" className={field} rows={3} value={outlineInput} onChange={e=>setOutlineInput(e.target.value)} onBlur={e=>{const v=e.target.value.split('\n').filter(Boolean).map(s=>s.split(',').map(Number));if(v.length<=128&&v.every(a=>a.length===2&&a.every(n=>Number.isFinite(n)&&n>=0&&n<=1)))setPoints(v.map(([x,y])=>({x,y})));else setOutlineInput(points.map(p=>`${p.x.toFixed(3)},${p.y.toFixed(3)}`).join('\n'))}}/></label>
+    <div className="sg-gradient-styles"><button type="button" onClick={()=>setPoints(v=>v.slice(0,-1))}>Remove last point</button><button type="button" onClick={()=>setPoints([])}>Clear outline</button></div>
+    <button type="button" disabled={!natural||!validSubjectPolygon(points)} onClick={()=>natural&&change({...current,subjectMask:{sourceUrl:photo.url,sourceWidth:natural.width,sourceHeight:natural.height,points}})}>Preview subject outline</button>
+    {current.subjectMask&&<button type="button" onClick={()=>change({...current,subjectMask:undefined})}>Remove subject mask</button>}
+   </div>}
+   <button type="button" onClick={()=>void analyse()}>Analyse photo locally</button>
+   <small role="status">{analysisStatus}</small>
+   <strong>Intelligent Design Assistant</strong>
+   <small>Four editable placement or background crop alternatives, ranked by collision, protected outline and image detail. Text and assets are preserved.</small>
+   {alternatives.map((a,i)=><div key={a.id} className="sg-gradient-styles"><button type="button" aria-pressed={previewId===a.id} onMouseEnter={()=>{setPreviewId(a.id);onPreview(a.page)}} onMouseLeave={reset} onFocus={()=>{setPreviewId(a.id);onPreview(a.page)}} onBlur={reset} onClick={()=>{change(a.page);setPreviewId(a.id)}}>{a.label}{i===0?' · Recommended':''}</button></div>)}
+   {!alternatives.length&&<small>Select an unlocked top-level object or group.</small>}
+  </div>
+  <div className="sg-gradient-apply"><button type="button" className="sg-gradient-primary" disabled={!draft} onClick={()=>draft&&commit(draft)}>Apply composition</button><button type="button" onClick={()=>{setDraft(null);setPreviewId(null);onPreview(null)}}>Cancel preview</button></div>
+ </section>
+}

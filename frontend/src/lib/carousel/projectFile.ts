@@ -38,7 +38,7 @@ export interface MediaTarget { assetId: number; url: string }
 export function mapMediaUrls(doc: PostDocument, f: (url: string) => string): PostDocument {
   const source = (s: ImageSource): ImageSource => (s.kind === 'asset' && s.url ? { ...s, url: f(s.url) } : s)
   const els = (list: PostElement[]): PostElement[] => list.map(e => (e.type === 'image' ? { ...e, source: source(e.source) } : e.type === 'group' ? { ...e, children: els(e.children) } : e))
-  const out: PostDocument = { ...doc, pages: doc.pages.map(p => ({ ...p, background: p.background.kind === 'image' ? { ...p.background, source: source(p.background.source) } : p.background, elements: els(p.elements) })) }
+  const out: PostDocument = { ...doc, pages: doc.pages.map(p => ({ ...p, background: p.background.kind === 'image' ? { ...p.background, source: source(p.background.source) } : p.background, elements: els(p.elements),...(p.subjectMask?{subjectMask:{...p.subjectMask,sourceUrl:f(p.subjectMask.sourceUrl)}}:{}) })) }
   if (doc.audio) out.audio = doc.audio.url ? { ...doc.audio, url: f(doc.audio.url) } : doc.audio
   return out
 }
@@ -61,7 +61,8 @@ export function remapMedia(doc: PostDocument, pick: (url: string) => MediaTarget
       const s = source(background.source)
       background = s.kind === 'asset' ? { ...background, source: s } : { kind: 'solid', color: '#E5E7EB' }
     }
-    return { ...p, background, elements: els(p.elements) }
+    const mask=p.subjectMask&&pick(p.subjectMask.sourceUrl)
+    return { ...p, background, elements: els(p.elements),...(p.subjectMask?{subjectMask:mask?{...p.subjectMask,sourceUrl:mask.url}:undefined}:{}) }
   })
   let audio: AudioTrack | undefined = doc.audio
   let musicRemoved = false

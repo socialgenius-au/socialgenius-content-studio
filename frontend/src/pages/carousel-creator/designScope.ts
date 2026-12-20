@@ -5,7 +5,7 @@ import { findElementDeep, touch } from '../../lib/carousel/ops'
 import { inferredTextRole } from '../../lib/carousel/textRoles'
 import { colorFields, recolorPage } from '../../lib/carousel/creativeColors'
 export type DesignScope='element'|'slide'|'selected'|'all'
-export type ScopeProperty='font'|'textColour'|'typography'|'depth'|'opacity'|'fill'|'pattern'|'texture'|'frame'|'background'|'palette'|'logo'
+export type ScopeProperty='font'|'textColour'|'typography'|'depth'|'opacity'|'fill'|'pattern'|'texture'|'frame'|'background'|'palette'|'logo'|'imageOpacity'|'shapeOpacity'|'textOpacity'|'textShapeOpacity'|'readability'
 export type TextTarget='corresponding'|'headings'|'body'
 export interface ScopeRequest {
   pageId:string; elementId:string|null; scope:DesignScope; pageIds:string[]; property:ScopeProperty
@@ -20,9 +20,9 @@ const body=(e:TextElement)=>['body_text','supporting_text'].includes(e.role)||in
 export function availableScopeProperties(el:PostElement|undefined): {value:ScopeProperty;label:string}[] {
   if(!el)return [{value:'background',label:'Background colour / gradient'},{value:'pattern',label:'Background pattern'},{value:'texture',label:'Background texture'},{value:'frame',label:'Canvas border'},{value:'palette',label:'Coordinated palette'}]
   const base:{value:ScopeProperty;label:string}[]=[{value:'opacity',label:'Opacity'},{value:'depth',label:'Shadow / depth'}]
-  if(el.type==='text')return [{value:'font',label:'Font family'},{value:'textColour',label:'Text colour'},{value:'typography',label:'Typography (font, size, weight, spacing)'},...base]
+  if(el.type==='text')return [{value:'font',label:'Font family'},{value:'textColour',label:'Text colour'},{value:'typography',label:'Typography (font, size, weight, spacing)'},{value:'textOpacity',label:'Text opacity'},{value:'textShapeOpacity',label:'Text shape opacity'},{value:'readability',label:'Readability halo'},...base]
   if(el.type==='shape')return [{value:'fill',label:'Fill / gradient'},{value:'pattern',label:'Pattern'},{value:'texture',label:'Texture'},{value:'frame',label:'Border'},...base]
-  if(el.type==='image')return [...(el.role==='brand_logo'?[{value:'logo' as const,label:'Logo artwork'}]:[]),{value:'frame',label:'Border'},...base]
+  if(el.type==='image')return [...(el.role==='brand_logo'?[{value:'logo' as const,label:'Logo artwork'}]:[]),{value:'frame',label:'Border'},{value:'imageOpacity',label:'Image opacity'},{value:'shapeOpacity',label:'Image shape fill opacity'},...base]
   return base
 }
 /** Non-overwrite mode conservatively skips every populated literal or effect.
@@ -80,6 +80,19 @@ export function applyScopedDesign(doc:PostDocument,r:ScopeRequest):{doc:PostDocu
         const style={...e.style}
         for(const k of keys)Object.assign(style,{[k]:replace(source.style[k],e.style[k])})
         if(!same(style,e.style))next={...e,style}
+      }else if(e.type==='image'&&source.type==='image'&&property==='imageOpacity'&&source.composition?.imageOpacity!==undefined){
+        const value=replace(source.composition.imageOpacity,e.composition?.imageOpacity)
+        if(value!==e.composition?.imageOpacity)next={...e,composition:{...(e.composition??{mode:'independent'}),imageOpacity:value as number}}
+      }else if(e.type==='image'&&source.type==='image'&&property==='shapeOpacity'&&e.composition?.mode==='shape'&&e.composition.container&&source.composition?.mode==='shape'&&source.composition.container){
+        const value=replace(source.composition.container.fillOpacity,e.composition.container.fillOpacity)
+        if(value!==e.composition.container.fillOpacity)next={...e,composition:{...e.composition,container:{...e.composition.container,fillOpacity:value as number}}}
+      }else if(e.type==='text'&&source.type==='text'&&['textOpacity','textShapeOpacity','readability'].includes(property)){
+        const key=property==='textShapeOpacity'?'boxOpacity':property==='textOpacity'?'textOpacity':'readability'
+        const old=e.composition?.[key],v=source.composition?.[key]
+        if(v!==undefined&&(key!=='boxOpacity'||e.composition?.mode==='shape')){
+          const value=replace(v,old)
+          if(value!==old)next={...e,composition:{...(e.composition??{mode:'independent'}),[key]:value}}
+        }
       }else{
         const key=property==='pattern'?'artisticPattern':property==='frame'?'creativeFrame':property==='depth'?'depthEffect':property==='logo'?'source':property
         const old=(e as unknown as Record<string,unknown>)[key],v=(source as unknown as Record<string,unknown>)[key]

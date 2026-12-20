@@ -73,7 +73,7 @@ function sourceOk(v: unknown): boolean {
 }
 
 const PATTERN_KINDS = ['dots', 'dots-fine', 'stripes', 'diagonal', 'grid', 'checker', 'zigzag', 'plus', 'crosshatch', 'grain']
-const POLYGON_SHAPES = ['triangle', 'right-triangle', 'diamond', 'parallelogram', 'trapezoid', 'cross', 'heart', 'pentagon', 'hexagon', 'octagon', 'star-4', 'star-5', 'star-6', 'burst', 'arrow-right', 'arrow-left', 'arrow-up', 'arrow-down', 'arrow-double', 'chevron', 'bubble', 'bubble-round', 'line-arrow', 'line-arrow-double']
+const POLYGON_SHAPES = ['arch','triangle', 'right-triangle', 'diamond', 'parallelogram', 'trapezoid', 'cross', 'heart', 'pentagon', 'hexagon', 'octagon', 'star-4', 'star-5', 'star-6', 'burst', 'arrow-right', 'arrow-left', 'arrow-up', 'arrow-down', 'arrow-double', 'chevron', 'bubble', 'bubble-round', 'line-arrow', 'line-arrow-double']
 const unitNum = (v: unknown): v is number => isNum(v) && v >= 0 && v <= 1
 function trimOk(t: unknown): boolean {
   if (!isObj(t)) return false
@@ -187,6 +187,10 @@ function validateElement(el: unknown, path: string, errors: string[], ids: Set<s
   if(e.creativeFrame!==undefined&&((e.type!=='image'&&e.type!=='shape')||!creativeFrameOk(e.creativeFrame)))errors.push(`${path}.creativeFrame: invalid creative frame`)
   switch (e.type) {
     case 'text': {
+      if(e.composition!==undefined){
+        const c=e.composition
+        if(!isObj(c)||!['background','independent','shape'].includes(String(c.mode))||(c.fit!==undefined&&!['scale','reflow','auto-fit','fixed','auto-expand'].includes(String(c.fit)))||[c.textOpacity,c.boxOpacity,c.boxBorderOpacity].some(v=>v!==undefined&&!unit(v))||(c.readability!==undefined&&!(isObj(c.readability)&&colorOk(c.readability.color)&&unit(c.readability.opacity)&&isNum(c.readability.spread)&&c.readability.spread>=.2&&c.readability.spread<=1.5&&(c.readability.kind===undefined||['radial','linear'].includes(String(c.readability.kind)))&&(c.readability.direction===undefined||isNum(c.readability.direction)&&c.readability.direction>=0&&c.readability.direction<=360)&&(c.readability.feather===undefined||unit(c.readability.feather))))||(c.depthReveal!==undefined&&!(isObj(c.depthReveal)&&unit(c.depthReveal.subjectOpacity)&&(c.depthReveal.variant===undefined||['solid','outline','gradient'].includes(String(c.depthReveal.variant)))&&(c.depthReveal.direction===undefined||isNum(c.depthReveal.direction)&&c.depthReveal.direction>=0&&c.depthReveal.direction<=360)&&(c.depthReveal.feather===undefined||unit(c.depthReveal.feather))&&(c.depthReveal.intensity===undefined||unit(c.depthReveal.intensity)))))errors.push(`${path}.composition: invalid text composition`)
+      }
       if (e.textSlot !== undefined && !isTextSlotCode(e.textSlot)) errors.push(`${path}.textSlot: unknown code`)
       if (!isStr(e.content)) errors.push(`${path}.content: must be a string`)
       const s = e.style
@@ -229,6 +233,12 @@ function validateElement(el: unknown, path: string, errors: string[], ids: Set<s
       break
     }
     case 'image': {
+      if(e.composition!==undefined){
+        const c=e.composition
+        if(!isObj(c)||!['background','independent','shape'].includes(String(c.mode))||(c.imageOpacity!==undefined&&!unit(c.imageOpacity))||(c.imageRotation!==undefined&&!isNum(c.imageRotation))||(c.savedMask!==undefined&&!['none','circle','rounded',...POLYGON_SHAPES].includes(String(c.savedMask)))||
+         (c.returnFrame!==undefined&&!(isObj(c.returnFrame)&&unit(c.returnFrame.x)&&unit(c.returnFrame.y)&&isNum(c.returnFrame.width)&&c.returnFrame.width>0&&c.returnFrame.width<=1&&isNum(c.returnFrame.height)&&c.returnFrame.height>0&&c.returnFrame.height<=1&&isNum(c.returnFrame.rotation)&&(c.returnFrame.layerIndex===undefined||Number.isInteger(c.returnFrame.layerIndex)&&Number(c.returnFrame.layerIndex)>=0)))||
+         (c.container!==undefined&&!(isObj(c.container)&&paintOk(c.container.fill)&&unit(c.container.fillOpacity)&&['under','overlay'].includes(String(c.container.placement))&&unit(c.container.borderOpacity)&&(c.container.texture===undefined||textureOk(c.container.texture))&&(c.container.artisticPattern===undefined||artisticPatternOk(c.container.artisticPattern))&&(c.container.border===undefined||isObj(c.container.border)&&colorOk(c.container.border.color)&&isNum(c.container.border.width)&&c.container.border.width>=0&&c.container.border.width<=.1))))errors.push(`${path}.composition: invalid image composition`)
+      }
       if (!sourceOk(e.source)) errors.push(`${path}.source: invalid image source`)
       if (e.fit !== 'cover' && e.fit !== 'contain') errors.push(`${path}.fit: must be 'cover' or 'contain' (images are never stretched)`)
       if (typeof e.lockAspect !== 'boolean') errors.push(`${path}.lockAspect: must be boolean`)
@@ -296,6 +306,10 @@ export function validatePostDocument(doc: unknown): ValidationResult {
     else if (pageIds.has(p.id)) errors.push(`${path}.id: duplicate page id "${p.id}"`)
     else pageIds.add(p.id)
     if (!backgroundOk(p.background)) errors.push(`${path}.background: invalid`)
+    if(p.subjectMask!==undefined){
+      const m=p.subjectMask
+      if(!isObj(m)||!isStr(m.sourceUrl)||!isNum(m.sourceWidth)||m.sourceWidth<=0||!isNum(m.sourceHeight)||m.sourceHeight<=0||!Array.isArray(m.points)||m.points.length<3||m.points.length>128||!m.points.every(v=>isObj(v)&&unit(v.x)&&unit(v.y)))errors.push(`${path}.subjectMask: invalid photo outline`)
+    }
     if(p.creativeFrame!==undefined&&!creativeFrameOk(p.creativeFrame))errors.push(`${path}.creativeFrame: invalid creative frame`)
     if(p.artisticPattern!==undefined&&!artisticPatternOk(p.artisticPattern))errors.push(`${path}.artisticPattern: invalid artistic pattern`)
     if (p.texture !== undefined && !textureOk(p.texture)) errors.push(`${path}.texture: invalid surface texture`)

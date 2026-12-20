@@ -258,7 +258,21 @@ export interface ElementAction {
 
 export type TextSlotCode = 'H' | 'B' | 'HERO' | 'C' | 'CTA' | 'L' | 'O' | `${'H' | 'B' | 'HERO' | 'C' | 'CTA' | 'L' | 'O'}${number}`
 
+export type TextMode = 'background' | 'independent' | 'shape'
+export type TextFitMode = 'scale' | 'reflow' | 'auto-fit' | 'fixed' | 'auto-expand'
+export interface TextComposition {
+  mode: TextMode
+  fit?: TextFitMode
+  textOpacity?: number
+  boxOpacity?: number
+  boxBorderOpacity?: number
+  readability?: { color: ColorRef; opacity: number; spread: number; kind?: 'radial' | 'linear'; direction?: number; feather?: number }
+  /** Remaining foreground subject opacity in glyph intersections. */
+  depthReveal?: { subjectOpacity: number; variant?: 'solid' | 'outline' | 'gradient'; direction?: number; feather?: number; intensity?: number }
+}
 export interface TextElement extends ElementBase {
+  /** Optional COMMON composition properties; absent means legacy rendering. */
+  composition?: TextComposition
   type: 'text'
   /** Editor-only semantic replacement code; never painted on the finished post. */
   textSlot?: TextSlotCode
@@ -287,10 +301,22 @@ export type DynamicKind = 'date' | 'time' | 'datetime' | 'countdown' | 'timer'
 export interface DynamicText { kind: DynamicKind; iso?: string; style?: 'long' | 'medium' | 'short' | 'numeric' | '12h' | '24h'; seconds?: number; direction?: 'down' | 'up'; format?: 'auto' | 'mm:ss' | 'hh:mm:ss' | 'ss'; label?: string }
 
 /** Shape an image is clipped to. 'rounded' uses cornerRadius. */
-export type PolygonShapeKind = 'triangle' | 'right-triangle' | 'diamond' | 'parallelogram' | 'trapezoid' | 'cross' | 'heart' | 'pentagon' | 'hexagon' | 'octagon' | 'star-4' | 'star-5' | 'star-6' | 'burst' | 'arrow-right' | 'arrow-left' | 'arrow-up' | 'arrow-down' | 'arrow-double' | 'chevron' | 'bubble' | 'bubble-round' | 'line-arrow' | 'line-arrow-double'
+export type PolygonShapeKind = 'arch' | 'triangle' | 'right-triangle' | 'diamond' | 'parallelogram' | 'trapezoid' | 'cross' | 'heart' | 'pentagon' | 'hexagon' | 'octagon' | 'star-4' | 'star-5' | 'star-6' | 'burst' | 'arrow-right' | 'arrow-left' | 'arrow-up' | 'arrow-down' | 'arrow-double' | 'chevron' | 'bubble' | 'bubble-round' | 'line-arrow' | 'line-arrow-double'
 export type ImageMask = 'none' | 'circle' | 'rounded' | PolygonShapeKind
 
+export type ImageMode = 'background' | 'independent' | 'shape'
+export interface ImageComposition {
+  mode: ImageMode
+  imageOpacity?: number
+  imageRotation?: number
+  savedMask?: ImageMask
+  savedRadius?: number
+  returnFrame?: Rect & { layerIndex?: number; rotation: number; mask?: ImageMask; cornerRadius?: number; dimensionsLocked?: boolean; maintainAspectRatio?: boolean }
+  container?: { fill: Paint; fillOpacity: number; placement: 'under' | 'overlay'; border?: { color: ColorRef; width: number }; borderOpacity: number; texture?: TextureOverlay; artisticPattern?: ArtisticPatternOverlay }
+}
 export interface ImageElement extends ElementBase {
+  /** A shape container and photo share geometry, but not paint or opacity. */
+  composition?: ImageComposition
   type: 'image'
   source: ImageSource
   /** 'cover' or 'contain' only — an image is never stretched. */
@@ -348,7 +374,15 @@ export type PostElementType = PostElement['type']
 // ── pages & document ─────────────────────────────────────────────────────────────────────────
 
 /** One canvas. A normal post has exactly one page; a future carousel has several. */
+/** One editable still-photo subject outline, in original photo coordinates. */
+export interface SubjectMask {
+  sourceUrl: string
+  sourceWidth: number
+  sourceHeight: number
+  points: Point[]
+}
 export interface PostPage {
+  subjectMask?: SubjectMask
   id: string
   name?: string
   background: Background
