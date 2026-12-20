@@ -1,8 +1,9 @@
-import {useEffect,useState} from 'react'
-import type {ImageComposition,ImageElement,ImageMode,Point,PostElement,PostPage,TextComposition,TextElement,TextFitMode,TextMode} from '../../lib/postDocument'
+import {useEffect,useRef,useState} from 'react'
+import type {ImageComposition,ImageElement,ImageMode,Point,PostElement,PostPage,TextComposition,TextElement,TextFitMode,TextMode,SubjectLayer,SubjectBlend} from '../../lib/postDocument'
 import {resolveColor} from '../../lib/postDocument'
-import {ARTWORK_BLACK,ARTWORK_WHITE,analysePixels,compositionAlternatives,convertImageMode,convertTextMode,DEFAULT_SUBJECT_OPACITY,imageMode,insertImageMode,setTextFit,subjectPhoto,recommendReadability,type DetailSample,validSubjectPolygon} from '../../lib/carousel/composition'
-import {makeImage,makeText} from '../../lib/carousel/ops'
+import {ARTWORK_BLACK,ARTWORK_WHITE,analysePixels,compositionAlternatives,convertImageMode,convertTextMode,DEFAULT_SUBJECT_OPACITY,imageMode,insertImageMode,setTextFit,subjectPhoto,recommendReadability,type DetailSample,validSubjectPolygon,wholeCompositionAlternatives} from '../../lib/carousel/composition'
+import {segmentSubjects} from '../../lib/carousel/subjectSegmentation'
+import {makeImage,makeText,findElementDeep} from '../../lib/carousel/ops'
 import {IMAGE_MASKS} from '../../lib/carousel/masks'
 import {elementBox} from '../../lib/carousel/geometry'
 import {collectImageUrls,drawSlide} from '../../lib/carousel/rasterize'
@@ -27,7 +28,8 @@ function Range({label,value,onChange,min=0,max=100,step=1}:{label:string;value:n
  return <label>{label} <small>{Math.round(value*100)/100}</small><input type="range" aria-label={label} min={min} max={max} step={step} value={value} onChange={e=>onChange(Number(e.target.value))}/></label>
 }
 function Slider({label,value,onChange}:{label:string;value:number;onChange:(v:number)=>void}){return <Range label={label} value={value*100} onChange={v=>onChange(v/100)}/>}
-const applyElement=(page:PostPage,el:PostElement):PostPage=>({...page,elements:page.elements.map(e=>e.id===el.id?el:e)})
+const replaceDeep=(els:PostElement[],el:PostElement):PostElement[]=>els.map(e=>e.id===el.id?el:e.type==='group'?{...e,children:replaceDeep(e.children,el)}:e)
+const applyElement=(page:PostPage,el:PostElement):PostPage=>({...page,elements:replaceDeep(page.elements,el)})
 export default function CompositionPanel({page,format,owner,onClose,onPreview,onApply}:ToolPanelProps){
  const tokens=useBrandTokens()
  const [draft,setDraft]=useState<PostPage|null>(null)
@@ -35,7 +37,16 @@ export default function CompositionPanel({page,format,owner,onClose,onPreview,on
  const [textInsert,setTextInsert]=useState<TextMode>('independent')
  const [pick,setPick]=useState(false)
  const [maskEditor,setMaskEditor]=useState(false)
+ const [subjectId,setSubjectId]=useState<string|null>(null)
+ const [detecting,setDetecting]=useState(false)
+ const [sensitivity,setSensitivity]=useState(.5)
+ const [whole,setWhole]=useState(false)
+ const [detectionStatus,setDetectionStatus]=useState('')
+ const currentRef=useRef<PostPage|null>(null)
+
  const [points,setPoints]=useState<Point[]>([])
+ const [vertex,setVertex]=useState<number|null>(null)
+ const pointDrag=useRef<number|null>(null)
  const [outlineInput,setOutlineInput]=useState('')
  useEffect(()=>setOutlineInput(points.map(p=>`${p.x.toFixed(3)},${p.y.toFixed(3)}`).join('\n')),[points])
  const [natural,setNatural]=useState<{width:number;height:number}|null>(null)
@@ -44,15 +55,46 @@ export default function CompositionPanel({page,format,owner,onClose,onPreview,on
  const [previewId,setPreviewId]=useState<string|null>(null)
  useEffect(()=>{setDraft(null);setPreviewId(null);onPreview(null)},[page,owner])
  const current=draft??page
- const el=current.elements.find(e=>e.id===owner)
+ const el=findElementDeep(current.elements,owner)
+ currentRef.current=current
+ useEffect(()=>()=>{currentRef.current=null},[])
+ const selectedSubject=current.subjectLayers?.find(m=>m.id===subjectId)
  const photo=subjectPhoto(current)
  const photoUrl=photo?.url
- useEffect(()=>{setNatural(null);setPoints(page.subjectMask?.sourceUrl===photoUrl?page.subjectMask?.points??[]:[]);setMaskEditor(false);setSamples([]);setAnalysisStatus('Geometry-only suggestions')},[photoUrl,page.id])
+ useEffect(()=>{setNatural(null);setPoints(page.subjectMask?.sourceUrl===photoUrl?page.subjectMask?.points??[]:[]);setMaskEditor(false);setSubjectId(null);setDetectionStatus('');setSamples([]);setAnalysisStatus('Geometry-only suggestions')},[photoUrl,page.id])
  const change=(p:PostPage)=>{setDraft(p);onPreview(p)}
  const commit=(p:PostPage)=>{setDraft(null);setPreviewId(null);onPreview(null);onApply(p)}
  const reset=()=>{setPreviewId(null);onPreview(draft)}
- const applyMode=(mode:ImageMode)=>{if(el?.type==='image'&&!el.locked)change(convertImageMode(current,el.id,mode))}
- const alternatives=compositionAlternatives(current,format,owner,samples)
+ const applyMode=(mode:ImageMode)=>{
+  if(el?.type!=='image'||el.locked)return
+  if(current.elements.some(e=>e.id===el.id))change(convertImageMode(current,el.id,mode))
+  else if(mode!=='background'){const converted=convertImageMode({...current,elements:[el]},el.id,mode).elements[0];if(converted)change(applyElement(current,converted))}
+ }
+ const layerPatch=(patch:Partial<SubjectLayer>)=>selectedSubject&&change({...current,subjectLayers:current.subjectLayers?.map(m=>m.id===subjectId?{...m,...patch}:m)})
+ const selectLayer=(layer:SubjectLayer)=>{setSubjectId(layer.id);setVertex(null);setPoints(layer.points);setNatural({width:layer.sourceWidth,height:layer.sourceHeight});setMaskEditor(true)}
+ const makeLayer=(points:Point[],width:number,height:number,name:string):SubjectLayer=>({id:crypto.randomUUID(),name,sourceUrl:photoUrl!,sourceWidth:width,sourceHeight:height,points,afterElementId:current.elements[current.elements.length-1]?.id??null,opacity:1,feather:0,blend:'normal',visible:true})
+ const detect=async()=>{
+  if(!photoUrl)return
+  setDetecting(true);setDetectionStatus('Detecting foreground regions on this device…')
+  const snapshot=current
+  try{
+   const img=await browserBackend().loadImage(withMediaToken(photoUrl)) as HTMLImageElement|null
+   if(!img)throw Error('Image unavailable')
+   const canvas=document.createElement('canvas'),ratio=Math.min(1,112/Math.max(img.naturalWidth||img.width,img.naturalHeight||img.height))
+   canvas.width=Math.max(4,Math.round((img.naturalWidth||img.width)*ratio));canvas.height=Math.max(4,Math.round((img.naturalHeight||img.height)*ratio))
+   const c=canvas.getContext('2d');if(!c)throw Error('Canvas unavailable')
+   c.drawImage(img,0,0,canvas.width,canvas.height)
+   const results=segmentSubjects(c.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height,sensitivity)
+   if(currentRef.current!==snapshot){setDetectionStatus('Composition changed; run detection again.');return}
+   const slots=12-(current.subjectLayers?.length??0)
+   const layers=results.slice(0,Math.max(0,slots)).map((p,i)=>makeLayer(p.points,img.naturalWidth||img.width,img.naturalHeight||img.height,`Detected region ${(current.subjectLayers?.length??0)+i+1}`))
+   if(!layers.length){setDetectionStatus(slots<=0?'Maximum 12 foreground layers reached.':'No distinct regions detected. Adjust sensitivity or trace an outline manually.');return}
+   change({...current,subjectLayers:[...(current.subjectLayers??[]),...layers]})
+   selectLayer(layers[0]);setDetectionStatus(`${layers.length} foreground candidate(s). Review and correct each outline; local colour segmentation is not semantic recognition.`)
+  }catch{setDetectionStatus('Photo pixels unavailable. Manual outlining remains available.')}finally{setDetecting(false)}
+ }
+
+ const alternatives=whole?wholeCompositionAlternatives(current,format,samples,tokens):compositionAlternatives(current,format,owner,samples)
  const editText=(v:Partial<TextComposition>,extra:Partial<TextElement>={})=>{if(el?.type==='text'&&!el.locked)change(applyElement(current,{...el,...extra,composition:{...(el.composition??{mode:'independent'}),...v}}))}
  const editPhoto=(v:Partial<ImageComposition>,extra:Partial<ImageElement>={})=>{if(el?.type==='image'&&!el.locked)change(applyElement(current,{...el,...extra,composition:{...(el.composition??{mode:imageMode(el)}),...v}}))}
  const hex=(value:any)=>{const col=resolveColor(typeof value==='object'&&value.kind==='gradient'?value.stops[0]?.color??'#FFFFFF':value,tokens);return /^#[0-9a-f]{6}$/i.test(col)?col:'#FFFFFF'}
@@ -85,7 +127,7 @@ export default function CompositionPanel({page,format,owner,onClose,onPreview,on
   {el?.locked?<p>Unlock the selected object before editing its composition.</p>:null}
   {el?.type==='image'&&!el.locked&&el.source.kind!=='qr'&&<div className="sg-gradient-section">
    <strong>{el.name}</strong>
-   <label>Image mode<select className={field} aria-label="Convert image mode" value={imageMode(el)} onChange={e=>applyMode(e.target.value as ImageMode)}>{IMAGE_MODES.map(m=><option key={m.id} value={m.id}>{m.label}</option>)}</select></label>
+   <label>Image mode<select className={field} aria-label="Convert image mode" value={imageMode(el)} onChange={e=>applyMode(e.target.value as ImageMode)}>{IMAGE_MODES.map(m=><option key={m.id} value={m.id} disabled={m.id==='background'&&!current.elements.some(e=>e.id===el.id)}>{m.label}</option>)}</select></label>
    <small>Conversion previews crop and frame changes. The original photo is retained. Apply to commit or Cancel to restore.</small>
    <Slider label="Image opacity %" value={el.composition?.imageOpacity??1} onChange={v=>editPhoto({imageOpacity:v})}/>
    <label>Fit<select className={field} value={el.fit} aria-label="Composition image fit" onChange={e=>editPhoto({}, {fit:e.target.value as ImageElement['fit']})}><option value="cover">Fill</option><option value="contain">Fit</option></select></label>
@@ -137,33 +179,47 @@ export default function CompositionPanel({page,format,owner,onClose,onPreview,on
     <Slider label="Halo feather %" value={el.composition.readability.feather??1} onChange={v=>editText({readability:{...el.composition!.readability!,feather:v}})}/>
     <Range label="Halo affected area" min={.2} max={1.5} step={.05} value={el.composition.readability.spread} onChange={v=>editText({readability:{...el.composition!.readability!,spread:v}})}/></>}
     <strong>Selective Depth Reveal</strong>
-    {!current.subjectMask||current.subjectMask.sourceUrl!==photoUrl?<small>Outline a foreground subject in the background photo first.</small>:<>
+    {!(current.subjectMask?.sourceUrl===photoUrl||current.subjectLayers?.some(m=>m.sourceUrl===photoUrl))?<small>Outline a foreground subject in the background photo first.</small>:<>
      {el.composition?.depthReveal?<><Slider label="Foreground subject opacity %" value={el.composition.depthReveal.subjectOpacity} onChange={v=>editText({depthReveal:{...el.composition!.depthReveal!,subjectOpacity:v}})}/><div className="sg-gradient-styles">{[['Natural',1],['Transparent',.3],['Ghost',.7],['Bold',.1]] .map(([label,v])=><button type="button" key={String(label)} onClick={()=>editText({depthReveal:{subjectOpacity:Number(v)}})}>{label}</button>)}<button type="button" onClick={()=>editText({depthReveal:{subjectOpacity:.3,variant:'outline'}})}>Outline</button>
      <button type="button" onClick={()=>editText({depthReveal:{subjectOpacity:.3,variant:'gradient',direction:90,feather:1,intensity:1}})}>Gradient</button>
      <button type="button" onClick={()=>editText({depthReveal:undefined})}>Disable reveal</button></div>
      {el.composition.depthReveal.variant==='gradient'&&<><Range label="Reveal direction" min={0} max={360} value={el.composition.depthReveal.direction??90} onChange={v=>editText({depthReveal:{...el.composition!.depthReveal!,direction:v}})}/><Slider label="Reveal gradient feather %" value={el.composition.depthReveal.feather??1} onChange={v=>editText({depthReveal:{...el.composition!.depthReveal!,feather:v}})}/><Slider label="Reveal effect intensity %" value={el.composition.depthReveal.intensity??1} onChange={v=>editText({depthReveal:{...el.composition!.depthReveal!,intensity:v}})}/></>}
      </>:<button type="button" onClick={()=>editText({mode:'background',depthReveal:{subjectOpacity:DEFAULT_SUBJECT_OPACITY}},{height:typeof el.height==='number'?el.height:Math.max(.01,elementBox(el,format).h),autoSize:'fixed'})}>Enable 30% subject reveal</button>}
-     <small>Only the overlap between the outlined subject and text changes. The original photo remains intact. Keep this text above the background layer.</small>
+     <small>Only the overlap between the outlined subject and text changes. The original photo remains intact. For foreground layers, place this text above the source photograph and below the desired cutout using its layer position.</small>
     </>}
   </div>}
   <div className="sg-gradient-section">
    <strong>Design Around Image</strong>
-   <button type="button" disabled={!photo} onClick={()=>setMaskEditor(v=>!v)} aria-expanded={maskEditor}>Edit foreground subject outline</button>
-   {maskEditor&&photo&&<div>
-    <small>Click around the subject on the original image. At least three points. The outline follows crop and zoom.</small>
+   <button type="button" disabled={!photo} onClick={()=>{setSubjectId(null);setPoints(current.subjectMask?.points??[]);setMaskEditor(v=>!v)}} aria-expanded={maskEditor}>Edit foreground subject outline</button>
+   <Range label="Detection sensitivity" min={0} max={100} value={sensitivity*100} onChange={v=>setSensitivity(v/100)}/>
+   <button type="button" disabled={!photo||detecting} onClick={()=>void detect()}>Detect foreground subjects locally</button>
+   <small role="status">{detectionStatus}</small>
+   <button type="button" disabled={!photo||!natural||!validSubjectPolygon(points)||(current.subjectLayers?.length??0)>=12} onClick={()=>{if(!natural)return;const layer=makeLayer(points,natural.width,natural.height,`Foreground ${(current.subjectLayers?.length??0)+1}`);change({...current,subjectLayers:[...(current.subjectLayers??[]),layer]});selectLayer(layer)}}>Add outline as foreground layer</button>
+   {current.subjectLayers?.map(m=><div key={m.id} className="sg-gradient-styles"><button type="button" aria-pressed={subjectId===m.id} onClick={()=>selectLayer(m)}>{m.name}{m.sourceUrl!==photoUrl?' (inactive photo)':''}</button><button type="button" aria-label={`Remove ${m.name}`} onClick={()=>{change({...current,subjectLayers:current.subjectLayers?.filter(s=>s.id!==m.id)});if(subjectId===m.id){setSubjectId(null);setMaskEditor(false)}}}>Remove</button></div>)}
+   {selectedSubject&&<div>
+    <label>Foreground name<input className={field} value={selectedSubject.name} onChange={e=>layerPatch({name:e.target.value})}/></label>
+    <label>Foreground layer position<select aria-label="Foreground layer position" className={field} value={selectedSubject.afterElementId??''} onChange={e=>layerPatch({afterElementId:e.target.value||null})}><option value="">Above original photo</option>{current.elements.map(e=><option key={e.id} value={e.id}>Above {e.name}</option>)}</select></label>
+    <Slider label="Cutout opacity %" value={selectedSubject.opacity} onChange={v=>layerPatch({opacity:v})}/>
+    <Slider label="Subject edge feather %" value={selectedSubject.feather} onChange={v=>layerPatch({feather:v})}/>
+    <label>Subject blend mode<select className={field} aria-label="Subject blend mode" value={selectedSubject.blend} onChange={e=>layerPatch({blend:e.target.value as SubjectBlend})}>{['normal','multiply','screen','overlay','soft-light'].map(b=><option key={b} value={b}>{b}</option>)}</select></label>
+    <label><input type="checkbox" checked={selectedSubject.visible} onChange={e=>layerPatch({visible:e.target.checked})}/> Show foreground layer</label>
+   </div>}
+   {maskEditor&&photo&&(!selectedSubject||selectedSubject.sourceUrl===photoUrl)&&<div>
+    <small>Click around the subject to trace it, drag existing vertices to correct the contour, or edit the coordinates. The outline follows crop and zoom.</small>
     <div className="relative" data-testid="subject-outline" onPointerDown={e=>{const r=e.currentTarget.getBoundingClientRect();if(points.length<128)setPoints(old=>[...old,{x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))}])}}>
      <img alt="Original background for manual subject outline" src={withMediaToken(photo.url)} className="block w-full" draggable={false} onLoad={e=>setNatural({width:e.currentTarget.naturalWidth,height:e.currentTarget.naturalHeight})}/>
-     <svg aria-hidden viewBox="0 0 100 100" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 h-full w-full"><polygon points={points.map(p=>`${p.x*100},${p.y*100}`).join(' ')} fill="currentColor" fillOpacity=".2" stroke="currentColor" strokeWidth=".65"/>{points.map((p,i)=><circle key={i} cx={p.x*100} cy={p.y*100} r="1.4" fill="currentColor"/>)}</svg>
+     <svg aria-hidden viewBox="0 0 100 100" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 h-full w-full"><polygon points={points.map(p=>`${p.x*100},${p.y*100}`).join(' ')} fill="currentColor" fillOpacity=".2" stroke="currentColor" strokeWidth=".65"/>{points.map((p,i)=><circle key={i} cx={p.x*100} cy={p.y*100} r={vertex===i?2.1:1.4} fill="currentColor" style={{pointerEvents:'auto',cursor:'grab',touchAction:'none'}} aria-label={`Outline vertex ${i+1}`} onPointerDown={e=>{e.stopPropagation();setVertex(i);pointDrag.current=i;e.currentTarget.setPointerCapture(e.pointerId)}} onPointerMove={e=>{if(pointDrag.current!==i)return;const r=e.currentTarget.ownerSVGElement!.getBoundingClientRect();const pt={x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))};setPoints(old=>old.map((p,j)=>j===i?pt:p))}} onPointerUp={()=>{pointDrag.current=null}} onPointerCancel={()=>{pointDrag.current=null}}/>)}</svg>
     </div>
     <label>Outline points (normalised X,Y)<textarea aria-label="Subject outline points" className={field} rows={3} value={outlineInput} onChange={e=>setOutlineInput(e.target.value)} onBlur={e=>{const v=e.target.value.split('\n').filter(Boolean).map(s=>s.split(',').map(Number));if(v.length<=128&&v.every(a=>a.length===2&&a.every(n=>Number.isFinite(n)&&n>=0&&n<=1)))setPoints(v.map(([x,y])=>({x,y})));else setOutlineInput(points.map(p=>`${p.x.toFixed(3)},${p.y.toFixed(3)}`).join('\n'))}}/></label>
-    <div className="sg-gradient-styles"><button type="button" onClick={()=>setPoints(v=>v.slice(0,-1))}>Remove last point</button><button type="button" onClick={()=>setPoints([])}>Clear outline</button></div>
-    <button type="button" disabled={!natural||!validSubjectPolygon(points)} onClick={()=>natural&&change({...current,subjectMask:{sourceUrl:photo.url,sourceWidth:natural.width,sourceHeight:natural.height,points}})}>Preview subject outline</button>
+    <div className="sg-gradient-styles"><button type="button" onClick={()=>setPoints(v=>v.slice(0,-1))}>Remove last point</button><button type="button" disabled={vertex===null} onClick={()=>{setPoints(old=>old.filter((_,i)=>i!==vertex));setVertex(null)}}>Remove selected vertex</button><button type="button" onClick={()=>{setPoints([]);setVertex(null)}}>Clear outline</button></div>
+    <button type="button" disabled={!natural||!validSubjectPolygon(points)} onClick={()=>natural&&(selectedSubject?layerPatch({points}):change({...current,subjectMask:{sourceUrl:photo.url,sourceWidth:natural.width,sourceHeight:natural.height,points}}))}>Preview subject outline</button>
     {current.subjectMask&&<button type="button" onClick={()=>change({...current,subjectMask:undefined})}>Remove subject mask</button>}
    </div>}
    <button type="button" onClick={()=>void analyse()}>Analyse photo locally</button>
    <small role="status">{analysisStatus}</small>
    <strong>Intelligent Design Assistant</strong>
-   <small>Four editable placement or background crop alternatives, ranked by collision, protected outline and image detail. Text and assets are preserved.</small>
+   <label><input type="checkbox" checked={whole} onChange={e=>setWhole(e.target.checked)}/> Optimise whole composition</label>
+   <small>{whole?'Four editable whole-slide arrangements. Related overlapping objects move together; locked artwork, depth overlap, content and brand styles are preserved.':'Four editable placement or background crop alternatives, ranked by collision, protected outline and image detail. Text and assets are preserved.'}</small>
    {alternatives.map((a,i)=><div key={a.id} className="sg-gradient-styles"><button type="button" aria-pressed={previewId===a.id} onMouseEnter={()=>{setPreviewId(a.id);onPreview(a.page)}} onMouseLeave={reset} onFocus={()=>{setPreviewId(a.id);onPreview(a.page)}} onBlur={reset} onClick={()=>{change(a.page);setPreviewId(a.id)}}>{a.label}{i===0?' · Recommended':''}</button></div>)}
    {!alternatives.length&&<small>Select an unlocked top-level object or group.</small>}
   </div>

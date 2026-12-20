@@ -14,8 +14,11 @@ import {
   primaryPage, resolveColor, resolveFont,
   type Background, type BrandTokens, type ImageElement, type Paint, type PostDocument, type PostElement, type ShapeElement, type TextElement, type TextStyle, type Point,
 } from '../../../lib/postDocument'
+import {SvgContext} from '../../../lib/carousel/svgExport'
+import {drawForeground} from '../../../lib/carousel/rasterize'
+import type {PostPage,SubjectLayer} from '../../../lib/postDocument'
 import {gradientCss} from '../../../lib/carousel/gradientPaint'
-import { depthGlyphOpacity, depthRevealStops, effectiveTextBox, fittedTextFont, polygonPathData, projectedSubject, subjectForText } from '../../../lib/carousel/composition'
+import { depthGlyphOpacity, depthRevealStops, effectiveTextBox, fittedTextFont, polygonPathData, projectedSubject, subjectForText, activeSubjectLayers, hasSubjectLayerModel, subjectLayerIndex } from '../../../lib/carousel/composition'
 import { maskClipPath, MASK_POLYGONS } from '../../../lib/carousel/masks'
 import { clipPathOf, polygonOf, svgPoints } from '../../../lib/carousel/shapes'
 import { PATTERN_BY_ID, tileDataUrl } from '../../../lib/carousel/patterns'
@@ -240,6 +243,19 @@ function renderShape(el: ShapeElement, tokens?: BrandTokens,canvasShort=1000): R
   )
 }
 
+/** The same vector matte painter as SVG export; layer composition remains in
+ * the editable DOM canvas, and no flattened artwork is written to the document. */
+function ForegroundLayer({page,layer,w,h,tokens,resolve,timeMs}:{page:PostPage;layer:SubjectLayer;w:number;h:number;tokens?:BrandTokens;resolve:(url:string)=>string;timeMs:number}){
+ const prefix='fg'+useId().replace(/[^a-zA-Z0-9_-]/g,'')
+ if(typeof document==='undefined'||!w||!h)return null
+ const c=document.createElement('canvas').getContext('2d');if(!c)return null
+ const ctx=new SvgContext({measure:(font,text,spacing)=>{c.font=font;if('letterSpacing' in c)c.letterSpacing=spacing??'0px';return c.measureText(text).width},fontMetrics:font=>{c.font=font;return c.measureText('Mg')}})
+ const img={width:layer.sourceWidth,height:layer.sourceHeight,href:resolve(layer.sourceUrl)}
+ // Blend against DOM siblings rather than against the transparent SVG surface.
+ drawForeground(ctx,page,{...layer,blend:'normal'},w,h,new Map([[layer.sourceUrl,img]]),tokens,timeMs)
+ const svg=ctx.toSvg(w,h).replace(/^<\?xml[^>]*>\s*/,'').replace(/id="([^"]+)"/g,(_,id)=>`id="${prefix}-${id}"`).replace(/url\(#([^)]+)\)/g,(_,id)=>`url(#${prefix}-${id})`)
+ return <div aria-hidden data-testid="foreground-subject-layer" style={{position:'absolute',inset:0,pointerEvents:'none',mixBlendMode:layer.blend}} dangerouslySetInnerHTML={{__html:svg}}/>
+}
 type DepthRender={prefix:string;w:number;h:number;filters:string[];subject?:Point[]|null}
 function renderElement(el: PostElement, tokens?: BrandTokens, resolve: ResolveUrl = identity, timeMs = 0, depth?:DepthRender, parentRotation=0): ReactNode {
   if(!el.visible)return null
@@ -288,8 +304,10 @@ export default function PostRenderer({ document: doc, brandTokens, pageId, resol
     if(typeof ResizeObserver==='undefined')return
     const ro=new ResizeObserver(measure);ro.observe(node);return ()=>ro.disconnect()
   },[])
-  const depth:DepthRender={prefix,...size,filters:[],subject:projectedSubject(page,size.w,size.h)}
-  const elements=page.elements.map(el=>renderElement(el,brandTokens,resolveUrl,timeMs,depth))
+  const foregrounds=activeSubjectLayers(page)
+  const depth:DepthRender={prefix,...size,filters:[],subject:hasSubjectLayerModel(page)?null:projectedSubject(page,size.w,size.h)}
+  const overlays=(i:number)=>foregrounds.filter(m=>subjectLayerIndex(page,m)===i).map(layer=><ForegroundLayer key={layer.id} page={page} layer={layer} w={size.w} h={size.h} tokens={brandTokens} resolve={resolveUrl??identity} timeMs={timeMs}/>)
+  const elements=page.elements.flatMap((el,i)=>[renderElement(el,brandTokens,resolveUrl,timeMs,depth),...overlays(i)])
   return (
     <div ref={ref}
       data-testid="pcv2-post-page" data-ui-artwork
@@ -302,6 +320,7 @@ export default function PostRenderer({ document: doc, brandTokens, pageId, resol
       {page.texture&&<TextureLayer texture={page.texture} tokens={brandTokens}/>}
       {page.artisticPattern&&<ArtisticPatternLayer pattern={page.artisticPattern} tokens={brandTokens}/>}
       {/* Array order IS paint order: later siblings paint on top. */}
+      {overlays(-1)}
       {elements}
       {page.creativeFrame&&<CreativeFrameLayer frame={page.creativeFrame} canvasShort={Math.min(size.w,size.h)} tokens={brandTokens}/>}
       {depth.filters.length>0&&<svg aria-hidden width="0" height="0" style={{position:'absolute',pointerEvents:'none'}}><defs dangerouslySetInnerHTML={{__html:depth.filters.join('')}}/></svg>}

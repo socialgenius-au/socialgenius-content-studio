@@ -381,8 +381,21 @@ export interface SubjectMask {
   sourceHeight: number
   points: Point[]
 }
+export type SubjectBlend = 'normal' | 'multiply' | 'screen' | 'overlay' | 'soft-light'
+/** A separately composited foreground cutout; the stored original pixels are never altered.
+ * afterElementId is a stable layer anchor, null places it above the original photograph. */
+export interface SubjectLayer extends SubjectMask {
+  id: string
+  name: string
+  afterElementId: string | null
+  opacity: number
+  feather: number
+  blend: SubjectBlend
+  visible: boolean
+}
 export interface PostPage {
   subjectMask?: SubjectMask
+  subjectLayers?: SubjectLayer[]
   id: string
   name?: string
   background: Background

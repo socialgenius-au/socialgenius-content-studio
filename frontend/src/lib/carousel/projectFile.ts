@@ -27,6 +27,7 @@ export function collectMediaUrls(doc: PostDocument): string[] {
   for (const p of doc.pages) {
     if (p.background.kind === 'image') { const u = assetUrlOf(p.background.source); if (u) urls.add(u) }
     walk(p.elements)
+    p.subjectLayers?.forEach(m=>urls.add(m.sourceUrl))
   }
   if (doc.audio?.url) urls.add(doc.audio.url)
   return [...urls]
@@ -38,7 +39,7 @@ export interface MediaTarget { assetId: number; url: string }
 export function mapMediaUrls(doc: PostDocument, f: (url: string) => string): PostDocument {
   const source = (s: ImageSource): ImageSource => (s.kind === 'asset' && s.url ? { ...s, url: f(s.url) } : s)
   const els = (list: PostElement[]): PostElement[] => list.map(e => (e.type === 'image' ? { ...e, source: source(e.source) } : e.type === 'group' ? { ...e, children: els(e.children) } : e))
-  const out: PostDocument = { ...doc, pages: doc.pages.map(p => ({ ...p, background: p.background.kind === 'image' ? { ...p.background, source: source(p.background.source) } : p.background, elements: els(p.elements),...(p.subjectMask?{subjectMask:{...p.subjectMask,sourceUrl:f(p.subjectMask.sourceUrl)}}:{}) })) }
+  const out: PostDocument = { ...doc, pages: doc.pages.map(p => ({ ...p, background: p.background.kind === 'image' ? { ...p.background, source: source(p.background.source) } : p.background, elements: els(p.elements),...(p.subjectLayers?{subjectLayers:p.subjectLayers.map(m=>({...m,sourceUrl:f(m.sourceUrl)}))}:{}) ,...(p.subjectMask?{subjectMask:{...p.subjectMask,sourceUrl:f(p.subjectMask.sourceUrl)}}:{}) })) }
   if (doc.audio) out.audio = doc.audio.url ? { ...doc.audio, url: f(doc.audio.url) } : doc.audio
   return out
 }
@@ -62,7 +63,7 @@ export function remapMedia(doc: PostDocument, pick: (url: string) => MediaTarget
       background = s.kind === 'asset' ? { ...background, source: s } : { kind: 'solid', color: '#E5E7EB' }
     }
     const mask=p.subjectMask&&pick(p.subjectMask.sourceUrl)
-    return { ...p, background, elements: els(p.elements),...(p.subjectMask?{subjectMask:mask?{...p.subjectMask,sourceUrl:mask.url}:undefined}:{}) }
+    return { ...p, background, elements: els(p.elements),...(p.subjectLayers?{subjectLayers:p.subjectLayers.flatMap(m=>{const target=pick(m.sourceUrl);return target?[{...m,sourceUrl:target.url}]:[]})}:{}),...(p.subjectMask?{subjectMask:mask?{...p.subjectMask,sourceUrl:mask.url}:undefined}:{}) }
   })
   let audio: AudioTrack | undefined = doc.audio
   let musicRemoved = false

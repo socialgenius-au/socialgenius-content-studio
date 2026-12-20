@@ -14,7 +14,7 @@ import {textureUrl} from './textureCatalog'
 import {gradientLayers,gradientLine,radialGeometry,rgba} from './gradientPaint'
 export {gradientLine} from './gradientPaint'
 import { MASK_POLYGONS } from './masks'
-import { depthGlyphOpacity, depthRevealStops, effectiveTextBox, fittedTextFont, projectedSubject, subjectForText } from './composition'
+import { depthGlyphOpacity, depthRevealStops, effectiveTextBox, fittedTextFont, projectedSubject, subjectForText, activeSubjectLayers, hasSubjectLayerModel, subjectLayerIndex, imageMode } from './composition'
 import { elementBox } from './geometry'
 import { polygonOf } from './shapes'
 import { PATTERN_BY_ID, tilePx } from './patterns'
@@ -23,7 +23,7 @@ import { displayText } from './dynamicText'
 import { qrFor, QrError } from './qr'
 import type { MotionState } from './animation'
 import {
-  resolveColor, resolveFont, type Background, type BrandTokens, type ImageElement, type Paint, type PostDocument, type PostElement, type Point, type ShapeElement, type TextElement,
+  resolveColor, resolveFont, type Background, type BrandTokens, type ImageElement, type Paint, type PostDocument, type PostElement, type Point, type ShapeElement, type TextElement, type PostPage, type SubjectLayer,
 } from '../postDocument'
 
 export interface GradientLike { addColorStop(offset: number, color: string): void }
@@ -35,6 +35,7 @@ export interface Ctx2D {
   lineWidth: number
   globalAlpha: number
   globalCompositeOperation?: GlobalCompositeOperation
+  compositeSubject?(points:Point[],width:number,height:number,layer:SubjectLayer,paint:(ctx:Ctx2D)=>void,erase:(ctx:Ctx2D)=>void):void
   beginDepthEffect?(effect:DepthEffect,shortSide:number,width:number,height:number):void
   drawCreativeFrame?(art:FrameArtwork):void
   drawArtisticPattern?(paint:PatternPaint,w:number,h:number,x:number,y:number,extent:number):void
@@ -198,7 +199,8 @@ export async function drawSlide(ctx: Ctx2D, doc: PostDocument, pageIndex: number
   if(page.artisticPattern)drawArtisticPattern(ctx,page.artisticPattern,{x:0,y:0,w:W,h:H},S,opts.tokens)
   ctx.restore()
 
-  const subject=projectedSubject(page,W,H)
+  const subjects=activeSubjectLayers(page)
+  const subject=hasSubjectLayerModel(page)?null:projectedSubject(page,W,H)
   const drawEl = async (el: PostElement, parent: Box, motion: MotionState | null = null, target:Ctx2D=ctx, skipDepth=false):Promise<void> => {
     const ctx=target
     if(el.depthEffect&&!skipDepth&&el.visible&&!ctx.beginDepthEffect){
@@ -268,11 +270,13 @@ export async function drawSlide(ctx: Ctx2D, doc: PostDocument, pageIndex: number
     if((el.type==='shape'||(el.type==='image'&&el.source.kind!=='qr'))&&el.creativeFrame)drawCreativeFrame(ctx,el.creativeFrame,{x,y,w,h:heightPx},frameSurface(el,S),opts.tokens)
     ctx.restore()
   }
-  for (const el of page.elements) await drawEl(el, { x: 0, y: 0, w: W, h: H }, opts.motion?.(el) ?? null)
+  const foreground=(index:number)=>subjects.filter(m=>subjectLayerIndex(page,m)===index).forEach(m=>drawForeground(ctx,page,m,W,H,images,opts.tokens,opts.timeMs??0))
+  foreground(-1)
+  for (let i=0;i<page.elements.length;i++){const el=page.elements[i];await drawEl(el, { x: 0, y: 0, w: W, h: H }, opts.motion?.(el) ?? null);foreground(i)}
   if(page.creativeFrame)drawCreativeFrame(ctx,page.creativeFrame,{x:0,y:0,w:W,h:H},undefined,opts.tokens)
 }
 
-function drawText(ctx: Ctx2D, el: Pick<TextElement, 'style' | 'box' | 'autoSize' | 'height' | 'maxLines' | 'composition'> & { content: string }, x: number, y: number, boxW: number, boxH: number, S: number, tokens?: BrandTokens, reveal: number | null = null, text?: string, vMiddle = false, subject:Point[]|null=null) {
+function drawText(ctx: Ctx2D, el: Pick<TextElement, 'style' | 'box' | 'autoSize' | 'height' | 'maxLines' | 'composition'> & { content: string }, x: number, y: number, boxW: number, boxH: number, S: number, tokens?: BrandTokens, reveal: number | null = null, text?: string, vMiddle = false, subject:Point[]|null=null, maskReveal=false) {
   const st = el.style
   const px = fittedTextFont(el,boxW,boxH,S,(candidate,txt)=>{
     ctx.font=`${st.italic?'italic ':''}${st.fontWeight} ${candidate}px ${resolveFont(st.fontFamily,tokens)}`
@@ -301,7 +305,7 @@ function drawText(ctx: Ctx2D, el: Pick<TextElement, 'style' | 'box' | 'autoSize'
   const hasMetrics=!!c&&Number.isFinite(metrics.fontBoundingBoxAscent)&&Number.isFinite(metrics.fontBoundingBoxDescent)
   const baselineShift=hasMetrics?(metrics.fontBoundingBoxAscent!-metrics.fontBoundingBoxDescent!)/2:0
   if(!hasMetrics)ctx.textBaseline='middle'
-  if(c?.readability&&c.readability.opacity>0){
+  if(!maskReveal&&c?.readability&&c.readability.opacity>0){
     ctx.save()
     const a=(c.readability.direction??90)*Math.PI/180,dx=Math.sin(a),dy=-Math.cos(a),len=Math.abs(w*dx)+Math.abs(h*dy)
     const grad=c.readability.kind==='linear'?ctx.createLinearGradient(x+w/2-dx*len/2,y+h/2-dy*len/2,x+w/2+dx*len*(c.readability.spread-.5),y+h/2+dy*len*(c.readability.spread-.5)):ctx.createRadialGradient(x+w/2,y+h/2,0,x+w/2,y+h/2,Math.max(1,Math.hypot(w,h)/2*c.readability.spread))
@@ -309,7 +313,7 @@ function drawText(ctx: Ctx2D, el: Pick<TextElement, 'style' | 'box' | 'autoSize'
     grad.addColorStop(0,color);grad.addColorStop(1-(c.readability.feather??1),color);grad.addColorStop(1,'rgba(0,0,0,0)')
     ctx.fillStyle=grad;ctx.globalAlpha*=c.readability.opacity;ctx.fillRect(x,y,w,h);ctx.restore()
   }
-  if (box && (box.fill || box.stroke)) {
+  if (!maskReveal&&box && (box.fill || box.stroke)) {
     roundedRectPath(ctx, x, y, w, h, (box.radius ?? 0) * S)
     if (box.fill) { ctx.save();ctx.globalAlpha*=c?.boxOpacity??1;drawPaint(ctx,box.fill,x,y,w,h,()=>ctx.fill(),tokens);ctx.restore() }
     if (box.stroke && box.stroke.width > 0) { ctx.save();ctx.globalAlpha*=c?.boxBorderOpacity??1;ctx.strokeStyle = resolveColor(box.stroke.color, tokens); ctx.lineWidth = box.stroke.width * S; ctx.stroke();ctx.restore() }
@@ -350,7 +354,8 @@ function drawText(ctx: Ctx2D, el: Pick<TextElement, 'style' | 'box' | 'autoSize'
     if (st.shadow) { ctx.shadowColor = 'rgba(0,0,0,0)'; ctx.shadowBlur = 0; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0 }
   })
   }
-  if(subject&&c?.depthReveal){
+  if(maskReveal&&c?.depthReveal){ctx.globalAlpha*=depthGlyphOpacity(c.depthReveal.subjectOpacity);glyphPass(true)}
+  else if(subject&&c?.depthReveal){
     const mask=()=>{subject.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath()}
     const extent=Math.max(boxW,boxH,S)*20
     ctx.save();ctx.beginPath();ctx.rect(-extent,-extent,extent*2,extent*2);mask();ctx.clip('evenodd');glyphPass();ctx.restore()
@@ -467,3 +472,48 @@ function drawImageEl(ctx: Ctx2D, el: ImageElement, b: Box, S: number, images: Ma
   renderContainer('overlay');renderBorder()
 }
 
+
+/** Render actual source pixels on an independent alpha matte; text cuts holes only
+ * in the foreground, revealing the existing artwork below it, not a redrawn glyph. */
+export function drawForeground(ctx:Ctx2D,page:PostPage,layer:SubjectLayer,W:number,H:number,images:Map<string,DrawableImage|null>,tokens?:BrandTokens,timeMs=0){
+ const points=projectedSubject(page,W,H,layer),img=images.get(layer.sourceUrl)
+ if(!points||!img||layer.opacity<=0)return
+ const S=Math.min(W,H)
+ const source=[...page.elements].reverse().find((e):e is ImageElement=>e.type==='image'&&e.visible&&imageMode(e)==='background'&&e.source.kind==='asset'&&e.source.url===layer.sourceUrl)
+ const paint=(target:Ctx2D)=>{
+  if(source){drawImageEl(target,{...source,opacity:1,frameFill:undefined,shadow:undefined,composition:{...source.composition!,mode:'background',imageOpacity:1,container:undefined}}, {x:0,y:0,w:W,h:H},S,images,tokens)}
+  else if(page.background.kind==='image'){
+   const bg=page.background,r=fitRects(img.width,img.height,W,H,bg.fit,bg.focal)
+   target.save();if(hasAdjust(bg.adjust))target.filter=canvasFilter(bg.adjust,S)
+   target.drawImage(img,r.sx,r.sy,r.sw,r.sh,r.dx,r.dy,r.dw,r.dh);target.restore()
+  }
+ }
+ const erase=(target:Ctx2D)=>{
+   const draw=(el:PostElement,parent:Box)=>{
+    if(!el.visible||el.opacity===0)return
+    const x=parent.x+el.x*parent.w,y=parent.y+el.y*parent.h,w=el.width*parent.w,h=typeof el.height==='number'?el.height*parent.h:0
+    target.save();target.globalAlpha*=el.opacity
+    if(el.rotation){target.translate(x+w/2,y+h/2);target.rotate(el.rotation*Math.PI/180);target.translate(-x-w/2,-y-h/2)}
+    if(el.type==='group'){if(el.clip){target.beginPath();target.rect(x,y,w,h);target.clip()}el.children.forEach(e=>draw(e,{x,y,w,h}))}
+    else if(el.type==='text'&&el.composition?.depthReveal){
+      const clean={...el,style:{...el.style,color:'#000000',shadow:undefined,stroke:el.style.stroke?{...el.style.stroke,color:'#000000'}:undefined}}
+      drawText(target,clean,x,y,w,h,S,tokens,null,displayText(el,timeMs),false,null,true)
+    }
+    target.restore()
+   }
+   page.elements.slice(0,subjectLayerIndex(page,layer)+1).forEach(e=>draw(e,{x:0,y:0,w:W,h:H}))
+ }
+ if(ctx.compositeSubject){ctx.compositeSubject(points,W,H,layer,paint,erase);return}
+ if(typeof document==='undefined')throw new Error('Foreground alpha masks require a browser canvas or SVG export.')
+ const canvas=document.createElement('canvas'),matte=document.createElement('canvas');canvas.width=matte.width=W;canvas.height=matte.height=H
+ const lc=canvas.getContext('2d'),mc=matte.getContext('2d');if(!lc||!mc)throw Error('Could not allocate foreground matte')
+ paint(lc)
+ mc.fillStyle='#fff';if(layer.feather>0)mc.filter=`blur(${layer.feather*S*.03}px)`
+ mc.beginPath();points.forEach((p,i)=>i?mc.lineTo(p.x,p.y):mc.moveTo(p.x,p.y));mc.closePath();mc.fill();mc.filter='none'
+ lc.globalCompositeOperation='destination-in';lc.drawImage(matte,0,0)
+ lc.globalCompositeOperation='destination-out';erase(lc)
+ const dest=ctx as CanvasRenderingContext2D
+ dest.save();dest.globalAlpha*=layer.opacity;dest.globalCompositeOperation=layer.blend==='normal'?'source-over':layer.blend
+ dest.drawImage(canvas,0,0);dest.restore()
+ canvas.width=canvas.height=matte.width=matte.height=0
+}

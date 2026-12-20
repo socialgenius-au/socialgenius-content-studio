@@ -7,7 +7,7 @@ import type {DepthEffect} from '../postDocument'
 //
 // Limits (reported to the person as warnings): text needs its font installed where the SVG is opened; image adjustments and shadows are written as CSS filters, which browsers show but
 // some vector editors ignore; links are clickable in a browser but not in an editor or when the SVG is used as an <img>.
-import type { BrandTokens, PostDocument, PostElement } from '../postDocument'
+import type { BrandTokens, PostDocument, PostElement, Point, SubjectLayer } from '../postDocument'
 import {ensureCreativeFonts} from './loadCreativeFonts'
 import { hasAdjust } from './adjust'
 import { slug, exportPixelSize, type ExportFile, type ExportOptions } from './exporter'
@@ -220,6 +220,18 @@ export class SvgContext implements Ctx2D {
     const alpha = this.globalAlpha < 1 ? ` opacity="${n(this.globalAlpha)}"` : ''
     // the transform, opacity and filter sit on a wrapping group: older renderers ignore them on a nested <svg>
     this.body.push(`<g${alpha}${this.matrixAttr(this.m)}${this.cssFilter(true)}><svg x="${n(dx)}" y="${n(dy)}" width="${n(dw)}" height="${n(dh)}" viewBox="${n(sx)} ${n(sy)} ${n(sw)} ${n(sh)}" preserveAspectRatio="none" overflow="hidden"><image width="${n(src.width)}" height="${n(src.height)}" href="${esc(href)}" xlink:href="${esc(href)}"/></svg></g>`)
+  }
+  compositeSubject(points:Point[],W:number,H:number,layer:SubjectLayer,paint:(ctx:Ctx2D)=>void,erase:(ctx:Ctx2D)=>void):void{
+    const id='foreground'+(++this.ids),shape=id+'shape',reveal=id+'reveal',blur=id+'blur'
+    const path=points.map((p,i)=>`${i?'L':'M'}${n(p.x)} ${n(p.y)}`).join(' ')+' Z'
+    const bounds=`maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"`
+    if(layer.feather>0)this.defs.push(`<filter id="${blur}" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="${n(layer.feather*Math.min(W,H)*.03)}"/></filter>`)
+    this.defs.push(`<mask id="${shape}" ${bounds}><path d="${path}" fill="white"${layer.feather>0?` filter="url(#${blur})"`:''}/></mask>`)
+    const start=this.body.length;this.save();erase(this);this.restore()
+    const cuts=this.body.splice(start).join('')
+    this.defs.push(`<mask id="${reveal}" ${bounds}><rect width="${W}" height="${H}" fill="white"/>${cuts}</mask>`)
+    this.body.push(`<g opacity="${n(layer.opacity)}" style="mix-blend-mode:${layer.blend}" data-subject-layer=""><g mask="url(#${shape})"><g mask="url(#${reveal})">`)
+    this.save();paint(this);this.restore();this.body.push('</g></g></g>')
   }
   drawCreativeFrame(a:FrameArtwork):void {
     const id='creative-frame-'+(++this.ids)

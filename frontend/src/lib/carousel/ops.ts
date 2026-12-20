@@ -91,6 +91,8 @@ export function deleteSlide(doc: PostDocument, pageId: string, ctx?: OpContext):
 export function duplicateSlide(doc: PostDocument, pageId: string, ctx?: OpContext): { doc: PostDocument; slideId: string } {
   const src = getSlide(doc, pageId)
   const copy: PostPage = { ...structuredCloneSafe(src), id: idOf(ctx, 'slide'), name: src.name ? `${src.name} (copy)` : undefined, elements: src.elements.map(e => cloneElement(e, ctx)) }
+  if(src.subjectLayers)copy.subjectLayers=src.subjectLayers.map(m=>({...structuredCloneSafe(m),id:idOf(ctx,'subject'),afterElementId:m.afterElementId===null?null:copy.elements[src.elements.findIndex(e=>e.id===m.afterElementId)]?.id??null}))
+
   const at = slideIndex(doc, pageId) + 1
   return { doc: touch({ ...doc, pages: [...doc.pages.slice(0, at), copy, ...doc.pages.slice(at)] }, ctx), slideId: copy.id }
 }

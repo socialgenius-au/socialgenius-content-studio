@@ -1,9 +1,10 @@
 // COMMON: pure non-destructive operations on the existing PostDocument.
 // No separate project format and no provider requests.
-import type { DocumentFormat, ImageElement, ImageMode, PostElement, PostPage, TextElement, TextMode, TextFitMode, TextComposition, Point } from '../postDocument'
+import type { DocumentFormat, ImageElement, ImageMode, PostElement, PostPage, TextElement, TextMode, TextFitMode, TextComposition, Point, SubjectLayer } from '../postDocument'
 import {wrapText} from './textWrap'
+import {resolveColor,type BrandTokens} from '../postDocument'
 import { elementBox, type Box } from './geometry'
-import { normalizeGeometry } from './ops'
+import { normalizeGeometry, findElementDeep } from './ops'
 import { buildLayout, type LayoutId, type CarouselTheme } from './layouts'
 
 export const ARTWORK_WHITE='#FFFFFF'
@@ -162,8 +163,8 @@ export function subjectPhoto(page:PostPage){
 }
 /** Project the editable source outline into current page pixels, without modifying the photo.
  * Recomputed for every preview and export, including after a crop, zoom or flip. */
-export function projectedSubject(page:PostPage,W:number,H:number):Point[]|null{
- const mask=page.subjectMask,photo=subjectPhoto(page)
+export function projectedSubject(page:PostPage,W:number,H:number,mask=page.subjectMask):Point[]|null{
+ const photo=subjectPhoto(page)
  if(!mask||!photo||photo.url!==mask.sourceUrl||!validSubjectPolygon(mask.points))return null
  const scale=photo.fit==='cover'?Math.max(W/mask.sourceWidth,H/mask.sourceHeight):Math.min(W/mask.sourceWidth,H/mask.sourceHeight)
  const w=mask.sourceWidth*scale,h=mask.sourceHeight*scale,fx=photo.focal.x,fy=photo.focal.y
@@ -203,4 +204,73 @@ export function recommendReadability(el:TextElement,format:DocumentFormat,sample
 export function depthRevealStops(reveal:NonNullable<TextComposition['depthReveal']>):[number,number][] {
  const feather=clamp(reveal.feather??1),intensity=clamp(reveal.intensity??1)
  return [[0,1-intensity],[.5*(1-feather),1-intensity],[.5+.5*feather,1],[1,1]]
+}
+
+/** Foregrounds follow the active original image. Stale masks are retained for editing but never painted over replacement artwork. */
+export function hasSubjectLayerModel(page:PostPage):boolean{
+ const url=subjectPhoto(page)?.url
+ return !!url&&!!page.subjectLayers?.some(m=>m.sourceUrl===url&&validSubjectPolygon(m.points))
+}
+export function activeSubjectLayers(page:PostPage):SubjectLayer[]{
+ const photo=subjectPhoto(page)
+ return (page.subjectLayers??[]).filter(m=>m.visible&&m.sourceUrl===photo?.url&&validSubjectPolygon(m.points))
+}
+export function subjectLayerIndex(page:PostPage,layer:SubjectLayer):number{
+ let sourceIndex=-1;page.elements.forEach((e,i)=>{if(e.visible&&e.type==='image'&&imageMode(e)==='background'&&e.source.kind==='asset'&&e.source.url===layer.sourceUrl)sourceIndex=i})
+ const anchor=layer.afterElementId===null?sourceIndex:page.elements.findIndex(e=>e.id===layer.afterElementId||e.type==='group'&&!!findElementDeep(e.children,layer.afterElementId))
+ return Math.max(sourceIndex,anchor<0&&layer.afterElementId!==null?page.elements.length-1:anchor)
+}
+
+/** Whole-slide alternatives keep all artwork and brand properties. Overlapping
+ * objects are treated as connected clusters so intentional compositions stay together.
+ * Locked objects, logos, explicit depth text and source photos stay anchored. */
+export function wholeCompositionAlternatives(page:PostPage,format:DocumentFormat,samples:DetailSample[]=[],tokens?:BrandTokens):CompositionAlternative[]{
+ const fixed=(el:PostElement)=>el.locked||el.dimensionsLocked||!el.visible||el.role==='brand_logo'||el.type==='image'&&imageMode(el)==='background'||el.type==='text'&&!!el.composition?.depthReveal
+ const boxes=new Map(page.elements.map(e=>[e.id,elementBox(e,format)]))
+ const candidates=page.elements.filter(e=>e.visible&&!(e.type==='image'&&imageMode(e)==='background'))
+ const clusters:PostElement[][]=[]
+ const remaining=new Set(candidates)
+ while(remaining.size){const first=remaining.values().next().value!;remaining.delete(first);const group=[first]
+  for(let i=0;i<group.length;i++)for(const other of remaining){
+   const a=boxes.get(group[i].id)!,b=boxes.get(other.id)!
+   const area=overlap(a,b),contained=area>=Math.min(a.w*a.h,b.w*b.h)*.85
+   const first=group[i]
+   // Group membership is explicit. Outside groups only protect clearly
+   // intentional depth overlap or a containing decorative shape, not accidental text collisions.
+   const intentional=(first.type==='text'&&!!first.composition?.depthReveal||other.type==='text'&&!!other.composition?.depthReveal)&&first.type!==other.type||contained&&(first.type==='shape'||other.type==='shape')
+   if(intentional&&area>0){remaining.delete(other);group.push(other)}
+  }
+  clusters.push(group)
+ }
+ const bounds=(g:PostElement[])=>{const bs=g.map(e=>boxes.get(e.id)!);const x=Math.min(...bs.map(b=>b.x)),y=Math.min(...bs.map(b=>b.y));return {x,y,w:Math.max(...bs.map(b=>b.x+b.w))-x,h:Math.max(...bs.map(b=>b.y+b.h))-y}}
+ const movable=clusters.filter(g=>!g.some(fixed));if(!movable.length)return []
+ const protectedPoints=[...activeSubjectLayers(page).flatMap(m=>projectedSubject(page,format.width,format.height,m)??[]),...(projectedSubject(page,format.width,format.height)??[])].map(p=>({x:p.x/format.width,y:p.y/format.height}))
+ const obstacle=clusters.filter(g=>g.some(fixed)).map(bounds)
+ const options=[['left','Editorial left',.06,.06],['right','Editorial right',.94,.06],['top','Top weighted',.5,.06],['bottom','Bottom weighted',.5,.94]] as const
+ return options.map(([id,label,ax,ay])=>{
+  const placed=[...obstacle],moves=new Map<string,{x:number;y:number}>();let cost=0
+  const sorted=[...movable].sort((a,b)=>{const rank=(g:PostElement[])=>Math.max(...g.map(e=>e.type==='text'?e.style.fontSize:0));return rank(b)-rank(a)||bounds(b).w*bounds(b).h-bounds(a).w*bounds(a).h})
+  for(const group of sorted){const b=bounds(group);const slots:Box[]=[]
+   for(let y=0;y<=12;y++)for(let x=0;x<=12;x++)slots.push({x:(1-b.w)*x/12,y:(1-b.h)*y/12,w:b.w,h:b.h})
+   const score=(r:Box)=>{
+    const local=samples.filter(s=>s.x>=r.x&&s.x<=r.x+r.w&&s.y>=r.y&&s.y<=r.y+r.h)
+    const detail=local.reduce((n,s)=>n+s.detail,0)/Math.max(1,local.length)
+    const protectedHit=protectedPoints.filter(p=>p.x>=r.x&&p.x<=r.x+r.w&&p.y>=r.y&&p.y<=r.y+r.h).length/Math.max(1,protectedPoints.length)
+    const readability=group.reduce((total,e)=>{
+     if(e.type!=='text'||!local.length)return total
+     const color=resolveColor(e.style.color,tokens),hex=/^#([0-9a-f]{6})$/i.exec(color)
+     const rgb=hex?[0,2,4].map(k=>parseInt(hex[1].slice(k,k+2),16)/255):[1,1,1]
+     const v=.2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2]
+     return total+local.reduce((n,s)=>n+Math.max(0,.5-Math.abs(v-s.luminance)),0)/local.length
+    },0)
+    const crowd=placed.reduce((n,o)=>n+overlap({x:r.x-.015,y:r.y-.015,w:r.w+.03,h:r.h+.03},o),0)
+    const edge=Math.abs(r.x+r.w/2-clamp(ax,r.w/2,1-r.w/2))+Math.abs(r.y+r.h/2-clamp(ay,r.h/2,1-r.h/2))
+    return crowd*30+detail*.7+readability*.8+protectedHit*1.5+edge*.65+Math.abs(r.x-b.x)*.06+Math.abs(r.y-b.y)*.06
+   }
+   const chosen=slots.reduce((best,r)=>score(r)<score(best)?r:best,slots[0])
+   cost+=score(chosen);placed.push(chosen);group.forEach(e=>moves.set(e.id,{x:e.x+chosen.x-b.x,y:e.y+chosen.y-b.y}))
+  }
+  const next={...page,elements:page.elements.map(e=>{const m=moves.get(e.id);return m?normalizeGeometry({...e,...m}):e})}
+  return {id:`whole-${id}`,label,page:next,score:cost}
+ }).sort((a,b)=>a.score-b.score)
 }

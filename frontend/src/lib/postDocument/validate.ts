@@ -310,6 +310,13 @@ export function validatePostDocument(doc: unknown): ValidationResult {
       const m=p.subjectMask
       if(!isObj(m)||!isStr(m.sourceUrl)||!isNum(m.sourceWidth)||m.sourceWidth<=0||!isNum(m.sourceHeight)||m.sourceHeight<=0||!Array.isArray(m.points)||m.points.length<3||m.points.length>128||!m.points.every(v=>isObj(v)&&unit(v.x)&&unit(v.y)))errors.push(`${path}.subjectMask: invalid photo outline`)
     }
+    if(p.subjectLayers!==undefined){
+      const ids=new Set<string>()
+      if(!Array.isArray(p.subjectLayers)||p.subjectLayers.length>12||!p.subjectLayers.every(m=>{
+        if(!isObj(m)||!isStr(m.id)||!m.id||ids.has(m.id)||!isStr(m.name)||!isStr(m.sourceUrl)||!isNum(m.sourceWidth)||m.sourceWidth<=0||!isNum(m.sourceHeight)||m.sourceHeight<=0||!Array.isArray(m.points)||m.points.length<3||m.points.length>128||!m.points.every(v=>isObj(v)&&unit(v.x)&&unit(v.y))||!unit(m.opacity)||!unit(m.feather)||typeof m.visible!=='boolean'||(m.afterElementId!==null&&!isStr(m.afterElementId))||!['normal','multiply','screen','overlay','soft-light'].includes(String(m.blend)))return false
+        ids.add(m.id);return true
+      }))errors.push(`${path}.subjectLayers: invalid editable foreground layers`)
+    }
     if(p.creativeFrame!==undefined&&!creativeFrameOk(p.creativeFrame))errors.push(`${path}.creativeFrame: invalid creative frame`)
     if(p.artisticPattern!==undefined&&!artisticPatternOk(p.artisticPattern))errors.push(`${path}.artisticPattern: invalid artistic pattern`)
     if (p.texture !== undefined && !textureOk(p.texture)) errors.push(`${path}.texture: invalid surface texture`)

@@ -52,12 +52,15 @@ let writes=0,ai=0
  assert.equal(await panel.getByLabel('Image opacity %').inputValue(),'100')
  const range=async (name,value)=>{await panel.getByLabel(name,{exact:true}).evaluate((el,v)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,v);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}))},String(value))}
  await range('Image opacity %',65)
+ await range('Focal point X %',70)
+ await range('Image zoom',1.25)
+ await range('Photo rotation inside frame',27)
  assert.equal(await panel.getByLabel('Shape opacity %').inputValue(),'0')
  await panel.getByRole('button',{name:'Apply composition',exact:true}).click()
  await panel.getByRole('button',{name:'Close composition'}).click()
  await p.waitForTimeout(1050)
  const saved=()=>records.get(id).document.pages[0].elements.find(e=>e.id==='photo')
- assert.equal(saved().composition.mode,'shape');assert.equal(saved().composition.container.fillOpacity,0);assert.equal(saved().composition.imageOpacity,.65)
+ assert.equal(saved().composition.mode,'shape');assert.equal(saved().composition.container.fillOpacity,0);assert.equal(saved().composition.imageOpacity,.65);assert.equal(saved().focal.x,.7);assert.equal(saved().zoom,1.25);assert.equal(saved().composition.imageRotation,27)
  const old={x:saved().x,y:saved().y}, box=await photo.boundingBox()
  await p.mouse.move(box.x+box.width*.5,box.y+box.height*.5);await p.mouse.down();await p.mouse.move(box.x+box.width*.5+40,box.y+box.height*.5+30,{steps:10});await p.mouse.up()
  await p.waitForTimeout(1100)
@@ -79,6 +82,7 @@ let writes=0,ai=0
  const selectTitle=p.getByRole('button',{name:'Select Photographic fixture title',exact:true})
  if(!await selectTitle.isVisible())await p.getByText('Selection Pane',{exact:true}).first().click()
  await selectTitle.click()
+ await p.waitForTimeout(150)
  await tool.click()
  await panel.getByLabel('Convert text mode').selectOption('shape')
  assert.equal(await panel.getByLabel('Text shape opacity %').inputValue(),'0')
@@ -108,6 +112,30 @@ let writes=0,ai=0
  await p.waitForTimeout(1200)
  assert.equal(writes,nw);assert.equal(JSON.stringify(records.get(id).document),prior)
  await p.screenshot({path:output+'/'+id+'-depth.png'})
+ // Exercise actual client-side automatic local segmentation and editable foreground.
+ await panel.getByRole('button',{name:'Detect foreground subjects locally'}).click()
+ await panel.getByText(/foreground candidate\(s\)/).waitFor({timeout:15000})
+ await stage.getByTestId('foreground-subject-layer').first().waitFor({state:'attached'})
+ await panel.getByLabel('Foreground layer position').selectOption('title')
+ await panel.getByLabel('Subject blend mode').selectOption('soft-light')
+ await range('Subject edge feather %',15)
+ await range('Cutout opacity %',90)
+ const outlineCoordinates=panel.getByLabel('Subject outline points')
+ const oldPoints=await outlineCoordinates.inputValue()
+ const corrected=oldPoints.split('\n'),first=corrected[0].split(',').map(Number)
+ first[0]=Math.max(0,Math.min(1,first[0]>.95?first[0]-.02:first[0]+.02))
+ corrected[0]=first.map(v=>v.toFixed(3)).join(',')
+ await outlineCoordinates.fill(corrected.join('\n'));await outlineCoordinates.blur()
+ await panel.getByRole('button',{name:'Preview subject outline',exact:true}).click()
+ await panel.getByRole('button',{name:'Apply composition',exact:true}).click()
+
+ await p.waitForTimeout(1250)
+ const cutouts=records.get(id).document.pages[0].subjectLayers
+ assert.ok(cutouts?.length>0)
+ assert.equal(cutouts[0].afterElementId,'title');assert.equal(cutouts[0].points[0].x,Number(first[0].toFixed(3)))
+ assert.equal(cutouts[0].feather,.15);assert.equal(cutouts[0].opacity,.9);assert.equal(cutouts[0].blend,'soft-light')
+ await p.screenshot({path:output+'/'+id+'-editable-foreground.png'})
+
  await p.reload();await stage.waitFor()
  assert.equal(records.get(id).document.pages[0].elements.find(e=>e.id==='title').composition.depthReveal.subjectOpacity,.3)
  // Test all six insertion choices, not only conversion. These are isolated project additions.
@@ -127,11 +155,96 @@ let writes=0,ai=0
    await p.waitForTimeout(1150)
    assert.ok(records.get(id).document.pages[0].elements.some(e=>e.type==='text'&&e.id!=='title'&&e.composition?.mode===mode),mode+' inserted text')
  }
+
+ // Whole composition preview and apply, retaining every original content/layer ID.
+ const before=records.get(id).document.pages[0]
+ await panel.getByLabel('Optimise whole composition').check()
+ const option=panel.getByRole('button',{name:/Editorial left/})
+ await option.hover();await p.waitForTimeout(150)
+ assert.equal(JSON.stringify(records.get(id).document.pages[0]),JSON.stringify(before))
+ await option.click();await panel.getByRole('button',{name:'Apply composition',exact:true}).click();await p.waitForTimeout(1200)
+ const after=records.get(id).document.pages[0]
+ assert.deepEqual(after.elements.map(e=>[e.id,e.content,e.source]),before.elements.map(e=>[e.id,e.content,e.source]))
+ await p.screenshot({path:output+'/'+id+'-whole-composition.png'})
+ await panel.getByRole('button',{name:'Close composition'}).click()
+ // Select fully transparent image and text containers using shared selection pane.
+ if(id==='cde_post'&&!await p.locator('summary:visible').filter({hasText:'Selection Pane'}).first().isVisible())await p.getByRole('button',{name:'Properties',exact:true}).first().click()
+ const pane=p.locator('summary:visible').filter({hasText:'Selection Pane'}).first()
+ if(!await p.locator('[data-testid=layers]:visible').first().isVisible())await pane.click()
+ const layers=p.locator('[data-testid=layers]:visible').first()
+ const imageShape=after.elements.find(e=>e.type==='image'&&e.composition?.mode==='shape')
+ const textShape=after.elements.find(e=>e.type==='text'&&e.composition?.mode==='shape')
+ assert.equal(imageShape.composition.container.fillOpacity,0);assert.equal(textShape.composition.boxOpacity,0)
+ const row=(id)=>layers.locator('[data-testid="layer-item"][data-element-id="'+id+'"]')
+ await row(imageShape.id).getByRole('button',{name:/^Select /}).click()
+ const firstIndex=records.get(id).document.pages[0].elements.findIndex(e=>e.id===imageShape.id)
+ const forward=row(imageShape.id).getByRole('button',{name:/Bring .* forward/})
+ if(await forward.isEnabled()){await forward.click();await p.waitForTimeout(1200);assert.ok(records.get(id).document.pages[0].elements.findIndex(e=>e.id===imageShape.id)>firstIndex)}
+
+ await row(textShape.id).getByTestId('layer-check').check()
+ await layers.getByTestId('group-btn').click()
+ await p.waitForTimeout(1200)
+ const live=()=>records.get(id).document.pages[0]
+ const group=live().elements.find(e=>e.type==='group'&&e.children.some(c=>c.id===imageShape.id))
+ assert.ok(group&&group.children.some(c=>c.id===textShape.id))
+ await layers.getByTestId('lock-selected-btn').click();await p.waitForTimeout(1200)
+ assert.equal(live().elements.find(e=>e.id===group.id).locked,true)
+ await layers.getByTestId('lock-selected-btn').click();await p.waitForTimeout(1200)
+ assert.equal(live().elements.find(e=>e.id===group.id).locked,false)
+ // Move and resize selected grouped objects together, not just their transparent containers.
+ const oldGroup=live().elements.find(e=>e.id===group.id)
+ // Whole-layout fixtures can span almost the entire canvas. Shrink before
+ // trying to translate the group so the design has actual room to move.
+ const groupResize=await stage.getByTestId('resize-handle').boundingBox()
+ await p.mouse.move(groupResize.x+groupResize.width/2,groupResize.y+groupResize.height/2);await p.mouse.down();await p.mouse.move(groupResize.x+groupResize.width/2-65,groupResize.y+groupResize.height/2-50,{steps:8});await p.mouse.up();await p.waitForTimeout(1200)
+ const resizedGroup=live().elements.find(e=>e.id===group.id)
+ assert.ok(Math.abs(resizedGroup.width-oldGroup.width)>.005,'group resizes')
+ const grpBox=await stage.getByTestId('selection').boundingBox()
+ const moveX=resizedGroup.x>.5?-25:25,moveY=resizedGroup.y>.5?-20:20
+ const handle=await stage.evaluate((root,id)=>{
+  const group=root.querySelector('[data-element-id="'+id+'"]');if(!group)return null
+  const r=group.getBoundingClientRect()
+  for(let yy=.15;yy<.9;yy+=.15)for(let xx=.15;xx<.9;xx+=.15){
+   const x=r.left+r.width*xx,y=r.top+r.height*yy,n=document.elementFromPoint(x,y)
+   if(n&&group.contains(n))return {x,y}
+  }return null
+ },group.id)
+ assert.ok(handle,'group has a visible hit target')
+ await p.mouse.move(handle.x,handle.y);await p.mouse.down();await p.mouse.move(handle.x+moveX,handle.y+moveY,{steps:8});await p.mouse.up();await p.waitForTimeout(1200)
+ const movedGroup=live().elements.find(e=>e.id===group.id)
+ assert.ok(movedGroup.x!==resizedGroup.x||movedGroup.y!==resizedGroup.y,'group moves together')
+ assert.deepEqual(movedGroup.children.map(c=>c.id),oldGroup.children.map(c=>c.id))
+ console.log('PASS group move and resize; edited mask coordinates',id)
+ // Rotate using the real selection handle (both creator workspaces share StageCanvas).
+ const rotate=stage.getByTestId('rotate-handle'),rot=await rotate.boundingBox(),sel=await stage.getByTestId('selection').boundingBox()
+ assert.ok(rot&&sel);await p.mouse.move(rot.x+rot.width/2,rot.y+rot.height/2);await p.mouse.down();await p.mouse.move(sel.x+sel.width+12,sel.y+sel.height/2,{steps:8});await p.mouse.up();await p.waitForTimeout(1200)
+ assert.ok(Math.abs(live().elements.find(e=>e.id===group.id).rotation)>5)
+ await p.screenshot({path:output+'/'+id+'-group-rotation.png'})
+ // Duplicate group through the shared canvas context menu and preserve children.
+ const gb=await stage.getByTestId('selection').boundingBox();await p.mouse.click(gb.x+gb.width/2,gb.y+gb.height/2,{button:'right'})
+ const duplicate=p.getByRole('menuitem',{name:'Duplicate',exact:true})
+ if(await duplicate.isVisible()){
+  await duplicate.click();await p.waitForTimeout(1200)
+  assert.ok(live().elements.filter(e=>e.type==='group').length>=2);console.log('PASS actual group duplication',id)
+  await p.getByRole('button',{name:'Undo',exact:true}).click();await p.waitForTimeout(1200)
+  await row(group.id).getByRole('button',{name:/^Select /}).click()
+ }
+
+ await row(group.id).getByRole('button',{name:/^Select /}).click()
+ await layers.getByTestId('ungroup-btn').click();await p.waitForTimeout(1200)
+ assert.ok(live().elements.some(e=>e.id===imageShape.id)&&live().elements.some(e=>e.id===textShape.id))
+ await p.getByRole('button',{name:'Undo',exact:true}).click();await p.waitForTimeout(1200)
+ assert.ok(live().elements.some(e=>e.id===group.id))
+ await p.getByRole('button',{name:'Redo',exact:true}).click();await p.waitForTimeout(1200)
+ assert.ok(live().elements.some(e=>e.id===imageShape.id))
+ await p.reload();await stage.waitFor()
+ assert.ok(records.get(id).document.pages[0].elements.some(e=>e.id===imageShape.id))
+ console.log('PASS new cutouts, whole layout, grouping, lock/unlock, rotation, ungroup, undo/redo and reopen',id)
  console.log('PASS all image/text insertion modes',id)
  console.log('PASS actual editor controls, transparent movement, mode conversion, text modes, 30% reveal, photo analysis, cancel without save and reload',id)
  }
- await run('cde_car','/carousel-creator?doc=cde_car')
- await run('cde_post','/post-creator-v2?draft=cde_post')
+ if(process.env.CDE_CREATOR!=='post')await run('cde_car','/carousel-creator?doc=cde_car')
+ if(process.env.CDE_CREATOR!=='carousel')await run('cde_post','/post-creator-v2?draft=cde_post')
  assert.equal(ai,0);console.log('PASS both isolated editor routes; writes',writes,'AI calls',ai)
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})
