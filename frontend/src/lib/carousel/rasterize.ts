@@ -14,7 +14,7 @@ import {textureUrl} from './textureCatalog'
 import {gradientLayers,gradientLine,radialGeometry,rgba} from './gradientPaint'
 export {gradientLine} from './gradientPaint'
 import { MASK_POLYGONS } from './masks'
-import { depthGlyphOpacity, depthRevealStops, effectiveTextBox, fittedTextFont, projectedSubject, subjectForText, activeSubjectLayers, hasSubjectLayerModel, subjectLayerIndex, imageMode } from './composition'
+import {softContrastGeometry, depthGlyphOpacity, depthRevealStops, effectiveTextBox, fittedTextFont, projectedSubject, subjectForText, activeSubjectLayers, hasSubjectLayerModel, subjectLayerIndex, imageMode } from './composition'
 import { elementBox } from './geometry'
 import { polygonOf } from './shapes'
 import { PATTERN_BY_ID, tilePx } from './patterns'
@@ -307,11 +307,19 @@ function drawText(ctx: Ctx2D, el: Pick<TextElement, 'style' | 'box' | 'autoSize'
   if(!hasMetrics)ctx.textBaseline='middle'
   if(!maskReveal&&c?.readability&&c.readability.opacity>0){
     ctx.save()
+    if(c.readability.kind==='soft'){
+      const g=softContrastGeometry(c.readability),color=resolveColor(c.readability.color,tokens)
+      ctx.translate(x+w/2,y+h/2);ctx.scale(Math.max(1,w*g.rx),Math.max(1,h*g.ry))
+      const grad=ctx.createRadialGradient(0,0,0,0,0,1)
+      grad.addColorStop(0,color);grad.addColorStop(g.stop,color);grad.addColorStop(1,'rgba(0,0,0,0)')
+      ctx.fillStyle=grad;ctx.globalAlpha*=c.readability.opacity;ctx.fillRect(-1,-1,2,2);ctx.restore()
+    }else{
     const a=(c.readability.direction??90)*Math.PI/180,dx=Math.sin(a),dy=-Math.cos(a),len=Math.abs(w*dx)+Math.abs(h*dy)
     const grad=c.readability.kind==='linear'?ctx.createLinearGradient(x+w/2-dx*len/2,y+h/2-dy*len/2,x+w/2+dx*len*(c.readability.spread-.5),y+h/2+dy*len*(c.readability.spread-.5)):ctx.createRadialGradient(x+w/2,y+h/2,0,x+w/2,y+h/2,Math.max(1,Math.hypot(w,h)/2*c.readability.spread))
     const color=resolveColor(c.readability.color,tokens)
     grad.addColorStop(0,color);grad.addColorStop(1-(c.readability.feather??1),color);grad.addColorStop(1,'rgba(0,0,0,0)')
     ctx.fillStyle=grad;ctx.globalAlpha*=c.readability.opacity;ctx.fillRect(x,y,w,h);ctx.restore()
+    }
   }
   if (!maskReveal&&box && (box.fill || box.stroke)) {
     roundedRectPath(ctx, x, y, w, h, (box.radius ?? 0) * S)

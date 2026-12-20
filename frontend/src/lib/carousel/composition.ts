@@ -200,6 +200,17 @@ export function recommendReadability(el:TextElement,format:DocumentFormat,sample
  return {color:bright?ARTWORK_BLACK:ARTWORK_WHITE,opacity:clamp(.30+(.7-separation)*.6+busy,.25,.9),spread:1,kind:'radial' as const,feather:.85}
 }
 
+/** The same elliptical feather is used by the DOM preview and vector/bitmap exports. */
+export function softContrastGeometry(r:NonNullable<TextComposition['readability']>){
+ return {rx:.9*r.spread,ry:1.2*r.spread,stop:1-clamp(r.feather??.65,.1,1)}
+}
+export function suggestSmartContrast(el:TextElement,format:DocumentFormat,samples:DetailSample[],color:string):NonNullable<TextComposition['readability']>{
+ const suggested=recommendReadability(el,format,samples,color)
+ // Reuse the normal contrast heuristic with a conservative fallback when no photo is available.
+ const fallback=recommendReadability(el,format,[{...elementBox(el,format),luminance:.5,detail:.1}],color)!
+ return {...(suggested??fallback),opacity:suggested?.opacity??(samples.length ? .25 : .55),kind:'soft',feather:.65}
+}
+
 /** Relative glyph contribution across a directional reveal within the masked subject. */
 export function depthRevealStops(reveal:NonNullable<TextComposition['depthReveal']>):[number,number][] {
  const feather=clamp(reveal.feather??1),intensity=clamp(reveal.intensity??1)

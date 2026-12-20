@@ -266,7 +266,7 @@ export interface TextComposition {
   textOpacity?: number
   boxOpacity?: number
   boxBorderOpacity?: number
-  readability?: { color: ColorRef; opacity: number; spread: number; kind?: 'radial' | 'linear'; direction?: number; feather?: number }
+  readability?: { color: ColorRef; opacity: number; spread: number; kind?: 'radial' | 'linear' | 'soft'; direction?: number; feather?: number }
   /** Remaining foreground subject opacity in glyph intersections. */
   depthReveal?: { subjectOpacity: number; variant?: 'solid' | 'outline' | 'gradient'; direction?: number; feather?: number; intensity?: number }
 }

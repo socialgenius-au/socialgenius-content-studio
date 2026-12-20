@@ -1,14 +1,13 @@
 import {useEffect,useRef,useState} from 'react'
 import type {ImageComposition,ImageElement,ImageMode,Point,PostElement,PostPage,TextComposition,TextElement,TextFitMode,TextMode,SubjectLayer,SubjectBlend} from '../../lib/postDocument'
 import {resolveColor} from '../../lib/postDocument'
-import {ARTWORK_BLACK,ARTWORK_WHITE,analysePixels,compositionAlternatives,convertImageMode,convertTextMode,DEFAULT_SUBJECT_OPACITY,imageMode,insertImageMode,setTextFit,subjectPhoto,recommendReadability,type DetailSample,validSubjectPolygon,wholeCompositionAlternatives} from '../../lib/carousel/composition'
+import {ARTWORK_BLACK,ARTWORK_WHITE,compositionAlternatives,convertImageMode,convertTextMode,DEFAULT_SUBJECT_OPACITY,imageMode,insertImageMode,setTextFit,subjectPhoto,recommendReadability,type DetailSample,validSubjectPolygon,wholeCompositionAlternatives} from '../../lib/carousel/composition'
 import {segmentSubjects} from '../../lib/carousel/subjectSegmentation'
 import {makeImage,makeText,findElementDeep} from '../../lib/carousel/ops'
 import {IMAGE_MASKS} from '../../lib/carousel/masks'
 import {elementBox} from '../../lib/carousel/geometry'
-import {collectImageUrls,drawSlide} from '../../lib/carousel/rasterize'
+import {analyseComposition} from '../../lib/carousel/compositionAnalysis'
 import {browserBackend} from '../../lib/carousel/browserBackend'
-import {createCarouselDocument} from '../../lib/carousel/document'
 import {withMediaToken} from '../../api/mediaAccess'
 import {useBrandTokens} from '../../lib/carousel/brandContext'
 import ImagePicker from '../../pages/carousel-creator/components/ImagePicker'
@@ -101,15 +100,7 @@ export default function CompositionPanel({page,format,owner,onClose,onPreview,on
  const analyse=async()=>{
   setAnalysisStatus('Analysing composition locally…')
   try{
-   const canvas=document.createElement('canvas');canvas.width=160;canvas.height=Math.max(24,Math.round(160*format.height/format.width))
-   const c=canvas.getContext('2d');if(!c)throw Error('Canvas unavailable')
-   const under=el?.type==='text'?current.elements.slice(0,current.elements.findIndex(e=>e.id===owner)):current.elements.filter(e=>e.type!=='text')
-   const doc={...createCarouselDocument({layouts:['cover']}),format,pages:[{...current,elements:under}]}
-   const loader=browserBackend().loadImage
-   const images=new Map(await Promise.all(collectImageUrls(doc,0).map(async url=>[url,await loader(withMediaToken(url))] as const)))
-   if([...images.values()].some(v=>!v))throw Error('Photo pixels unavailable')
-   await drawSlide(c,doc,0,{width:canvas.width,height:canvas.height,loadImage:loader,images,tokens})
-   setSamples(analysePixels(c.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height));setAnalysisStatus('Photo detail and brightness analysed on this device. Includes editable background paint and texture. Not automatic subject segmentation.')
+   setSamples(await analyseComposition(current,format,tokens,el?.type==='text'?owner??undefined:undefined));setAnalysisStatus('Photo detail and brightness analysed on this device. Includes editable background paint and texture. Not automatic subject segmentation.')
   }catch{setSamples([]);setAnalysisStatus('Composition pixels unavailable; geometry-only recommendations remain available.')}
  }
  const recommendedReadability=el?.type==='text'&&samples.length?recommendReadability(el,format,samples,resolveColor(el.style.color,tokens)):null
@@ -173,7 +164,7 @@ export default function CompositionPanel({page,format,owner,onClose,onPreview,on
      <button type="button" onClick={()=>editText({readability:{color:ARTWORK_WHITE,opacity:.45,spread:1}})}>Lighten behind text</button>
      <button type="button" onClick={()=>editText({readability:undefined})}>Remove halo</button>
     </div>
-    {el.composition?.readability&&<><Slider label="Halo opacity %" value={el.composition.readability.opacity} onChange={v=>editText({readability:{...el.composition!.readability!,opacity:v}})}/><label>Halo style<select className={field} aria-label="Halo style" value={el.composition.readability.kind??'radial'} onChange={e=>editText({readability:{...el.composition!.readability!,kind:e.target.value as 'radial'|'linear'}})}><option value="radial">Soft halo</option><option value="linear">Directional gradient</option></select></label>
+    {el.composition?.readability&&<><Slider label="Halo opacity %" value={el.composition.readability.opacity} onChange={v=>editText({readability:{...el.composition!.readability!,opacity:v}})}/><label>Halo style<select className={field} aria-label="Halo style" value={el.composition.readability.kind??'radial'} onChange={e=>editText({readability:{...el.composition!.readability!,kind:e.target.value as 'radial'|'linear'|'soft'}})}><option value="radial">Soft halo</option><option value="linear">Directional gradient</option><option value="soft">Smart Contrast</option></select></label>
     <label>Halo colour<input type="color" aria-label="Halo colour" value={hex(el.composition.readability.color)} onChange={e=>editText({readability:{...el.composition!.readability!,color:e.target.value}})}/></label>
     {el.composition.readability.kind==='linear'&&<Range label="Halo direction" min={0} max={360} value={el.composition.readability.direction??90} onChange={v=>editText({readability:{...el.composition!.readability!,direction:v}})}/>}
     <Slider label="Halo feather %" value={el.composition.readability.feather??1} onChange={v=>editText({readability:{...el.composition!.readability!,feather:v}})}/>

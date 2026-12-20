@@ -8,7 +8,9 @@ import { CREATIVE_FONTS } from '../../../lib/carousel/creativeFonts'
 import { TEXT_ROLES, assignTextSlot, textSlots } from '../../../lib/carousel/textRoles'
 import { IMAGE_MASKS } from '../../../lib/carousel/masks'
 import { useBrandTokens } from '../../../lib/carousel/brandContext'
-import { BRAND } from '../../../lib/carousel/brandKit'
+import SmartContrastControl from '../../../components/common-design/SmartContrastControl'
+import LogoBackgroundTools from '../../../components/common-design/LogoBackgroundTools'
+import { BRAND, kitIdOf } from '../../../lib/carousel/brandKit'
 import type { AlignMode, AlignTo, Box } from '../../../lib/carousel/geometry'
 import type { EditorAction } from '../editorState'
 import ImagePicker from './ImagePicker'
@@ -180,6 +182,7 @@ export default function Inspector({ doc, page, selected, selectedIds, swatches =
 
             {selected.type === 'text' && (
               <>
+                <SmartContrastControl key={selected.id} element={selected} page={page} format={doc.format} update={upd}/>
                 <DynamicControls el={selected} upd={upd} />
                 <Row label="Text role"><select className={field} aria-label="Text role" disabled={selected.locked} value={textSlots(page).find(s=>s.id===selected.id)?.role??''} onChange={e=>{const r=TEXT_ROLES.find(r=>r[0]===e.target.value);if(r)upd({textSlot:assignTextSlot(page,selected.id,r[0])})}}><option value="" disabled>Choose role</option>{TEXT_ROLES.map(([code,label])=><option key={code} value={code}>{code} · {label}</option>)}</select></Row>
                 <small>{textSlots(page).find(s=>s.id===selected.id)?.code??'No replacement code'}</small>
@@ -212,6 +215,7 @@ export default function Inspector({ doc, page, selected, selectedIds, swatches =
 
             {selected.type === 'image' && (
               <>
+                <LogoBackgroundTools key={selected.id} element={selected} brandKitId={kitIdOf(doc)} update={upd}/>
                 <QrControls el={selected} upd={upd} />
                 <Row label="Fit"><select className={field} aria-label="Image fit" value={selected.fit} onChange={e => upd({ fit: e.target.value })}><option value="cover">Fill (crop)</option><option value="contain">Fit inside</option></select></Row>
                 <Row label="Alt text"><input className={field} aria-label="Image description" value={selected.alt ?? ''} placeholder="Describe the picture" onChange={e => upd({ alt: e.target.value })} /></Row>
