@@ -93,6 +93,32 @@ async def suggest(body: FieldRequest):
             "thinkingConfig": {"thinkingLevel": "MINIMAL"},
         },
     }
+    structured = body.field == "Structured content topic brief"
+    brief_keys = ("objective", "audience", "message", "visual", "cta", "platform", "format")
+    extra_keys = ("brandPower", "knowledgeDomains", "pillars", "motivations", "creativeApproach", "desiredResponse", "indicators", "researchRequirements", "platformAdaptations", "knowledgeArticle")
+    if structured:
+        payload["systemInstruction"]["parts"][0]["text"] = (
+            "Generate ONE complete strategic content brief in Australian English, following the approved strategy, brand identity and topic in the supplied context. "
+            "Populate every required field with specific, nonempty text. Keep each field concise, under 500 characters. "
+            "Use the actual approved framework terminology. Consider Instagram, Facebook, YouTube, TikTok and LinkedIn in platformAdaptations, selecting suitable formats and explaining exclusions. "
+            "Use platform and format from the supported choices in the existing brief or supplied context. "
+            "Recommend a Knowledge Centre article or explain why none is appropriate. Identify research and verification still needed; do not claim research was performed. "
+            "Do not invent facts, statistics or guarantees. Preserve topic intent. Return only the schema object."
+        )
+        payload["generationConfig"]["responseJsonSchema"] = {
+            "type": "object",
+            "properties": {
+                **{key: {"type": "string"} for key in brief_keys},
+                "enrichment": {
+                    "type": "object",
+                    "properties": {key: {"type": "string"} for key in extra_keys},
+                    "required": list(extra_keys), "additionalProperties": False
+                }
+            },
+            "required": [*brief_keys, "enrichment"], "additionalProperties": False
+        }
+        payload["generationConfig"]["responseJsonSchema"]["properties"]["format"] = {"type": "string", "enum": ["Post", "Carousel", "Reel"]}
+        payload["generationConfig"]["maxOutputTokens"] = 8192
     try:
         async with httpx.AsyncClient(timeout=80) as client:
             result = await client.post(
@@ -105,6 +131,14 @@ async def suggest(body: FieldRequest):
         candidate = result.json()["candidates"][0]
         if candidate.get("finishReason") != "STOP":
             raise ValueError("Incomplete response")
+        if structured:
+            raw = json.loads("".join(p.get("text", "") for p in candidate["content"]["parts"] if not p.get("thought")))
+            extra = raw.get("enrichment", {})
+            if not all(isinstance(raw.get(k), str) and raw[k].strip() and len(raw[k]) <= 5000 for k in brief_keys):
+                raise ValueError("Incomplete brief")
+            if not all(isinstance(extra.get(k), str) and extra[k].strip() and len(extra[k]) <= 5000 for k in extra_keys):
+                raise ValueError("Incomplete enrichment")
+            return [{"label": "Complete strategic brief", "text": json.dumps(raw, ensure_ascii=False), "reason": "Topic-specific strategic enrichment"}]
         response = Suggestions.model_validate_json("".join(
             p.get("text", "") for p in candidate["content"]["parts"] if not p.get("thought")))
         options = []
