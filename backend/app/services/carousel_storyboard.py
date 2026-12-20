@@ -49,15 +49,7 @@ class ArtworkRequest(Strict):
 async def generate(body: StoryboardRequest) -> dict:
     if not gemini.configured():
         raise ai.ProviderFailure("Gemini free-tier storyboard generation is not configured. Create the storyboard manually.")
-    # A flat response envelope avoids provider-side nested schema compilation.
-    # The complete inner document is still validated against the strict models below.
     fields = Slide.model_json_schema()["properties"]
-    schema = {
-        "type": "object",
-        "properties": {"text": {"type": "string"}},
-        "required": ["text"],
-        "additionalProperties": False,
-    }
     instructions = (
         "Create one coherent social carousel storyboard using the entire approved strategic brief, including all enrichment fields, "
         "strategy version, monthly objective, brand identity, platform and creative direction. Brand Kit is authoritative for colours, "
@@ -85,8 +77,8 @@ async def generate(body: StoryboardRequest) -> dict:
         "narrative": "", "knowledgeReward": "", "creativeDirection": "", "slides": [shape]
     }
     instructions += (
-        " Return a JSON object with one text field containing the serialized JSON document "
-        " (not Markdown). The inner document must have exactly this structure: "
+        " Return the storyboard directly as a valid JSON object "
+        " (not Markdown, no wrapper, no JSON encoded as a string). Use exactly this structure: "
         + json.dumps(example)
         + ". The example shows field names only, not the required slide count."
         " Keep each slide concise: visual and verification preferably under 200 characters, "
@@ -95,7 +87,7 @@ async def generate(body: StoryboardRequest) -> dict:
     payload = {
         "systemInstruction": {"parts": [{"text": instructions}]},
         "contents": [{"role":"user","parts":[{"text": body.context}]}],
-        "generationConfig": {"responseMimeType":"application/json","responseJsonSchema":schema,
+        "generationConfig": {"responseMimeType":"application/json",
                              "maxOutputTokens":8192,"thinkingConfig":{"thinkingLevel":"MINIMAL"}},
     }
     try:
@@ -132,18 +124,9 @@ async def generate(body: StoryboardRequest) -> dict:
             safe_reason = reason if reason in ("MAX_TOKENS", "SAFETY", "RECITATION", "OTHER") else "unknown"
             raise ai.ProviderFailure(f"Gemini storyboard incomplete ({safe_reason}). No paid fallback was used.")
         raw = "".join(p.get("text","") for p in candidate["content"]["parts"] if not p.get("thought"))
-        envelope = json.loads(raw)
-        if isinstance(envelope, dict) and set(envelope) == {"text"}:
-            inner = envelope["text"]
-            if isinstance(inner, dict):
-                raw = json.dumps(inner)
-            elif isinstance(inner, str):
-                raw = inner.strip()
-                if raw.startswith("```") and raw.endswith("```"):
-                    raw = raw.split("\n", 1)[1][:-3].strip()
-            else:
-                raise ValueError("Invalid storyboard envelope")
-        # Accept a direct document too, but always enforce the same strict model.
+        raw = raw.strip()
+        if raw.startswith("```") and raw.endswith("```") and "\n" in raw:
+            raw = raw.split("\n", 1)[1][:-3].strip()
         if body.selected_slide is not None:
             return Slide.model_validate_json(raw).model_dump()
         story = Storyboard.model_validate_json(raw)
