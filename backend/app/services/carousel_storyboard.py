@@ -128,12 +128,22 @@ async def generate(body: StoryboardRequest) -> dict:
             raise ai.ProviderFailure(f"Gemini storyboard generation unavailable (HTTP {response.status_code}; {category}). No paid fallback was used.")
         candidate = response.json()["candidates"][0]
         if candidate.get("finishReason") != "STOP":
-            raise ValueError("Incomplete storyboard")
+            reason = candidate.get("finishReason")
+            safe_reason = reason if reason in ("MAX_TOKENS", "SAFETY", "RECITATION", "OTHER") else "unknown"
+            raise ai.ProviderFailure(f"Gemini storyboard incomplete ({safe_reason}). No paid fallback was used.")
         raw = "".join(p.get("text","") for p in candidate["content"]["parts"] if not p.get("thought"))
         envelope = json.loads(raw)
-        if not isinstance(envelope, dict) or set(envelope) != {"text"} or not isinstance(envelope["text"], str):
-            raise ValueError("Invalid storyboard envelope")
-        raw = envelope["text"]
+        if isinstance(envelope, dict) and set(envelope) == {"text"}:
+            inner = envelope["text"]
+            if isinstance(inner, dict):
+                raw = json.dumps(inner)
+            elif isinstance(inner, str):
+                raw = inner.strip()
+                if raw.startswith("```") and raw.endswith("```"):
+                    raw = raw.split("\n", 1)[1][:-3].strip()
+            else:
+                raise ValueError("Invalid storyboard envelope")
+        # Accept a direct document too, but always enforce the same strict model.
         if body.selected_slide is not None:
             return Slide.model_validate_json(raw).model_dump()
         story = Storyboard.model_validate_json(raw)
@@ -142,5 +152,16 @@ async def generate(body: StoryboardRequest) -> dict:
         if len({s.headline.casefold().strip() for s in story.slides}) != len(story.slides):
             raise ValueError("Repeated headlines")
         return story.model_dump()
-    except (httpx.HTTPError, ValidationError, ValueError, KeyError, IndexError, TypeError) as exc:
-        raise ai.ProviderFailure("Storyboard response failed validation. Your existing work is unchanged; no paid fallback was used.") from exc
+    except ValidationError as exc:
+        known = set(Slide.model_fields) | set(Storyboard.model_fields)
+        issues = []
+        for error in exc.errors(include_input=False, include_context=False, include_url=False)[:5]:
+            location = ".".join(str(part) if isinstance(part, int) or part in known else "field" for part in error["loc"])
+            issues.append(f"{location or 'document'}: {error['type']}")
+        detail = "; ".join(issues)
+        logger.warning("Storyboard validation failed: %s", detail)
+        raise ai.ProviderFailure(f"Storyboard validation failed ({detail}). Existing work unchanged; no paid fallback was used.") from exc
+    except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as exc:
+        kind = type(exc).__name__
+        logger.warning("Storyboard processing failed: %s", kind)
+        raise ai.ProviderFailure(f"Storyboard processing failed ({kind}). Existing work unchanged; no paid fallback was used.") from exc
