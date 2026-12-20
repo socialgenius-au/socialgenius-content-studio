@@ -9,13 +9,14 @@ import {findElementDeep,hasDimensionLock,insertSlide,touch} from '../../lib/caro
 import PostImageProperties,{type ImagePanel} from '../post-creator-v2/components/PostImageProperties'
 import {FontCombinationPicker,TextRoleEditor} from '../post-creator-v2/components/TextRoleEditor'
 import SlideView from './components/SlideView'
+import LivePreview from './components/LivePreview'
 import DesignScopePanel from './components/DesignScopePanel'
 import {limitsFor} from '../../lib/carousel/platformLimits'
 import { useResizableEditorPanels } from '../../components/editor/useResizableEditorPanels'
 import { createCarouselDocument } from '../../lib/carousel/document'
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { ArrowLeft, Redo2, Undo2 } from 'lucide-react'
+import { ArrowLeft, Eye, Redo2, Undo2 } from 'lucide-react'
 import { brandKitsApi, carouselTemplatesApi, carouselsApi, libraryItemsApi } from '../../api/client'
 import { withMediaToken } from '../../api/mediaAccess'
 import type { PostDocument,PostElement,ImageElement,PostPage } from '../../lib/postDocument'
@@ -60,6 +61,7 @@ const messageOf = (e: unknown) => (e instanceof CarouselServerError ? e.message 
 function Editor({ opened, server, buffer, brandStore, templateStore, libraryStore, videoSink, onExit, onReload, onManageKits, kitsRefresh, notices, onDismissNotices, onCreateFrom }: { opened: Opened; notices: string[]; onDismissNotices: () => void; onCreateFrom: (doc: PostDocument, themeId: string, notices: string[]) => Promise<string | null>; server: CarouselServer; buffer: KeyValueStorage | null; brandStore: BrandKitStore; templateStore: TemplateStore; libraryStore: LibraryStore; videoSink?: VideoSink; onExit: () => void; onReload: (c: ServerCarousel) => void; onManageKits: () => void; kitsRefresh: number }) {
   const [state, rawDispatch] = useReducer((s: ReturnType<typeof initialState>, a: Parameters<typeof editorReducer>[1]) => editorReducer(s, a), undefined, () => initialState(opened.doc, opened.themeId, opened.activeSlideId))
   const [tab, setTab] = useState<PanelTab>('edit')
+  const [previewOpen, setPreviewOpen] = useState(false)
   const measured=useRef<Record<string,Box>>({})
   const [bounds,setBounds]=useState<Box|undefined>()
   const dispatch=useCallback((a:EditorAction)=>rawDispatch(a.type==='align'||a.type==='distribute'||a.type==='group'?{...a,measured:measured.current}:a),[])
@@ -229,7 +231,7 @@ function Editor({ opened, server, buffer, brandStore, templateStore, libraryStor
         <div className="order-2 min-h-0 xl:order-none xl:flex xl:flex-col"><Filmstrip doc={state.doc} activeId={page.id} onSelect={id => dispatch({ type: 'selectSlide', id })} onAdd={layout => dispatch({ type: 'addSlide', layout })} onDuplicate={id => dispatch({ type: 'duplicateSlide', id })} onDelete={id => dispatch({ type: 'deleteSlide', id })} onMove={(id, to) => dispatch({ type: 'moveSlide', id, to })} /></div>
         <div {...panels.separator('left')} />
         <div className="order-1 flex min-h-0 flex-col xl:order-none">
-          <div className="sg-post-toolbar !m-0 mb-1 flex-wrap" aria-label="Canvas tools"><CommonDesignToolbar active={creative} onChange={setCreative}/><button type="button" onClick={selectSlide}>Slide properties</button><button type="button" onClick={()=>{setTextRoles(v=>!v);setTab('edit')}}>Change text</button>{(['text','image','shape'] as const).map(kind=><button key={kind} type="button" onClick={()=>dispatch({type:'addElement',kind})}>Add {kind}</button>)}</div>
+          <div className="sg-post-toolbar !m-0 mb-1 flex-wrap" aria-label="Canvas tools"><CommonDesignToolbar active={creative} onChange={setCreative}/><button type="button" onClick={selectSlide}>Slide properties</button><button type="button" onClick={()=>{setTextRoles(v=>!v);setTab('edit')}}>Change text</button><button type="button" aria-expanded={previewOpen} onClick={()=>setPreviewOpen(true)}><Eye size={17}/> Live Preview</button>{(['text','image','shape'] as const).map(kind=><button key={kind} type="button" onClick={()=>dispatch({type:'addElement',kind})}>Add {kind}</button>)}</div>
           {textRoles&&<TextRoleEditor doc={state.doc} page={page} onClose={()=>setTextRoles(false)} onApply={p=>{applyPage(p);setTextRoles(false)}}/>}
           <StageCanvas {...COMMON_STAGE_SETTINGS} doc={state.doc} pageId={page.id} selectedId={state.selectedElementId} selectedIds={state.selectedIds} snap={snap} snapOptions={snapOptions} slideSelected={slideSelected&&!selection.length} aspectLocked={aspectLocked} dimensionsLocked={dimensionsLocked} onSelectSlide={selectSlide} onSelectObject={()=>{setSlideSelected(false);setTab('edit')}} onMeasure={v=>{measured.current=v;const b=state.selectedElementId?v[state.selectedElementId]:undefined;setBounds(old=>JSON.stringify(old)===JSON.stringify(b)?old:b)}} activeDesignTool={creative} onOpenDesignTool={setCreative} defaultColorMode="element" onCloseDesignTool={()=>setCreative(null)} dispatch={dispatch}/>
         </div>
@@ -265,6 +267,7 @@ function Editor({ opened, server, buffer, brandStore, templateStore, libraryStor
           {tab === 'file' && <ProjectPanel doc={state.doc} themeId={state.themeId} dispatch={dispatch} onSaveNow={saveNow} onCreateFrom={onCreateFrom} onGoTemplates={() => setTab('templates')} />}
         </aside>
       </div>
+      {previewOpen&&<LivePreview doc={state.doc} kit={kit} server={server} onClose={()=>setPreviewOpen(false)}/>}
       </BrandTokensContext.Provider>
     </div>
   )

@@ -1,0 +1,55 @@
+.sg-live-preview { box-sizing:border-box; padding:0; margin:auto; width:min(900px, calc(100vw - 24px)); max-width:none; height:min(94dvh, 1040px); max-height:none; border:1px solid #52442f; border-radius:16px; background:#171512; color:#f3eee4; overflow:hidden; }
+.sg-live-preview::backdrop { background:#060504b8; backdrop-filter:blur(4px); }
+.sg-live-preview.sg-live-full { inset:0; margin:0; width:100vw; height:100dvh; border:0; border-radius:0; }
+.sg-live-surface { display:flex; flex-direction:column; height:100%; background:#171512; color:#f3eee4; overflow:hidden; font-family:system-ui,sans-serif; }
+.sg-live-surface:fullscreen { width:100vw; height:100dvh; }
+.sg-live-header,.sg-live-options,.sg-live-controls { display:flex; flex-wrap:wrap; align-items:center; gap:9px; padding:10px 16px; border-bottom:1px solid #433b30; flex-shrink:0; }
+.sg-live-header { justify-content:space-between; padding:14px 16px; }
+.sg-live-header h2 { font-size:19px; font-weight:700; line-height:1.2; margin:0; }
+.sg-live-header p { margin:4px 0 0; font-size:12px; color:#b9afa0; }
+.sg-live-row,.sg-live-segment { display:flex; align-items:center; gap:5px; flex-wrap:wrap; }
+.sg-live-options { justify-content:space-between; }
+.sg-live-surface button { border:1px solid #564b3a; background:#24201a; color:#f3eee4; border-radius:7px; display:inline-flex; align-items:center; justify-content:center; gap:5px; padding:7px 10px; font-size:13px; font-weight:600; cursor:pointer; line-height:1.25; }
+.sg-live-surface button:hover:not(:disabled) { background:#403523; }
+.sg-live-surface button:disabled { opacity:.35; cursor:default; }
+.sg-live-surface button[aria-pressed=true] { background:#d8b66a; border-color:#d8b66a; color:#1f170a; }
+.sg-live-surface button:focus-visible,.sg-live-surface input:focus-visible { outline:2px solid #d8b66a; outline-offset:3px; }
+.sg-live-duration,.sg-live-loop { display:flex; align-items:center; gap:7px; color:#e5ded2; font-size:12px; }
+.sg-live-duration input[type=range] { width:100px; accent-color:#d8b66a; }
+.sg-live-duration input[type=number] { width:58px; border:1px solid #564b3a; background:#24201a; color:#f3eee4; border-radius:6px; padding:5px; }
+.sg-live-surface input[type=checkbox] { accent-color:#d8b66a; }
+.sg-live-stage { flex:1; min-height:0; overflow:auto; padding:18px 12px 24px; background:#25211c; }
+.sg-live-device { width:min(100%, 390px); margin:auto; border:1px solid #7d7467; background:#f7f7f5; border-radius:23px; padding:9px; color:#232323; box-shadow:0 8px 28px #0005; }
+.sg-live-device[data-device=desktop] { width:min(100%, 610px); border-radius:13px; padding:12px; }
+.sg-live-platform { padding:7px 8px 12px; display:flex; align-items:center; justify-content:space-between; font-weight:700; font-size:15px; }
+.sg-live-platform span:last-child { font-size:11px; font-weight:500; color:#686868; }
+.sg-live-device[data-platform=instagram] .sg-live-platform span:first-child { color:#a02964; }
+.sg-live-device[data-platform=facebook] .sg-live-platform span:first-child { color:#1455a7; }
+.sg-live-device[data-platform=linkedin] .sg-live-platform span:first-child { color:#17608a; }
+.sg-live-card { background:#fff; border:1px solid #dededc; border-radius:8px; overflow:hidden; }
+.sg-live-profile { display:flex; align-items:center; gap:9px; padding:12px; }
+.sg-live-profile img,.sg-live-avatar { width:40px; height:40px; flex-shrink:0; border-radius:50%; border:1px solid #dededc; background:#fafafa; object-fit:contain; }
+.sg-live-avatar { display:grid; place-items:center; color:#696969; font-weight:600; font-size:20px; }
+.sg-live-profile strong,.sg-live-profile small { display:block; overflow-wrap:anywhere; }
+.sg-live-profile strong { font-size:14px; }
+.sg-live-profile small { font-size:11px; color:#696969; margin-top:2px; }
+.sg-live-artwork { position:relative; width:100%; overflow:hidden; background:#f5f5f4; touch-action:pan-y; }
+.sg-live-surface .sg-live-arrow { position:absolute; z-index:2; top:50%; transform:translateY(-50%); border:1px solid #fff5; border-radius:50%; width:34px; height:34px; padding:0; color:#fff; background:#121212a6; box-shadow:0 1px 5px #0004; }
+.sg-live-surface .sg-live-arrow:disabled { opacity:.25; }
+.sg-live-prev { left:8px; }.sg-live-next { right:8px; }
+.sg-live-count { position:absolute; z-index:2; right:10px; top:10px; background:#111c; color:#fff; padding:4px 8px; border-radius:20px; font-size:12px; font-variant-numeric:tabular-nums; }
+.sg-live-indicators { display:flex; justify-content:center; flex-wrap:wrap; padding:5px 8px; }
+.sg-live-surface .sg-live-indicators button { border:0; background:none; padding:6px; min-height:20px; }
+.sg-live-surface .sg-live-indicators button span { display:block; width:7px; height:7px; background:#b7b7b7; border-radius:50%; }
+.sg-live-device[data-platform=instagram] .sg-live-indicators button[aria-current=true] span { background:#a02964; }
+.sg-live-device[data-platform=facebook] .sg-live-indicators button[aria-current=true] span { background:#1455a7; }
+.sg-live-device[data-platform=linkedin] .sg-live-indicators button[aria-current=true] span { background:#17608a; }
+.sg-live-engagement { display:flex; align-items:center; justify-content:space-between; gap:9px; color:#444; padding:11px 13px; border-top:1px solid #eee; font-size:12px; }
+.sg-live-engagement span { display:inline-flex; align-items:center; gap:5px; }
+.sg-live-spacer { flex:1; }
+.sg-live-caption { padding:0 12px 14px; font-size:13px; color:#282828; line-height:1.48; white-space:pre-wrap; overflow-wrap:anywhere; }
+.sg-live-device[data-platform=instagram] .sg-live-caption { padding-top:4px; }
+.sg-live-empty { color:#707070; font-style:italic; }
+.sg-live-format { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:12px; color:#d2c9bb; margin:14px auto 0; font-size:12px; text-align:center; }
+.sg-live-format label { display:flex; gap:5px; align-items:center; }
+@media (max-width:560px) { .sg-live-header,.sg-live-options,.sg-live-controls { padding:9px; gap:6px; }.sg-live-duration input[type=range] { width:65px; }.sg-live-surface button { padding:6px 8px; font-size:12px; }.sg-live-stage { padding:10px 6px 18px; } }
