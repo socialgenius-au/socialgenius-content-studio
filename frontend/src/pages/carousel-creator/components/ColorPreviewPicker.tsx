@@ -4,11 +4,11 @@ import ColorWheel from './ColorWheel'
 import {useBrandTokens} from '../../../lib/carousel/brandContext'
 import {colorFields,colorLightnessChange,HARMONIES,harmonyColor,normalizeColor,pageColors,recolorPage,type ColorMode} from '../../../lib/carousel/creativeColors'
 
-export default function ColorPreviewPicker({page,owner,compact,backgroundOnly=false,onExpand,onPreview,onApply}:{page:PostPage;owner:string|null;compact:boolean;backgroundOnly?:boolean;onExpand:()=>void;onPreview:(page:PostPage|null)=>void;onApply:(page:PostPage)=>void}){
+export default function ColorPreviewPicker({page,owner,compact,backgroundOnly=false,defaultMode,onExpand,onPreview,onApply}:{page:PostPage;owner:string|null;compact:boolean;backgroundOnly?:boolean;defaultMode?:ColorMode;onExpand:()=>void;onPreview:(page:PostPage|null)=>void;onApply:(page:PostPage)=>void}){
   const tokens=useBrandTokens()
   const fields=useMemo(()=>colorFields(page,tokens).filter(f=>!backgroundOnly||f.owner===null),[page,tokens,backgroundOnly])
   const [choice,setChoice]=useState<{owner:string|null;key:string}|null>(null)
-  const [mode,setMode]=useState<ColorMode|'experimental'>(backgroundOnly?'element':'theme')
+  const [mode,setMode]=useState<ColorMode|'experimental'>(backgroundOnly?'element':defaultMode??'theme')
   const scope:ColorMode=mode==='theme'?'theme':'element'
   const [showPalettes,setShowPalettes]=useState(false)
   const [custom,setCustom]=useState<{key:string;value:string}|null>(null)
@@ -60,6 +60,6 @@ export default function ColorPreviewPicker({page,owner,compact,backgroundOnly=fa
       {mode==='theme'&&customPicker}
       <small>Current palette</small><div className="sg-color-palette sg-current-palette">{pageColors(page,tokens,10).map(c=><i key={c} style={{background:c}} title={c}/>)}</div>
     </>}
-    {compact&&<small>Hover to coordinate the post.</small>}
+    {compact&&<small>{mode==='theme'?'Hover to coordinate the post.':'Hover to preview this colour.'}</small>}
   </div>
 }

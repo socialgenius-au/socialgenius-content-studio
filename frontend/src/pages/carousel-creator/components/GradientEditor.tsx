@@ -7,12 +7,12 @@ import {applyGradient,changeGradientStop,gradientPreset,gradientSeed,gradientTar
 import ColorWheel from './ColorWheel'
 
 const pc=(n:number)=>Math.round(n*100)
-export default function GradientEditor({page,format,owner,onClose,onPreview,onApply}:{page:PostPage;format:DocumentFormat;owner:string|null;onClose:()=>void;onPreview:(p:PostPage|null)=>void;onApply:(p:PostPage)=>void}){
+export default function GradientEditor({page,format,owner,defaultMode,onClose,onPreview,onApply}:{page:PostPage;format:DocumentFormat;owner:string|null;defaultMode?:ColorMode;onClose:()=>void;onPreview:(p:PostPage|null)=>void;onApply:(p:PostPage)=>void}){
  const tokens=useBrandTokens()
  const targets=useMemo(()=>gradientTargets(page),[page])
  const [targetKey,setTargetKey]=useState(()=>targets.find(t=>t.owner===owner&&owner!==null)?.key??'background')
  const target=targets.find(t=>t.key===targetKey)??targets[0]
- const [mode,setMode]=useState<ColorMode>('theme')
+ const [mode,setMode]=useState<ColorMode>(defaultMode??'theme')
  const [linked,setLinked]=useState(true)
  const [autoContrast,setAutoContrast]=useState(true)
  const [palette,setPalette]=useState<string|null>(null)

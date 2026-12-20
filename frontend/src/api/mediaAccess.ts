@@ -31,8 +31,15 @@ export function isMediaUrl(url: string): boolean {
   return MEDIA_URL.test(url) && !url.startsWith('blob:') && !url.startsWith('data:')
 }
 
-/** The URL with the current token on it. Not a media URL, or no token yet: returned as it was. */
+/** Saved Brand Kit logos may contain a relative upload path; resolve only
+ * account uploads, not the frontend's bundled illustrations or external assets. */
+export function resolveUploadedMediaUrl(url:string, base:string=(import.meta.env?.VITE_API_URL as string|undefined)??''):string {
+  return /^\/uploads\/\d+\//.test(url) ? base.replace(/\/$/,'')+url : url
+}
+
+/** Resolve stored upload paths against the API, then use the current media token. */
 export function withMediaToken(url: string, t: string | null = token): string {
+  url = resolveUploadedMediaUrl(url)
   if (!t || !isMediaUrl(url)) return url
   const hashAt = url.indexOf('#')
   const hash = hashAt >= 0 ? url.slice(hashAt) : ''

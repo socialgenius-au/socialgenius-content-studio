@@ -16,6 +16,7 @@ import {touch,findElementDeep,elementAncestors,hasDimensionLock,type ElementPatc
 import {colorFields} from '../../../lib/carousel/creativeColors'
 import {useBrandTokens} from '../../../lib/carousel/brandContext'
 import {polygonOf} from '../../../lib/carousel/shapes'
+import {COMMON_CAPABILITIES, RegisteredDesignPanel, type CommonCapability} from '../../../components/common-design/capabilities'
 import {textSlots} from '../../../lib/carousel/textRoles'
 
 let copiedElements: PostElement[] = []
@@ -120,10 +121,15 @@ export interface StageCanvasProps {
   onCloseDepth?:()=>void
   onCloseTextures?:()=>void
   onCloseGradients?:()=>void
+  /** Shared capability registry; old individual flags remain supported for legacy consumers. */
+  activeDesignTool?: string|null
+  defaultColorMode?: 'theme'|'element'
+  onCloseDesignTool?: ()=>void
+  commonCapabilities?: readonly CommonCapability[]
   dispatch: Dispatch<EditorAction>
 }
 
-export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap = true, professional=false, slideSelected=false, onSelectSlide, onSelectObject, onMeasure, snapOptions=defaultSnapOptions, aspectLocked=false,dimensionsLocked=false, zoomFactor = 1, fitHeight = false, safeArea, cornerHandles = false, fontTools = false, colourTools = false, colourPanelOpen = false, gradientPanelOpen = false, texturePanelOpen = false, patternPanelOpen=false, onClosePatterns, framePanelOpen=false, onCloseFrames, depthPanelOpen = false, onCloseDepth, onCloseGradients, onCloseTextures, dispatch }: StageCanvasProps) {
+export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap = true, professional=false, slideSelected=false, onSelectSlide, onSelectObject, onMeasure, snapOptions=defaultSnapOptions, aspectLocked=false,dimensionsLocked=false, zoomFactor = 1, fitHeight = false, safeArea, cornerHandles = false, fontTools = false, colourTools = false, colourPanelOpen = false, gradientPanelOpen = false, texturePanelOpen = false, patternPanelOpen=false, onClosePatterns, framePanelOpen=false, onCloseFrames, depthPanelOpen = false, onCloseDepth, onCloseGradients, onCloseTextures, activeDesignTool=null,defaultColorMode,onCloseDesignTool,commonCapabilities=COMMON_CAPABILITIES, dispatch }: StageCanvasProps) {
   const stageRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLDivElement>(null)
   const drag = useRef<Drag | null>(null)
@@ -155,13 +161,16 @@ export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap
   const parentLocked=ancestors.some(el=>el.locked)
   const nested=ancestors.length>0
   const paints=colourTools?colorFields(page,tokens):[]
-  const colourOwner=slideSelected?null:hoverColour&&paints.some(f=>f.owner===hoverColour)?hoverColour:selectedId&&paints.some(f=>f.owner===selectedId)?selectedId:null
+  const colourOwner=slideSelected?null:selectedId&&paints.some(f=>f.owner===selectedId)?selectedId:!selectedId&&hoverColour&&paints.some(f=>f.owner===hoverColour)?hoverColour:null
   const hovered=fontTools&&hoverText?page.elements.find(e=>e.id===hoverText&&e.type==='text'&&!e.locked&&e.visible):undefined
-  const colourTarget=colourTools&&!gradientPanelOpen&&!texturePanelOpen&&!patternPanelOpen&&!framePanelOpen&&!depthPanelOpen&&!editing&&(colourPanelOpen||!!colourOwner)
-  const showColours=colourTarget&&(colourPanelOpen||expandedColours||!page.elements.some(e=>e.id===colourOwner&&e.type==='text'))
-  const fontTarget=fontTools&&!slideSelected&&!gradientPanelOpen&&!texturePanelOpen&&!patternPanelOpen&&!framePanelOpen&&!depthPanelOpen&&!editing&&!showColours?(hovered?.type==='text'?hovered:selected?.type==='text'&&!selected.locked&&selected.visible?selected:null):null
+  const registeredPanel=commonCapabilities.some(c=>c.id===activeDesignTool&&c.Panel)
+  const commonColourOpen=activeDesignTool==='colour'||colourPanelOpen
+  const colourTarget=colourTools&&!registeredPanel&&!gradientPanelOpen&&!texturePanelOpen&&!patternPanelOpen&&!framePanelOpen&&!depthPanelOpen&&!editing&&(commonColourOpen||!!colourOwner)
+  const showColours=colourTarget&&(commonColourOpen||expandedColours||!page.elements.some(e=>e.id===colourOwner&&e.type==='text'))
+  const fontTarget=fontTools&&!registeredPanel&&!slideSelected&&!gradientPanelOpen&&!texturePanelOpen&&!patternPanelOpen&&!framePanelOpen&&!depthPanelOpen&&!editing&&!showColours?(selected?.type==='text'&&!selected.locked&&!parentLocked&&selected.visible?selected:!selectedId&&hovered?.type==='text'?hovered:null):null
   const slot=fontTarget?textSlots(page).find(s=>s.id===fontTarget.id):undefined
-  const displayedDoc=colourPreview?.base===doc?{...doc,pages:doc.pages.map(p=>p.id===pageId?colourPreview.page:p)}:fontPreview&&fontTarget?.id===fontPreview.id?{...doc,pages:doc.pages.map(p=>p.id===pageId?{...p,elements:p.elements.map(e=>e.id===fontPreview.id&&e.type==='text'?{...e,style:{...e.style,fontFamily:fontPreview.stack}}:e)}:p)}:doc
+  const previewFont=(elements:PostElement[],id:string,stack:string):PostElement[]=>elements.map(e=>e.type==='text'&&e.id===id?{...e,style:{...e.style,fontFamily:stack}}:e.type==='group'?{...e,children:previewFont(e.children,id,stack)}:e)
+  const displayedDoc=colourPreview?.base===doc?{...doc,pages:doc.pages.map(p=>p.id===pageId?colourPreview.page:p)}:fontPreview&&fontTarget?.id===fontPreview.id?{...doc,pages:doc.pages.map(p=>p.id===pageId?{...p,elements:previewFont(p.elements,fontPreview.id,fontPreview.stack)}:p)}:doc
   const previewColours=(p:PostPage|null)=>{setFontPreview(null);setColourPreview(p?{base:doc,page:p}:null)}
   const applyColours=(p:PostPage)=>{setColourPreview(null);dispatch({type:'commitDoc',doc:touch({...doc,pages:doc.pages.map(pg=>pg.id===pageId?p:pg)}),activeSlideId:pageId,selectIds:ids})}
   const handle = coarse ? 22 : professional ? 8 : 16
@@ -199,8 +208,8 @@ export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap
 
   useEffect(() => { drag.current = null; setGuides({ v: [], h: [] });setHoverText(null);setHoverColour(null);setFontPreview(null);setColourPreview(null);setExpandedColours(false) }, [pageId])
   useEffect(()=>setFontPreview(null),[fontTarget?.id])
-  useEffect(()=>{if(!gradientPanelOpen&&!depthPanelOpen)setColourPreview(null)},[colourOwner,colourPanelOpen,expandedColours,gradientPanelOpen,depthPanelOpen])
-  useEffect(()=>setColourPreview(null),[doc,gradientPanelOpen,depthPanelOpen])
+  useEffect(()=>{if(!gradientPanelOpen&&!depthPanelOpen)setColourPreview(null)},[colourOwner,commonColourOpen,activeDesignTool,expandedColours,gradientPanelOpen,depthPanelOpen])
+  useEffect(()=>setColourPreview(null),[doc,activeDesignTool,gradientPanelOpen,depthPanelOpen])
 
   /** Keep receiving the drag outside the canvas. Some synthetic or already-ended pointers cannot be captured; dragging still works without it. */
   const capture = (pointerId: number) => { try { canvasRef.current?.setPointerCapture(pointerId) } catch { /* not capturable */ } }
@@ -493,15 +502,16 @@ export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap
         {guides.v.map(x => <div key={`v${x}`} data-testid="guide-v" className="pointer-events-none absolute top-0 h-full w-px bg-fuchsia-500" style={{ left: x * box.w }} />)}
         {guides.h.map(y => <div key={`h${y}`} data-testid="guide-h" className="pointer-events-none absolute left-0 h-px w-full bg-fuchsia-500" style={{ top: y * box.h }} />)}
       </div>
-      {(fontTarget||colourTarget||gradientPanelOpen||texturePanelOpen||patternPanelOpen||framePanelOpen||depthPanelOpen)&&<div className="sg-context-picker" onPointerDown={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()} onPointerLeave={()=>{setFontPreview(null);setColourPreview(null)}}>
+      {(registeredPanel||fontTarget||colourTarget||gradientPanelOpen||texturePanelOpen||patternPanelOpen||framePanelOpen||depthPanelOpen)&&<div className="sg-context-picker" onPointerDown={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()} onPointerLeave={()=>{setFontPreview(null);setColourPreview(null)}}>
+        {registeredPanel&&<RegisteredDesignPanel id={activeDesignTool} capabilities={commonCapabilities} page={page} format={doc.format} defaultMode={defaultColorMode} owner={slideSelected?null:selectedId} onClose={()=>{previewColours(null);onCloseDesignTool?.()}} onPreview={previewColours} onApply={applyColours}/>}
         {depthPanelOpen&&<DepthEditor key={page.id} page={page} owner={selectedId} onClose={()=>onCloseDepth?.()} onPreview={previewColours} onApply={applyColours}/>}
         {framePanelOpen&&<FrameEditor key={page.id+':'+(slideSelected?'canvas':selectedId??'canvas')} page={page} owner={selectedId} onClose={()=>onCloseFrames?.()} onPreview={previewColours} onApply={applyColours}/>}
         {patternPanelOpen&&<PatternEditor key={page.id+':'+(slideSelected?'background':selectedId??'background')} page={page} owner={selectedId} onClose={()=>onClosePatterns?.()} onPreview={previewColours} onApply={applyColours}/>}
         {texturePanelOpen&&<TextureEditor key={page.id+':'+(slideSelected?'background':selectedId??'background')} page={page} owner={selectedId} onClose={()=>onCloseTextures?.()} onPreview={previewColours} onApply={applyColours}/>}
         {gradientPanelOpen&&<GradientEditor key={page.id+':'+(slideSelected?'background':selectedId??'background')} page={page} format={doc.format} owner={selectedId} onClose={()=>onCloseGradients?.()} onPreview={previewColours} onApply={applyColours}/>}
-        {showColours&&expandedColours&&!colourPanelOpen&&<button className="sg-context-back" type="button" onClick={()=>setExpandedColours(false)}>Back to quick tools</button>}
+        {showColours&&expandedColours&&!commonColourOpen&&<button className="sg-context-back" type="button" onClick={()=>setExpandedColours(false)}>Back to quick tools</button>}
         {fontTarget&&<FontPreviewPicker key={fontTarget.id} element={fontTarget} slot={slot} onPreview={stack=>{setColourPreview(null);setFontPreview(stack?{id:fontTarget.id,stack}:null)}} onApply={stack=>{setFontPreview(null);dispatch({type:'selectElement',id:fontTarget.id});dispatch({type:'updateElement',id:fontTarget.id,patch:{style:{fontFamily:stack}}});}}/>}
-        {colourTarget&&<ColorPreviewPicker key={slideSelected?'background':'element'} backgroundOnly={slideSelected} page={page} owner={colourOwner} compact={!showColours} onExpand={()=>setExpandedColours(true)} onPreview={previewColours} onApply={applyColours}/>}
+        {colourTarget&&<ColorPreviewPicker key={slideSelected?'background':'element'} defaultMode={defaultColorMode} backgroundOnly={slideSelected} page={page} owner={colourOwner} compact={!showColours} onExpand={()=>setExpandedColours(true)} onPreview={previewColours} onApply={applyColours}/>}
       </div>}
     </div>
   )

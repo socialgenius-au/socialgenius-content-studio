@@ -1,6 +1,16 @@
-import { postBrandMark } from '../post-creator-v2/illustratedTemplates'
+import { postBrandMark, illustratedTemplates, illustratedPage } from '../post-creator-v2/illustratedTemplates'
 import '../../components/editor/resizableEditor.css'
 import '../post-creator-v2/NewPostCreatorScreen.css'
+import '../post-creator-v2/components/PostWorkspace.css'
+import {CommonDesignToolbar,COMMON_STAGE_SETTINGS} from '../../components/common-design/capabilities'
+import {imageReplacement} from '../../components/common-design/imageReplacement'
+import {defaultSnapOptions,type Box} from '../../lib/carousel/geometry'
+import {findElementDeep,hasDimensionLock,insertSlide,touch} from '../../lib/carousel/ops'
+import PostImageProperties,{type ImagePanel} from '../post-creator-v2/components/PostImageProperties'
+import {FontCombinationPicker,TextRoleEditor} from '../post-creator-v2/components/TextRoleEditor'
+import SlideView from './components/SlideView'
+import DesignScopePanel from './components/DesignScopePanel'
+import {limitsFor} from '../../lib/carousel/platformLimits'
 import { useResizableEditorPanels } from '../../components/editor/useResizableEditorPanels'
 import { createCarouselDocument } from '../../lib/carousel/document'
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
@@ -8,7 +18,7 @@ import { useSearchParams } from 'react-router-dom'
 import { ArrowLeft, Redo2, Undo2 } from 'lucide-react'
 import { brandKitsApi, carouselTemplatesApi, carouselsApi, libraryItemsApi } from '../../api/client'
 import { withMediaToken } from '../../api/mediaAccess'
-import type { PostDocument } from '../../lib/postDocument'
+import type { PostDocument,PostElement,ImageElement,PostPage } from '../../lib/postDocument'
 import { browserStorage, type KeyValueStorage } from '../../lib/carousel/storage'
 import { CarouselServerError, createHttpCarouselServer, type CarouselServer, type ServerCarousel, type ServerCarouselSummary } from '../../lib/carousel/serverStore'
 import { SyncEngine, discardUnsynced, planRecovery, type SyncState, type UnsyncedRecord } from '../../lib/carousel/syncEngine'
@@ -22,7 +32,7 @@ import { asNewDocument } from '../../lib/carousel/projectFile'
 import type { VideoSink } from '../../lib/carousel/videoRender'
 import { createHttpLibraryStore, type LibraryStore } from '../../lib/carousel/libraryStore'
 import { cn } from '@/lib/utils'
-import { editorReducer, initialState } from './editorState'
+import { editorReducer, initialState, type EditorAction } from './editorState'
 import StartScreen from './components/StartScreen'
 import ReviseStoryboardSlide from './components/ReviseStoryboardSlide'
 import PlannedCarousel from './components/PlannedCarousel'
@@ -48,8 +58,17 @@ interface Opened { id: string; doc: PostDocument; themeId: string; activeSlideId
 const messageOf = (e: unknown) => (e instanceof CarouselServerError ? e.message : e instanceof Error ? e.message : String(e))
 
 function Editor({ opened, server, buffer, brandStore, templateStore, libraryStore, videoSink, onExit, onReload, onManageKits, kitsRefresh, notices, onDismissNotices, onCreateFrom }: { opened: Opened; notices: string[]; onDismissNotices: () => void; onCreateFrom: (doc: PostDocument, themeId: string, notices: string[]) => Promise<string | null>; server: CarouselServer; buffer: KeyValueStorage | null; brandStore: BrandKitStore; templateStore: TemplateStore; libraryStore: LibraryStore; videoSink?: VideoSink; onExit: () => void; onReload: (c: ServerCarousel) => void; onManageKits: () => void; kitsRefresh: number }) {
-  const [state, dispatch] = useReducer((s: ReturnType<typeof initialState>, a: Parameters<typeof editorReducer>[1]) => editorReducer(s, a), undefined, () => initialState(opened.doc, opened.themeId, opened.activeSlideId))
+  const [state, rawDispatch] = useReducer((s: ReturnType<typeof initialState>, a: Parameters<typeof editorReducer>[1]) => editorReducer(s, a), undefined, () => initialState(opened.doc, opened.themeId, opened.activeSlideId))
   const [tab, setTab] = useState<PanelTab>('edit')
+  const measured=useRef<Record<string,Box>>({})
+  const [bounds,setBounds]=useState<Box|undefined>()
+  const dispatch=useCallback((a:EditorAction)=>rawDispatch(a.type==='align'||a.type==='distribute'||a.type==='group'?{...a,measured:measured.current}:a),[])
+  const [creative,setCreative]=useState<string|null>(null)
+  const [slideSelected,setSlideSelected]=useState(false)
+  const [snapOptions,setSnapOptions]=useState({...defaultSnapOptions,smartSpacing:true})
+  const [imagePanel,setImagePanel]=useState<ImagePanel>('image')
+  const [textRoles,setTextRoles]=useState(false)
+
   const [assistantOpen, setAssistantOpen] = useState(false)
   const [reviseSlide,setReviseSlide]=useState<string|null>(null)
   const [assistantPrompt, setAssistantPrompt] = useState('')
@@ -147,7 +166,19 @@ function Editor({ opened, server, buffer, brandStore, templateStore, libraryStor
 
   const page = state.doc.pages.find(p => p.id === state.activeSlideId) ?? state.doc.pages[0]
   const activeIndex = state.doc.pages.findIndex(p => p.id === page.id)
-  const selected = state.selectedElementId ? page.elements.find(e => e.id === state.selectedElementId) : undefined
+  const builtinPreviews=useMemo(()=>illustratedTemplates.map(t=>({...t,page:illustratedPage(t.id,state.doc.format)})),[state.doc.format])
+  const selection=state.selectedIds.map(id=>findElementDeep(page.elements,id)).filter((e):e is PostElement=>!!e)
+  const selected=selection.length===1?selection[0]:undefined
+  const picture=selected?.type==='image'?selected:undefined
+  const aspectLocked=selection.length>0&&selection.every(e=>!!e.maintainAspectRatio||e.type==='group')
+  const dimensionsLocked=selection.some(hasDimensionLock)
+  const selectSlide=()=>{dispatch({type:'selectElement',id:null});setSlideSelected(true);setTab('edit');setCreative(null)}
+  useEffect(()=>{setCreative(null);setSlideSelected(false);setImagePanel('image');setBounds(undefined)},[page.id])
+  useEffect(()=>{if(state.selectedIds.length){setSlideSelected(false);setTab('edit');setImagePanel('image')}},[state.selectedIds.join(',')])
+  const patchImage=(patch:Partial<ImageElement>)=>{if(picture)dispatch({type:'updateElement',id:picture.id,patch})}
+  const applyPage=(next:PostPage)=>dispatch({type:'commitDoc',doc:touch({...state.doc,pages:state.doc.pages.map(p=>p.id===page.id?{...next,id:page.id}:p)}),activeSlideId:page.id,selectIds:state.selectedIds})
+  const inspector=<Inspector professional editableBounds={bounds} themeId={state.themeId} slideSelected={slideSelected&&!selection.length} aspectLocked={aspectLocked} dimensionsLocked={dimensionsLocked} onBackgroundTool={setCreative} doc={state.doc} page={page} selected={selected} selectedIds={state.selectedIds} swatches={kit?kitSwatches(kit.kit):[]} kitFonts={kit?kitFontFamilies(kit.kit):[]} dispatch={dispatch}/>
+
 
   const tabBtn = (id: PanelTab, label: string) => (
     <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={cn('flex-1 shrink-0 rounded px-2 py-1.5 text-sm font-medium', tab === id ? 'bg-card shadow-sm' : 'text-muted-foreground')} data-testid={`tab-${id}`}>{label}</button>
@@ -197,26 +228,37 @@ function Editor({ opened, server, buffer, brandStore, templateStore, libraryStor
       <div className="sg-carousel-resizable-layout xl:min-h-0 xl:flex-1" style={panels.style}>
         <div className="order-2 min-h-0 xl:order-none xl:flex xl:flex-col"><Filmstrip doc={state.doc} activeId={page.id} onSelect={id => dispatch({ type: 'selectSlide', id })} onAdd={layout => dispatch({ type: 'addSlide', layout })} onDuplicate={id => dispatch({ type: 'duplicateSlide', id })} onDelete={id => dispatch({ type: 'deleteSlide', id })} onMove={(id, to) => dispatch({ type: 'moveSlide', id, to })} /></div>
         <div {...panels.separator('left')} />
-        <div className="order-1 flex min-h-0 flex-col xl:order-none"><StageCanvas doc={state.doc} pageId={page.id} selectedId={state.selectedElementId} selectedIds={state.selectedIds} snap={snap} dispatch={dispatch} /></div>
+        <div className="order-1 flex min-h-0 flex-col xl:order-none">
+          <div className="sg-post-toolbar !m-0 mb-1 flex-wrap" aria-label="Canvas tools"><CommonDesignToolbar active={creative} onChange={setCreative}/><button type="button" onClick={selectSlide}>Slide properties</button><button type="button" onClick={()=>{setTextRoles(v=>!v);setTab('edit')}}>Change text</button>{(['text','image','shape'] as const).map(kind=><button key={kind} type="button" onClick={()=>dispatch({type:'addElement',kind})}>Add {kind}</button>)}</div>
+          {textRoles&&<TextRoleEditor doc={state.doc} page={page} onClose={()=>setTextRoles(false)} onApply={p=>{applyPage(p);setTextRoles(false)}}/>}
+          <StageCanvas {...COMMON_STAGE_SETTINGS} doc={state.doc} pageId={page.id} selectedId={state.selectedElementId} selectedIds={state.selectedIds} snap={snap} snapOptions={snapOptions} slideSelected={slideSelected&&!selection.length} aspectLocked={aspectLocked} dimensionsLocked={dimensionsLocked} onSelectSlide={selectSlide} onSelectObject={()=>{setSlideSelected(false);setTab('edit')}} onMeasure={v=>{measured.current=v;const b=state.selectedElementId?v[state.selectedElementId]:undefined;setBounds(old=>JSON.stringify(old)===JSON.stringify(b)?old:b)}} activeDesignTool={creative} defaultColorMode="element" onCloseDesignTool={()=>setCreative(null)} dispatch={dispatch}/>
+        </div>
         <div {...panels.separator('right')} />
         <aside className="order-3 min-h-0 rounded-lg border border-border bg-card p-3 xl:h-full xl:overflow-y-auto" aria-label="Editor panels">
           <div role="tablist" aria-label="Panels" className="mb-3 flex gap-1 overflow-x-auto rounded-md bg-muted p-1">{tabBtn('edit', 'Edit')}{tabBtn('design', 'Design')}{tabBtn('format', 'Format')}{tabBtn('layers', 'Layers')}{tabBtn('brand', 'Brand')}{tabBtn('templates', 'Templates')}{tabBtn('animate', 'Animate')}{tabBtn('export', 'Export')}{tabBtn('file', 'File')}</div>
-          {tab === 'edit' && <Inspector doc={state.doc} page={page} selected={selected} selectedIds={state.selectedIds} swatches={kit ? kitSwatches(kit.kit) : []} kitFonts={kit ? kitFontFamilies(kit.kit) : []} dispatch={dispatch} />}
+          {tab==='edit'&&<div className="space-y-3">
+            <details className="rounded border border-border p-2 text-xs"><summary>Selection Pane</summary><LayersPanel professional slideSelected={slideSelected&&!selection.length} onSelectSlide={selectSlide} page={page} selectedId={state.selectedElementId} selectedIds={state.selectedIds} dispatch={dispatch}/></details>
+            <details className="rounded border border-border p-2 text-xs"><summary>Snapping</summary>{([['edges','Slide edges'],['centre','Slide centre'],['objects','Other objects'],['grid','Grid (5%)']] as const).map(([k,label])=><label key={k} className="block"><input type="checkbox" checked={snapOptions[k]} onChange={e=>setSnapOptions(v=>({...v,[k]:e.target.checked}))}/> {label}</label>)}<small>Hold Alt to bypass</small></details>
+            {selection.length>0&&<div className="flex flex-wrap gap-2 text-xs"><label><input type="checkbox" checked={aspectLocked} disabled={selection.some(e=>e.type==='group')} onChange={e=>dispatch({type:'updateSelected',patch:{maintainAspectRatio:e.target.checked}})}/> Maintain aspect ratio</label><label><input type="checkbox" checked={selection.every(e=>!!e.dimensionsLocked)} onChange={e=>dispatch({type:'updateSelected',patch:{dimensionsLocked:e.target.checked}})}/> Lock dimensions</label></div>}
+            {picture?<><div className="sg-post-property-actions">{(['image','crop','position','effects'] as const).map(p=><button key={p} type="button" aria-pressed={imagePanel===p} onClick={()=>setImagePanel(p)}>{p==='image'?'Image':p==='crop'?'Crop & flip':p==='position'?'Position':'Effects'}</button>)}</div><PostImageProperties aspectLocked={aspectLocked} dimensionsLocked={dimensionsLocked} key={picture.id} image={picture} panel={imagePanel} update={patchImage} replace={img=>patchImage(imageReplacement(img))} addText={()=>dispatch({type:'addElement',kind:'text'})} remove={()=>dispatch({type:'deleteSelected'})} order={move=>dispatch({type:'layer',id:picture.id,move})}/><details><summary>Advanced image properties</summary>{inspector}</details></>:inspector}
+            {selected?.type==='text'&&<details><summary>Typography combinations</summary><FontCombinationPicker doc={state.doc} page={page} onApply={applyPage}/></details>}
+            {selection.length<2&&<DesignScopePanel key={page.id+':'+(selected?.id??'background')} doc={state.doc} pageId={page.id} element={selected} tokens={tokens} onApply={doc=>dispatch({type:'commitDoc',doc,activeSlideId:page.id,selectIds:state.selectedIds})}/>}
+          </div>}
           {tab === 'design' && <DesignPanel doc={state.doc} page={page} theme={themeById(state.themeId)} selectedIds={state.selectedIds} dispatch={dispatch} libraryStore={libraryStore} />}
           {tab === 'format' && <FormatPanel key={`${state.doc.format.width}x${state.doc.format.height}`} doc={state.doc} dispatch={dispatch} />}
-          {tab === 'layers' && <LayersPanel page={page} selectedId={state.selectedElementId} selectedIds={state.selectedIds} dispatch={dispatch} />}
+          {tab === 'layers' && <LayersPanel professional slideSelected={slideSelected&&!selection.length} onSelectSlide={selectSlide} page={page} selectedId={state.selectedElementId} selectedIds={state.selectedIds} dispatch={dispatch} />}
           {tab === 'brand' && (
             <BrandPanel kit={kit} missingKitId={missingKit} kits={kits} error={kitError} busy={kitBusy} report={report} onChooseKit={id => void chooseKit(id)} onApply={applyKit} onDetach={() => void chooseKit(null)} onManage={onManageKits}
               onAddLogo={l => dispatch({ type: 'addPrepared', element: makeBrandLogo(l) })} onAddName={n => dispatch({ type: 'addPrepared', element: makeBrandName(n, state.doc.format, themeById(state.themeId)) })} />
           )}
           {tab === 'templates' && (
-            <TemplatesPanel templates={templates} error={tplError} message={tplMessage} busy={tplBusy}
+            <><details className="mb-3 rounded border border-border p-2"><summary className="text-sm font-semibold">Post Creator design templates</summary><div className="grid grid-cols-2 gap-2 pt-2">{builtinPreviews.map(t=><div key={t.id} className="rounded border border-border p-1 text-xs"><SlideView doc={{...state.doc,pages:[t.page]}} pageId={t.page.id}/><strong className="block">{t.name}</strong><button type="button" className="block underline" disabled={state.doc.pages.length>=(limitsFor(state.doc.format.platformKey,state.doc.format.formatKey).maxSlides??300)} onClick={()=>{const newPage=illustratedPage(t.id,state.doc.format);dispatch({type:'commitDoc',doc:insertSlide(state.doc,newPage,activeIndex+1),activeSlideId:newPage.id})}}>Insert as new slide</button><button type="button" className="block underline" onClick={()=>{if(window.confirm('Replace the active slide design and its content with this editable template? This keeps the slide ID and can be undone.'))applyPage(illustratedPage(t.id,state.doc.format))}}>Replace this slide</button></div>)}</div></details><TemplatesPanel templates={templates} error={tplError} message={tplMessage} busy={tplBusy}
               onSave={(scope, name, description) => void tplRun(async () => { await templateStore.create({ name, description, kind: scope === 'slide' ? 'layout' : 'carousel', document: scopeDoc(scope), brandKitId: linkedKit }); await loadTemplates(); return `Saved the template "${name}".` })}
               onApply={(id, mode: InsertMode) => void tplRun(async () => { const t = await templateStore.get(id); const r = applyTemplateSlides(state.doc, t, mode, state.activeSlideId); dispatch({ type: 'commitDoc', doc: r.doc, activeSlideId: r.slideIds[0] }); return r.formatDiffers ? `Added ${r.slideIds.length} slide${r.slideIds.length === 1 ? '' : 's'}. The template was made for a different shape, so check the layout.` : `Added ${r.slideIds.length} slide${r.slideIds.length === 1 ? '' : 's'} from "${t.name}".` })}
               onDuplicate={id => void tplRun(async () => { await templateStore.duplicate(id); await loadTemplates(); return 'Duplicated.' })}
               onRename={(id, name) => void tplRun(async () => { await templateStore.update(id, { name }); await loadTemplates(); return 'Renamed.' })}
               onUpdateFrom={(id, scope) => void tplRun(async () => { await templateStore.update(id, { document: scopeDoc(scope) }); await loadTemplates(); return 'Template updated.' })}
-              onDelete={id => void tplRun(async () => { await templateStore.remove(id); await loadTemplates(); return 'Deleted.' })} />
+              onDelete={id => void tplRun(async () => { await templateStore.remove(id); await loadTemplates(); return 'Deleted.' })} /></>
           )}
           {tab === 'animate' && <AnimatePanel doc={state.doc} page={page} pageIndex={activeIndex} selected={state.selectedIds.length === 1 ? selected : undefined} dispatch={dispatch} videoSink={videoSink} />}
           {tab === 'export' && <ExportPanel doc={state.doc} activeIndex={activeIndex} />}

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { getMediaToken, isMediaUrl, mediaTokenSecondsLeft, setMediaToken, stripMediaToken, withMediaToken } from './mediaAccess'
+import { getMediaToken, isMediaUrl, mediaTokenSecondsLeft, setMediaToken, stripMediaToken, withMediaToken, resolveUploadedMediaUrl } from './mediaAccess'
 
 afterEach(() => setMediaToken(null))
 
@@ -46,5 +46,13 @@ describe('token lifetime', () => {
     setMediaToken(null)
     expect(getMediaToken()).toBeNull()
     expect(mediaTokenSecondsLeft()).toBe(0)
+  })
+})
+
+describe('relative saved upload paths',()=>{
+  it('uses the API origin for a stored Brand Kit logo but leaves bundled artwork and external URL alone',()=>{
+    expect(resolveUploadedMediaUrl('/uploads/9/logo.png?mt=OLD','https://api.example.test/')).toBe('https://api.example.test/uploads/9/logo.png?mt=OLD')
+    expect(resolveUploadedMediaUrl('/post-creator-v2/art/gold-tree.svg','https://api.example.test/')).toBe('/post-creator-v2/art/gold-tree.svg')
+    expect(resolveUploadedMediaUrl('https://cdn.example.test/logo.png','https://api.example.test/')).toBe('https://cdn.example.test/logo.png')
   })
 })
