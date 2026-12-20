@@ -37,8 +37,9 @@ def test_one_structured_gemini_request_and_slide_revision(enabled, monkeypatch, 
         assert "authorization" not in req.headers
         payload = json.loads(req.content)
         assert payload["contents"][0]["parts"][0]["text"] == context
-        assert payload["generationConfig"]["responseJsonSchema"]["properties"] == {"text": {"type": "string"}}
-        return httpx.Response(200,json={"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":json.dumps({"text": json.dumps(output)})}]}}]})
+        assert payload["generationConfig"]["responseMimeType"] == "application/json"
+        assert "responseJsonSchema" not in payload["generationConfig"]
+        return httpx.Response(200,json={"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":json.dumps(output)}]}}]})
     monkeypatch.setattr(story.httpx,"AsyncClient",lambda **kw: actual(transport=httpx.MockTransport(handler),**kw))
     monkeypatch.setattr(ai,"create_plan",AsyncMock(side_effect=AssertionError("No paid text fallback")))
     result=asyncio.run(story.generate(story.StoryboardRequest(context=context,max_slides=20,selected_slide=selected)))
