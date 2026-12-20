@@ -1,4 +1,5 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+@import './styles/ui-theme.css';
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -18,9 +19,6 @@
   --brand-header-text: var(--cream);
   --brand-accent: var(--gold);
   --brand-accent-text: var(--green);
-  --danger: #E74C3C;
-  --success: #2ecc71;
-
   /* Spacing scale — 4px base */
   --space-1: 4px;
   --space-2: 8px;
@@ -29,78 +27,7 @@
   --space-6: 24px;
   --space-8: 32px;
 
-  /* shadcn/ui tokens — HSL triplets, Social Genius palette (light) */
-  --background: 42 32% 95%;        /* ivory/cream */
-  --foreground: 150 4% 15%;        /* near-charcoal */
-  --card: 0 0% 100%;
-  --card-foreground: 150 4% 15%;
-  --popover: 0 0% 100%;
-  --popover-foreground: 150 4% 15%;
-  --primary: 152 34% 17%;          /* forest green */
-  --primary-foreground: 42 32% 95%;
-  --secondary: 42 20% 90%;
-  --secondary-foreground: 152 34% 17%;
-  --muted: 42 20% 91%;
-  --muted-foreground: 150 5% 40%;
-  --accent: 83 62% 55%;            /* lime */
-  --accent-foreground: 152 34% 12%;
-  --destructive: 6 78% 57%;
-  --destructive-foreground: 42 32% 97%;
-  --success: 152 55% 38%;
-  --warning: 38 90% 51%;
-  --border: 40 20% 87%;
-  --input: 40 20% 87%;
-  --ring: 152 34% 17%;
   --radius: 10px;
-}
-
-/* Light theme (default) — light canvas/panels, dark text */
-:root[data-theme='light'] {
-  --canvas-bg: #E9E4D8;
-  --canvas-surface: #D9D2C0;
-  --panel-bg: #FFFFFF;
-  --panel-surface: #FAFAF8;
-  --input-bg: #FFFFFF;
-  --border: #E8E3D8;
-  --text-primary: #1A1A1A;
-  --text-secondary: #666666;
-  --text-tertiary: #999999;
-}
-
-/* Dark theme — dark canvas/panels, light text */
-:root[data-theme='dark'] {
-  --canvas-bg: #101010;
-  --canvas-surface: #262626;
-  --panel-bg: #1C1C1E;
-  --panel-surface: #242426;
-  --input-bg: #2A2A2C;
-  --border: #3A3A3C;
-  --text-primary: #F0EDE6;
-  --text-secondary: #ADADB0;
-  --text-tertiary: #79797C;
-
-  /* shadcn/ui tokens (dark) */
-  --background: 150 8% 8%;
-  --foreground: 42 20% 93%;
-  --card: 150 6% 11%;
-  --card-foreground: 42 20% 93%;
-  --popover: 150 6% 11%;
-  --popover-foreground: 42 20% 93%;
-  --primary: 83 62% 55%;           /* lime pops on dark */
-  --primary-foreground: 152 34% 10%;
-  --secondary: 150 6% 16%;
-  --secondary-foreground: 42 20% 93%;
-  --muted: 150 6% 15%;
-  --muted-foreground: 150 5% 62%;
-  --accent: 152 34% 30%;
-  --accent-foreground: 42 20% 95%;
-  --destructive: 6 70% 55%;
-  --destructive-foreground: 42 20% 95%;
-  --success: 152 50% 45%;
-  --warning: 38 90% 55%;
-  --border: 150 6% 20%;
-  --input: 150 6% 20%;
-  --ring: 83 62% 55%;
 }
 
 html, body, #root {
@@ -120,20 +47,24 @@ body {
 a { color: inherit; }
 
 input, textarea, button, select { font-family: inherit; }
+/* Native placeholders inherit the explicitly paired input foreground. This avoids
+   the browser default translucent grey on fixed-light legacy controls. */
+input::placeholder, textarea::placeholder { color: inherit; opacity: 1; }
+
 
 :focus-visible {
-  outline: 2px solid #C89A2E;
+  outline: 2px solid var(--ui-focus);
   outline-offset: 2px;
 }
 
 /* Scrollbars */
 ::-webkit-scrollbar { width: 5px; height: 5px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.2); border-radius: 3px; }
-::-webkit-scrollbar-thumb:hover { background: rgba(0,0,0,0.35); }
+::-webkit-scrollbar-thumb { background: var(--ui-control-border); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--ui-focus); }
 
 /* Range inputs */
-input[type="range"] { accent-color: #1E3D2A; }
+input[type="range"] { accent-color: hsl(var(--primary)); }
 
 /* Chat typing bounce */
 @keyframes bounce {

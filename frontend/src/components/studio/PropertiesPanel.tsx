@@ -344,12 +344,12 @@ function Slider({ label, value, min, max, onChange }: {
 
 const s: Record<string, CSSProperties> = {
   panel: {
-    background: 'var(--panel-bg)', borderLeft: '1px solid var(--border)',
+    background: 'var(--panel-bg)', borderLeft: '1px solid var(--ui-border)',
     display: 'flex', flexDirection: 'column', overflow: 'hidden', flexShrink: 0,
   },
   tabs: {
     display: 'flex', alignItems: 'center', gap: 20,
-    padding: '0 18px', borderBottom: '1px solid var(--border)', flexShrink: 0, height: 44,
+    padding: '0 18px', borderBottom: '1px solid var(--ui-border)', flexShrink: 0, height: 44,
   },
   deselectBtn: {
     marginLeft: 'auto', background: 'none', border: 'none', fontSize: 13, cursor: 'pointer',
@@ -382,7 +382,7 @@ const s: Record<string, CSSProperties> = {
 
   textarea: { width: '100%', resize: 'vertical', boxSizing: 'border-box', height: 'auto', minHeight: 60 },
   numInput: { width: '100%', boxSizing: 'border-box' },
-  colorPicker: { width: '100%', height: 34, border: '1px solid var(--border)', borderRadius: 6, padding: 1, cursor: 'pointer', background: 'var(--input-bg)' },
+  colorPicker: { width: '100%', height: 34, border: '1px solid var(--ui-border)', borderRadius: 6, padding: 1, cursor: 'pointer', background: 'var(--input-bg)' },
   select: { width: '100%' },
 
   chipRow: { display: 'flex', flexWrap: 'wrap', gap: 6 },

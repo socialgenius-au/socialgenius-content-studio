@@ -252,7 +252,7 @@ export default function JobPlanner() {
 
 const s: Record<string, CSSProperties> = {
   pageTitle: { margin: '0 0 6px', fontSize: 28, fontWeight: 800, color: '#1E3D2A', letterSpacing: '-0.5px' },
-  pageSub:   { margin: '0 0 28px', color: '#888', fontSize: 14, lineHeight: 1.5 },
+  pageSub:   { margin: '0 0 28px', color: 'var(--text-secondary)', fontSize: 14, lineHeight: 1.5 },
   panel: {
     background: '#fff',
     borderRadius: 12,
@@ -266,7 +266,7 @@ const s: Record<string, CSSProperties> = {
   select:   { flex: 1, padding: '11px 14px', border: '2px solid #e8e3d8', borderRadius: 8, fontSize: 14, outline: 'none', color: '#1a1a1a', background: '#faf9f5', cursor: 'pointer', appearance: 'auto' },
   textarea: { padding: '12px 14px', border: '2px solid #e8e3d8', borderRadius: 8, fontSize: 14, outline: 'none', resize: 'vertical', lineHeight: 1.65, color: '#1a1a1a', background: '#faf9f5', fontFamily: 'inherit' },
   brandSelector: { display: 'flex', gap: 8, alignItems: 'center' },
-  brandHint: { margin: '-4px 0 0', fontSize: 12, color: '#888', fontStyle: 'italic' },
+  brandHint: { margin: '-4px 0 0', fontSize: 12, color: 'var(--text-secondary)', fontStyle: 'italic' },
   brandBadge: { display: 'inline-flex', alignItems: 'center', gap: 6, background: '#F5F0E8', border: '1px solid #e0d9cc', borderRadius: 6, padding: '4px 10px', fontSize: 12, fontWeight: 700, color: '#1E3D2A', marginBottom: 10 },
   colorPips: { display: 'flex', gap: 4, alignItems: 'center', flexShrink: 0 },
   colorPip:  { display: 'inline-block', width: 14, height: 14, borderRadius: '50%', border: '1.5px solid rgba(0,0,0,0.12)' },
@@ -280,7 +280,7 @@ const s: Record<string, CSSProperties> = {
     background: '#faf9f5',
   },
   dropzoneOver: { borderColor: '#C89A2E', background: '#fdf8ee' },
-  dropzoneHint: { color: '#bbb', fontSize: 13 },
+  dropzoneHint: { color: 'var(--text-secondary)', fontSize: 13 },
   fileName:     { color: '#1E3D2A', fontWeight: 600, fontSize: 13 },
   error:        { margin: 0, color: '#c0392b', fontSize: 13 },
   submitBtn: {
@@ -323,7 +323,7 @@ const s: Record<string, CSSProperties> = {
   stepAction: { fontSize: 14, color: '#1E3D2A', fontWeight: 700 },
   toolBadge:  { background: '#C89A2E', color: '#fff', padding: '2px 8px', borderRadius: 4, fontSize: 10, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 0.5, whiteSpace: 'nowrap' },
   stepDesc:   { margin: '0 0 4px', fontSize: 13, color: '#555', lineHeight: 1.55 },
-  stepTime:   { fontSize: 11, color: '#bbb' },
+  stepTime:   { fontSize: 11, color: 'var(--text-secondary)' },
   doneBtn: {
     width: '100%',
     padding: '13px',

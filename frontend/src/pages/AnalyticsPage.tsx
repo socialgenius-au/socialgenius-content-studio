@@ -171,7 +171,7 @@ export default function AnalyticsPage() {
                     <p className="text-xs font-semibold text-foreground">{item.title}</p>
                     <p className="mt-0.5 text-[11px] text-muted-foreground">{item.detail}</p>
                     {item.performanceEvidence && (
-                      <p className="mt-1 text-[11px] font-medium text-sg-forest dark:text-sg-lime">Estimated impact: {item.performanceEvidence}</p>
+                      <p className="mt-1 text-[11px] font-medium text-success">Estimated impact: {item.performanceEvidence}</p>
                     )}
                   </div>
                 ))
@@ -193,7 +193,7 @@ export default function AnalyticsPage() {
                     <p className="text-xs font-semibold text-foreground">{item.title}</p>
                     <p className="mt-0.5 text-[11px] text-muted-foreground">{item.detail}</p>
                     {item.performanceEvidence && (
-                      <p className="mt-1 text-[11px] font-medium text-sg-forest dark:text-sg-lime">Estimated impact: {item.performanceEvidence}</p>
+                      <p className="mt-1 text-[11px] font-medium text-success">Estimated impact: {item.performanceEvidence}</p>
                     )}
                   </div>
                 ))

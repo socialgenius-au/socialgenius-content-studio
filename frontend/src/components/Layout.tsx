@@ -15,7 +15,7 @@ export default function Layout({ children }: { children: ReactNode }) {
   const isActive = (path: string) => location.pathname === path
 
   return (
-    <div style={s.root}>
+    <div className="sg-ui-light" style={s.root}>
       <nav style={s.nav}>
         <Link to="/dashboard" style={s.brand}>
           <span style={s.brandName}>SocialGenius</span>
@@ -47,7 +47,7 @@ export default function Layout({ children }: { children: ReactNode }) {
 }
 
 const s: Record<string, CSSProperties> = {
-  root: { minHeight: '100vh', background: '#F5F0E8', fontFamily: "'Inter', system-ui, sans-serif" },
+  root: { minHeight: '100vh', background: 'hsl(var(--background))', color: 'hsl(var(--foreground))', fontFamily: "'Inter', system-ui, sans-serif" },
   nav: {
     display: 'flex',
     alignItems: 'center',

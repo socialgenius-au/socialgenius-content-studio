@@ -210,7 +210,7 @@ const s: Record<string, CSSProperties> = {
   root: {},
   addRow: { display: 'flex', gap: 'var(--space-2)', marginBottom: 'var(--space-3)' },
   textInput: {
-    flex: 1, padding: 'var(--space-2) var(--space-3)', border: '1px solid var(--border)', borderRadius: 6,
+    flex: 1, padding: 'var(--space-2) var(--space-3)', border: '1px solid var(--ui-border)', borderRadius: 6,
     fontSize: 13, outline: 'none', background: 'var(--input-bg)', color: 'var(--text-primary)',
   },
   addBtn: {
@@ -220,16 +220,16 @@ const s: Record<string, CSSProperties> = {
   empty: { color: 'var(--text-tertiary)', fontSize: 12, textAlign: 'center', padding: 'var(--space-3) 0' },
   list: { display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' },
 
-  card: { border: '1px solid var(--border)', borderRadius: 8, overflow: 'hidden', background: 'var(--panel-surface)' },
+  card: { border: '1px solid var(--ui-border)', borderRadius: 8, overflow: 'hidden', background: 'var(--panel-surface)' },
   cardHeader: {
     display: 'flex', alignItems: 'center', padding: 'var(--space-2) var(--space-3)',
-    cursor: 'pointer', background: 'var(--panel-bg)', borderBottom: '1px solid var(--border)', gap: 'var(--space-2)',
+    cursor: 'pointer', background: 'var(--panel-bg)', borderBottom: '1px solid var(--ui-border)', gap: 'var(--space-2)',
   },
   previewText: { flex: 1, fontSize: 12, fontWeight: 600, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
   removeBtn: { background: 'none', border: 'none', color: 'var(--danger)', fontSize: 16, cursor: 'pointer' },
   cardBody: { padding: 'var(--space-3) var(--space-3)' },
   textarea: {
-    width: '100%', padding: 'var(--space-2) var(--space-2)', border: '1px solid var(--border)', borderRadius: 5,
+    width: '100%', padding: 'var(--space-2) var(--space-2)', border: '1px solid var(--ui-border)', borderRadius: 5,
     fontSize: 12, resize: 'vertical', fontFamily: 'inherit', boxSizing: 'border-box',
     marginBottom: 'var(--space-2)', background: 'var(--input-bg)', color: 'var(--text-primary)',
   },
@@ -237,19 +237,19 @@ const s: Record<string, CSSProperties> = {
   sectionTitle: { fontSize: 10, fontWeight: 800, color: 'var(--brand-accent)', textTransform: 'uppercase', letterSpacing: 0.8, margin: 'var(--space-2) 0 var(--space-1)' },
   row: { display: 'flex', alignItems: 'center', gap: 'var(--space-2)', marginBottom: 'var(--space-2)' },
   rowLabel: { fontSize: 11, color: 'var(--text-secondary)', width: 70, flexShrink: 0 },
-  select: { flex: 1, padding: 'var(--space-1) var(--space-2)', border: '1px solid var(--border)', borderRadius: 4, fontSize: 12, background: 'var(--input-bg)', color: 'var(--text-primary)' },
-  numInput: { width: 60, padding: '3px var(--space-2)', border: '1px solid var(--border)', borderRadius: 4, fontSize: 12, background: 'var(--input-bg)', color: 'var(--text-primary)' },
+  select: { flex: 1, padding: 'var(--space-1) var(--space-2)', border: '1px solid var(--ui-border)', borderRadius: 4, fontSize: 12, background: 'var(--input-bg)', color: 'var(--text-primary)' },
+  numInput: { width: 60, padding: '3px var(--space-2)', border: '1px solid var(--ui-border)', borderRadius: 4, fontSize: 12, background: 'var(--input-bg)', color: 'var(--text-primary)' },
   toggleRow: { display: 'flex', gap: 3 },
   fmtBtn: {
-    width: 26, height: 26, border: '1px solid var(--border)', borderRadius: 4,
+    width: 26, height: 26, border: '1px solid var(--ui-border)', borderRadius: 4,
     background: 'var(--input-bg)', color: 'var(--text-primary)', cursor: 'pointer', fontSize: 12, fontWeight: 700,
   },
   fmtBtnActive: { background: 'var(--brand-header)', color: 'var(--brand-header-text)', borderColor: 'var(--brand-header)' },
-  colorPicker: { width: 30, height: 24, border: '1px solid var(--border)', borderRadius: 3, padding: 1, cursor: 'pointer' },
+  colorPicker: { width: 30, height: 24, border: '1px solid var(--ui-border)', borderRadius: 3, padding: 1, cursor: 'pointer' },
   colorHex: { fontSize: 11, color: 'var(--text-secondary)', fontFamily: 'monospace' },
   slider: { flex: 1, accentColor: 'var(--brand-header)' },
 
   chipRow: { display: 'flex', flexWrap: 'wrap', gap: 'var(--space-1)', marginBottom: 'var(--space-1)' },
-  chip: { padding: '3px var(--space-2)', border: '1px solid var(--border)', borderRadius: 10, fontSize: 10, cursor: 'pointer', background: 'var(--input-bg)', color: 'var(--text-secondary)' },
+  chip: { padding: '3px var(--space-2)', border: '1px solid var(--ui-border)', borderRadius: 10, fontSize: 10, cursor: 'pointer', background: 'var(--input-bg)', color: 'var(--text-secondary)' },
   chipActive: { background: 'var(--brand-header)', color: 'var(--brand-header-text)', borderColor: 'var(--brand-header)' },
 }

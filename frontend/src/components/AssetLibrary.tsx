@@ -127,7 +127,7 @@ export default function AssetLibrary() {
       </div>
 
       {loading ? (
-        <p style={{ color: '#888' }}>Loading…</p>
+        <p style={{ color: 'var(--text-secondary)' }}>Loading…</p>
       ) : assets.length === 0 ? (
         <div style={s.empty}>
           <p style={s.emptyText}>No {filter === 'all' ? '' : filter + ' '}assets yet.</p>
@@ -222,7 +222,7 @@ export default function AssetLibrary() {
 const s: Record<string, CSSProperties> = {
   header:        { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 24 },
   title:         { margin: 0, fontSize: 28, fontWeight: 800, color: '#1E3D2A', letterSpacing: '-0.5px' },
-  sub:           { margin: '6px 0 0', color: '#888', fontSize: 14 },
+  sub:           { margin: '6px 0 0', color: 'var(--text-secondary)', fontSize: 14 },
   headerActions: { display: 'flex', gap: 12, alignItems: 'center' },
   zipBtn: {
     padding: '10px 20px',
@@ -240,7 +240,7 @@ const s: Record<string, CSSProperties> = {
     border: '2px solid #e8e3d8',
     borderRadius: 20,
     background: '#fff',
-    color: '#888',
+    color: 'var(--text-secondary)',
     fontSize: 13,
     fontWeight: 600,
     cursor: 'pointer',
@@ -248,10 +248,10 @@ const s: Record<string, CSSProperties> = {
   tabActive: { borderColor: '#1E3D2A', background: '#1E3D2A', color: '#F5F0E8' },
   empty:    { textAlign: 'center', padding: '80px 0' },
   emptyText:{ fontSize: 16, fontWeight: 600, color: '#555', margin: '0 0 8px' },
-  emptyHint:{ fontSize: 14, color: '#aaa', margin: 0 },
+  emptyHint:{ fontSize: 14, color: 'var(--text-secondary)', margin: 0 },
   selectBar:     { display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16 },
   checkLabel:    { display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, color: '#555', cursor: 'pointer' },
-  selectedCount: { fontSize: 13, color: '#C89A2E', fontWeight: 700 },
+  selectedCount: { fontSize: 13, color: 'hsl(var(--primary))', fontWeight: 700 },
   grid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 16 },
   card: {
     background: '#fff',
@@ -276,7 +276,7 @@ const s: Record<string, CSSProperties> = {
   previewIcon: { fontSize: 40 },
   cardBody:    { padding: '12px 14px 14px' },
   filename:    { margin: '0 0 6px', fontSize: 12, fontWeight: 700, color: '#1E3D2A', lineHeight: 1.4 },
-  meta:        { margin: '0 0 12px', display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: '#aaa', flexWrap: 'wrap' },
+  meta:        { margin: '0 0 12px', display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: 'var(--text-secondary)', flexWrap: 'wrap' },
   typePill:    { padding: '1px 7px', borderRadius: 10, fontSize: 10, fontWeight: 700 },
   actions:     { display: 'flex', gap: 6 },
   dlBtn: {

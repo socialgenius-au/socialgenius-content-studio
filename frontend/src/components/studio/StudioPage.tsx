@@ -216,10 +216,10 @@ const s: Record<string, CSSProperties> = {
     background: 'var(--sg-bg-2)',
   },
   placeholderPanel: {
-    background: 'var(--panel-bg)', borderLeft: '1px solid var(--border)',
+    background: 'var(--panel-bg)', borderLeft: '1px solid var(--ui-border)',
     display: 'flex', flexDirection: 'column', overflow: 'hidden', flexShrink: 0,
   },
-  placeholderHeader: { height: 44, display: 'flex', alignItems: 'center', padding: '0 18px', borderBottom: '1px solid var(--border)' },
+  placeholderHeader: { height: 44, display: 'flex', alignItems: 'center', padding: '0 18px', borderBottom: '1px solid var(--ui-border)' },
   placeholderTitle: { fontSize: 14, fontWeight: 600, color: 'var(--text-primary)' },
   placeholderBody: { flex: 1, padding: 18 },
   placeholderText: { fontSize: 13, color: 'var(--text-tertiary)', lineHeight: 1.6 },

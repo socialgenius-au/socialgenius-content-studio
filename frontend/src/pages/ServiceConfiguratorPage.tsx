@@ -12,7 +12,6 @@ import { useClient } from '@/contexts/ClientContext'
 import { useAICompanionContext } from '@/contexts/AICompanionContext'
 import { useEntitlements } from '@/contexts/EntitlementContext'
 import type { ServiceEntitlement, ServiceFrequency } from '@/types/domain'
-import { cn } from '@/lib/utils'
 
 const FREQUENCIES: ServiceFrequency[] = ['weekly', 'fortnightly', 'monthly', 'quarterly', 'custom']
 const SERVICE_LEVELS: ServiceEntitlement['serviceLevel'][] = ['standard', 'priority', 'white_glove']
@@ -28,7 +27,7 @@ function EntitlementRow({ entitlement, onChange }: { entitlement: ServiceEntitle
   const { enabled, quantity, frequency, serviceLevel, clientFacing } = entitlement
 
   return (
-    <Card className={cn('shadow-none transition-opacity', !enabled && 'opacity-50')}>
+    <Card className="shadow-none">
       <CardContent className="flex flex-col gap-3 p-4">
         <div className="flex items-center justify-between gap-3">
           <div className="flex flex-col">

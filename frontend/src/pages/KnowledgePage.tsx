@@ -109,7 +109,7 @@ export default function KnowledgePage() {
                 <span>Last validated: {item.lastValidated}</span>
               </div>
               {item.performanceEvidence && (
-                <p className="text-[11px] font-medium text-sg-forest dark:text-sg-lime">Performance evidence: {item.performanceEvidence}</p>
+                <p className="text-[11px] font-medium text-success">Performance evidence: {item.performanceEvidence}</p>
               )}
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2">
                 <StatusSelect item={item} onChange={status => setItemStatus(item.id, status)} />

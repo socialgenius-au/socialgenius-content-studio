@@ -155,7 +155,7 @@ const s: Record<string, CSSProperties> = {
   root: {},
   tabs: { display: 'flex', gap: 4, marginBottom: 10 },
   tab: {
-    flex: 1, padding: '6px', border: '1px solid var(--border)', borderRadius: 6,
+    flex: 1, padding: '6px', border: '1px solid var(--ui-border)', borderRadius: 6,
     fontSize: 12, fontWeight: 600, cursor: 'pointer', background: 'var(--input-bg)', color: 'var(--text-secondary)',
   },
   tabActive: { background: 'var(--brand-header)', color: 'var(--brand-header-text)', borderColor: 'var(--brand-header)' },
@@ -170,21 +170,21 @@ const s: Record<string, CSSProperties> = {
     color: '#e74c3c', fontSize: 11, cursor: 'pointer', fontWeight: 700,
   },
 
-  form: { background: 'var(--panel-surface)', border: '1px solid var(--border)', borderRadius: 8, padding: 12 },
+  form: { background: 'var(--panel-surface)', border: '1px solid var(--ui-border)', borderRadius: 8, padding: 12 },
   field: { marginBottom: 10 },
   label: { display: 'block', fontSize: 11, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 4 },
   input: {
-    width: '100%', padding: '6px 8px', border: '1px solid var(--border)', borderRadius: 5,
+    width: '100%', padding: '6px 8px', border: '1px solid var(--ui-border)', borderRadius: 5,
     fontSize: 12, boxSizing: 'border-box', background: 'var(--input-bg)', color: 'var(--text-primary)',
   },
   durationBtns: { display: 'flex', gap: 6 },
   durBtn: {
-    flex: 1, padding: '6px', border: '1px solid var(--border)', borderRadius: 5,
+    flex: 1, padding: '6px', border: '1px solid var(--ui-border)', borderRadius: 5,
     fontSize: 12, cursor: 'pointer', background: 'var(--input-bg)', color: 'var(--text-primary)',
   },
   durBtnActive: { background: 'var(--brand-header)', color: 'var(--brand-header-text)', borderColor: 'var(--brand-header)' },
   chipRow: { display: 'flex', flexWrap: 'wrap', gap: 4 },
-  chip: { padding: '3px 8px', border: '1px solid var(--border)', borderRadius: 10, fontSize: 11, cursor: 'pointer', background: 'var(--input-bg)', color: 'var(--text-secondary)' },
+  chip: { padding: '3px 8px', border: '1px solid var(--ui-border)', borderRadius: 10, fontSize: 11, cursor: 'pointer', background: 'var(--input-bg)', color: 'var(--text-secondary)' },
   chipActive: { background: 'var(--brand-header)', color: 'var(--brand-header-text)', borderColor: 'var(--brand-header)' },
 
   preview: { marginBottom: 10 },

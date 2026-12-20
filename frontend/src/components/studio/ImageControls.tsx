@@ -127,10 +127,10 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
 const s: Record<string, CSSProperties> = {
   root: { display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' },
   empty: { color: 'var(--text-tertiary)', fontSize: 12, textAlign: 'center', padding: 'var(--space-6) 0' },
-  card: { border: '1px solid var(--border)', borderRadius: 8, overflow: 'hidden', background: 'var(--panel-surface)' },
+  card: { border: '1px solid var(--ui-border)', borderRadius: 8, overflow: 'hidden', background: 'var(--panel-surface)' },
   cardHeader: {
     display: 'flex', alignItems: 'center', padding: 'var(--space-2) var(--space-3)',
-    cursor: 'pointer', background: 'var(--panel-bg)', borderBottom: '1px solid var(--border)', gap: 'var(--space-2)',
+    cursor: 'pointer', background: 'var(--panel-bg)', borderBottom: '1px solid var(--ui-border)', gap: 'var(--space-2)',
   },
   num: {
     width: 20, height: 20, borderRadius: '50%', background: 'var(--brand-accent)',
@@ -142,9 +142,9 @@ const s: Record<string, CSSProperties> = {
   cardBody: { padding: 'var(--space-3) var(--space-3)' },
   sectionTitle: { fontSize: 10, fontWeight: 800, color: 'var(--brand-accent)', textTransform: 'uppercase', letterSpacing: 0.8, margin: 'var(--space-2) 0 var(--space-1)' },
   chipRow: { display: 'flex', flexWrap: 'wrap', gap: 'var(--space-1)', marginBottom: 'var(--space-2)' },
-  chip: { padding: '3px var(--space-2)', border: '1px solid var(--border)', borderRadius: 10, fontSize: 10, cursor: 'pointer', background: 'var(--input-bg)', color: 'var(--text-secondary)' },
+  chip: { padding: '3px var(--space-2)', border: '1px solid var(--ui-border)', borderRadius: 10, fontSize: 10, cursor: 'pointer', background: 'var(--input-bg)', color: 'var(--text-secondary)' },
   chipActive: { background: 'var(--brand-header)', color: 'var(--brand-header-text)', borderColor: 'var(--brand-header)' },
   row: { display: 'flex', alignItems: 'center', gap: 'var(--space-2)' },
   rowLabel: { fontSize: 11, color: 'var(--text-secondary)', flex: 1 },
-  numInput: { width: 60, padding: '3px var(--space-2)', border: '1px solid var(--border)', borderRadius: 4, fontSize: 12, background: 'var(--input-bg)', color: 'var(--text-primary)' },
+  numInput: { width: 60, padding: '3px var(--space-2)', border: '1px solid var(--ui-border)', borderRadius: 4, fontSize: 12, background: 'var(--input-bg)', color: 'var(--text-primary)' },
 }

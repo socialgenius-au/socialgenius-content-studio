@@ -1,0 +1,47 @@
+name: UI theme and contrast acceptance
+on:
+  push:
+    branches: [feature/content-studio-ui-v3]
+    paths: ['frontend/**', 'ui-v3/**', 'scripts/**', 'docs/ui-theme-legacy-colours.json', '.github/workflows/ui-theme-acceptance.yml']
+  pull_request:
+    branches: [main]
+    paths: ['frontend/**', 'ui-v3/**', 'scripts/**', 'docs/ui-theme-legacy-colours.json', '.github/workflows/ui-theme-acceptance.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  theme:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: node scripts/check_ui_theme.cjs && node scripts/sync_ui_v3_theme.cjs --check
+      - name: Theme token contract and shared design engine
+        working-directory: frontend
+        run: |
+          npm ci
+          npx vitest run src/styles/uiTheme.test.ts src/components/common-design/capabilities.test.tsx src/pages/carousel-creator/designScope.test.ts
+          npm run build
+          npm install --no-save --package-lock=false playwright
+          npx playwright install --with-deps chromium
+      - name: Actual editor and rendered route contrast checks (isolated mocked APIs)
+        env:
+          PLAYWRIGHT_MODULE: ${{ github.workspace }}/frontend/node_modules/playwright
+          CC01_LOCAL_DIST: ${{ github.workspace }}/frontend/dist
+          CC01_ACCEPTANCE: '1'
+          UI01_AUDIT: after
+          UI01_STRICT: '1'
+          UI01_EVIDENCE_DIR: /tmp/ui01-evidence
+        run: |
+          node scripts/sr14_browser_acceptance.cjs
+          node scripts/ui_theme_route_audit.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-contrast-evidence
+          path: /tmp/ui01-evidence

@@ -1,3 +1,4 @@
+import { contrastTextOnSwatch } from '@/styles/uiContrast'
 import { ShowcaseMedia } from './StudioShowcase'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -103,7 +104,7 @@ body:has(.sg-portfolio-page) #root header{background:#15120e;border-color:#65502
               <CardHeader className="flex-row items-center gap-2.5 space-y-0">
                 <div
                   className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-sm font-bold text-white"
-                  style={{ background: c.color }}
+                  style={{ background: c.color, color: contrastTextOnSwatch(c.color) }}
                 >
                   {c.logoInitial}
                 </div>

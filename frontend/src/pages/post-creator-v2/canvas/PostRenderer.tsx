@@ -264,7 +264,7 @@ export default function PostRenderer({ document: doc, brandTokens, pageId, resol
   const elements=page.elements.map(el=>renderElement(el,brandTokens,resolveUrl,timeMs,depth))
   return (
     <div ref={ref}
-      data-testid="pcv2-post-page"
+      data-testid="pcv2-post-page" data-ui-artwork
       data-document-id={doc.id}
       data-page-id={page.id}
       data-page-count={doc.pages.length}

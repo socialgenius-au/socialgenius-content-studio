@@ -67,7 +67,7 @@ export default function BrandForm() {
     }
   }
 
-  if (loading) return <p style={{ color: '#888', padding: 48 }}>Loading…</p>
+  if (loading) return <p style={{ color: 'var(--text-secondary)', padding: 48 }}>Loading…</p>
 
   return (
     <div style={{ maxWidth: 640 }}>
@@ -136,14 +136,14 @@ const s: Record<string, CSSProperties> = {
   title:       { margin: '0 0 28px', fontSize: 26, fontWeight: 800, color: '#1E3D2A' },
   form:        { display: 'flex', flexDirection: 'column', gap: 18, background: '#fff', padding: 32, borderRadius: 12, boxShadow: '0 2px 10px rgba(0,0,0,0.06)', border: '1px solid #ede9e0' },
   label:       { fontSize: 13, fontWeight: 700, color: '#1E3D2A', marginBottom: -10 },
-  subLabel:    { margin: '0 0 6px', fontSize: 12, color: '#888' },
+  subLabel:    { margin: '0 0 6px', fontSize: 12, color: 'var(--text-secondary)' },
   input:       { padding: '11px 14px', border: '2px solid #e8e3d8', borderRadius: 8, fontSize: 14, outline: 'none', background: '#faf9f5', color: '#1a1a1a' },
   textarea:    { padding: '11px 14px', border: '2px solid #e8e3d8', borderRadius: 8, fontSize: 14, outline: 'none', resize: 'vertical', lineHeight: 1.6, fontFamily: 'inherit', background: '#faf9f5', color: '#1a1a1a' },
   colorRow:    { display: 'flex', gap: 16, flexWrap: 'wrap' },
   colorItem:   { display: 'flex', alignItems: 'center', gap: 10 },
   colorPicker: { width: 44, height: 44, border: 'none', borderRadius: 8, cursor: 'pointer', padding: 2, background: 'transparent' },
   colorLabel:  { margin: 0, fontSize: 12, fontWeight: 600, color: '#555', textTransform: 'capitalize' },
-  colorHex:    { margin: '2px 0 0', fontSize: 11, color: '#aaa', fontFamily: 'monospace' },
+  colorHex:    { margin: '2px 0 0', fontSize: 11, color: 'var(--text-secondary)', fontFamily: 'monospace' },
   twoCol:      { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 },
   logoRow:     { display: 'flex', gap: 12, alignItems: 'center' },
   uploadLabel: { padding: '10px 18px', background: '#1E3D2A', color: '#F5F0E8', borderRadius: 6, fontSize: 13, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' },

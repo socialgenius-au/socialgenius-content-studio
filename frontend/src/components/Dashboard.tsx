@@ -51,7 +51,7 @@ export default function Dashboard() {
       </div>
 
       {loading ? (
-        <p style={{ color: '#888' }}>Loading…</p>
+        <p style={{ color: 'var(--text-secondary)' }}>Loading…</p>
       ) : jobs.length === 0 ? (
         <div style={s.empty}>
           <p style={{ fontSize: 18, fontWeight: 600, color: '#555', margin: '0 0 12px' }}>No jobs yet</p>
@@ -111,7 +111,7 @@ export default function Dashboard() {
 const s: Record<string, CSSProperties> = {
   header: { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 32 },
   title:  { margin: 0, fontSize: 28, color: '#1E3D2A', fontWeight: 800, letterSpacing: '-0.5px' },
-  sub:    { margin: '6px 0 0', color: '#888', fontSize: 14 },
+  sub:    { margin: '6px 0 0', color: 'var(--text-secondary)', fontSize: 14 },
   newBtn: {
     background: '#1E3D2A',
     color: '#F5F0E8',
@@ -123,7 +123,7 @@ const s: Record<string, CSSProperties> = {
     whiteSpace: 'nowrap',
   },
   empty:     { textAlign: 'center', padding: '96px 0' },
-  emptyLink: { color: '#C89A2E', textDecoration: 'none', fontWeight: 600, fontSize: 15 },
+  emptyLink: { color: 'hsl(var(--primary))', textDecoration: 'none', fontWeight: 600, fontSize: 15 },
   grid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 20 },
   card: {
     background: '#fff',
@@ -139,10 +139,10 @@ const s: Record<string, CSSProperties> = {
   cardContent:  { padding: 24 },
   cardTop:   { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
   status:    { color: '#fff', padding: '3px 10px', borderRadius: 20, fontSize: 11, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 0.5 },
-  date:      { color: '#aaa', fontSize: 12 },
+  date:      { color: 'var(--text-secondary)', fontSize: 12 },
   cardTitle: { margin: '0 0 10px', fontSize: 16, fontWeight: 700, color: '#1E3D2A', lineHeight: 1.3 },
   cardPrompt:{ margin: '0 0 14px', fontSize: 13, color: '#666', lineHeight: 1.6 },
   tags:      { display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 },
   tag:       { background: '#F5F0E8', color: '#1E3D2A', padding: '3px 9px', borderRadius: 4, fontSize: 11, fontWeight: 600 },
-  meta:      { margin: 0, fontSize: 12, color: '#bbb' },
+  meta:      { margin: 0, fontSize: 12, color: 'var(--text-secondary)' },
 }

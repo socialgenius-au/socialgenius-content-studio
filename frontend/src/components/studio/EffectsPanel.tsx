@@ -113,11 +113,11 @@ const s: Record<string, CSSProperties> = {
   section: { display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' },
   sectionTitle: { fontSize: 10, fontWeight: 800, color: 'var(--brand-accent)', textTransform: 'uppercase', letterSpacing: 0.8 },
 
-  card: { border: '1px solid var(--border)', borderRadius: 8, background: 'var(--panel-surface)', padding: 'var(--space-3)' },
+  card: { border: '1px solid var(--ui-border)', borderRadius: 8, background: 'var(--panel-surface)', padding: 'var(--space-3)' },
   clipName: { fontSize: 12, fontWeight: 700, color: 'var(--text-primary)', display: 'block', marginBottom: 'var(--space-2)' },
 
   row: { display: 'flex', alignItems: 'center', gap: 'var(--space-2)', marginBottom: 'var(--space-1)' },
   rowLabel: { fontSize: 11, color: 'var(--text-secondary)', width: 90, flexShrink: 0 },
-  select: { flex: 1, padding: 'var(--space-1) var(--space-2)', border: '1px solid var(--border)', borderRadius: 5, fontSize: 12, background: 'var(--input-bg)', color: 'var(--text-primary)' },
-  numInput: { width: 70, padding: '3px var(--space-2)', border: '1px solid var(--border)', borderRadius: 4, fontSize: 12, background: 'var(--input-bg)', color: 'var(--text-primary)' },
+  select: { flex: 1, padding: 'var(--space-1) var(--space-2)', border: '1px solid var(--ui-border)', borderRadius: 5, fontSize: 12, background: 'var(--input-bg)', color: 'var(--text-primary)' },
+  numInput: { width: 70, padding: '3px var(--space-2)', border: '1px solid var(--ui-border)', borderRadius: 4, fontSize: 12, background: 'var(--input-bg)', color: 'var(--text-primary)' },
 }

@@ -1,0 +1,228 @@
+/* UI-01: the sole semantic application palette. HSL channels are reserved for
+   Tailwind tokens. CSS colour aliases are explicitly named --ui-*.
+   Never use these tokens to replace user artwork or document colour values. */
+/* theme: light */
+:root, .sg-ui-light, .vsv2:not(.vsv2--dark) {
+  color-scheme: light;
+  --background: 36.92 39.39% 93.53%; /* #F5F0E8 */
+  --foreground: 100.00 4.00% 14.71%; /* #252724 */
+  --card: 0.00 0.00% 100.00%; /* #FFFFFF */
+  --popover: 0.00 0.00% 100.00%; /* #FFFFFF */
+  --primary: 143.23 34.07% 17.84%; /* #1E3D2A */
+  --primary-foreground: 0.00 0.00% 100.00%; /* #FFFFFF */
+  --secondary: 41.25 29.63% 89.41%; /* #ECE7DC */
+  --muted: 40.00 28.57% 91.76%; /* #F0ECE4 */
+  --muted-foreground: 90.00 3.53% 33.33%; /* #555852 */
+  --accent: 80.62 41.03% 84.71%; /* #DDE8C8 */
+  --accent-foreground: 100.71 32.56% 16.86%; /* #26391D */
+  --destructive: 0.00 60.98% 40.20%; /* #A52828 */
+  --destructive-foreground: 0.00 0.00% 100.00%; /* #FFFFFF */
+  --success: 145.45 48.53% 26.67%; /* #23653F */
+  --warning: 36.10 91.11% 26.47%; /* #815006 */
+  --border: 40.00 20.79% 80.20%; /* #D7D0C2 */
+  --input: 37.50 10.34% 45.49%; /* #807768 */
+  --ring: 41.25 100.00% 25.10%; /* #805800 */
+  --toolbar: 45.00 25.00% 96.86%; /* #F9F8F5 */
+  --toolbar-foreground: 100.00 4.00% 14.71%; /* #252724 */
+  --input-surface: 0.00 0.00% 100.00%; /* #FFFFFF */
+  --selected: 143.23 34.07% 17.84%; /* #1E3D2A */
+  --selected-foreground: 0.00 0.00% 100.00%; /* #FFFFFF */
+  --hover: 39.00 31.25% 87.45%; /* #E9E2D5 */
+  --hover-foreground: 100.00 4.00% 14.71%; /* #252724 */
+  --success-surface: 136.00 38.46% 92.35%; /* #E4F3E8 */
+  --warning-surface: 39.47 100.00% 92.55%; /* #FFF2D9 */
+  --error-surface: 5.45 84.62% 94.90%; /* #FDE9E7 */
+  --ui-canvas-surface: 43.20 24.75% 80.20%; /* #D9D2C0 */
+  --ui-canvas-bg: 42.35 27.87% 88.04%; /* #E9E4D8 */
+  --card-foreground: var(--foreground);
+  --popover-foreground: var(--foreground);
+  --secondary-foreground: var(--foreground);
+  --ui-border: hsl(var(--border));
+  --ui-control-border: hsl(var(--input));
+  --ui-success: hsl(var(--success));
+  --ui-warning: hsl(var(--warning));
+  --ui-danger: hsl(var(--destructive));
+  --ui-toolbar: hsl(var(--toolbar));
+  --ui-toolbar-text: hsl(var(--toolbar-foreground));
+  --ui-hover: hsl(var(--hover));
+  --ui-hover-text: hsl(var(--hover-foreground));
+  --ui-selected: hsl(var(--selected));
+  --ui-selected-text: hsl(var(--selected-foreground));
+  --ui-focus: hsl(var(--ring));
+  --ui-accent-text: hsl(var(--primary));
+  --ui-overlay: hsl(var(--background));
+  --panel-bg: hsl(var(--card));
+  --panel-surface: hsl(var(--muted));
+  --input-bg: hsl(var(--input-surface));
+  --text-primary: hsl(var(--foreground));
+  --text-secondary: hsl(var(--muted-foreground));
+  --text-tertiary: hsl(var(--muted-foreground));
+  --canvas-bg: hsl(var(--ui-canvas-bg));
+  --canvas-surface: hsl(var(--ui-canvas-surface));
+  --danger: hsl(var(--destructive));
+}
+
+/* theme: dark */
+:root[data-theme='dark'], .sg-ui-dark, .vsv2.vsv2--dark {
+  color-scheme: dark;
+  --background: 0.00 0.00% 6.27%; /* #101010 */
+  --foreground: 42.00 25.00% 92.16%; /* #F0EDE6 */
+  --card: 240.00 3.45% 11.37%; /* #1C1C1E */
+  --popover: 240.00 2.70% 14.51%; /* #242426 */
+  --primary: 40.00 73.71% 65.69%; /* #E8BD67 */
+  --primary-foreground: 34.29 41.18% 6.67%; /* #18120A */
+  --secondary: 240.00 3.53% 16.67%; /* #29292C */
+  --muted: 240.00 2.56% 15.29%; /* #262628 */
+  --muted-foreground: 37.50 5.33% 70.59%; /* #B8B5B0 */
+  --accent: 38.05 34.45% 23.33%; /* #504127 */
+  --accent-foreground: 41.33 100.00% 91.18%; /* #FFF1D2 */
+  --destructive: 5.22 100.00% 81.96%; /* #FFABA3 */
+  --destructive-foreground: 356.13 52.54% 11.57%; /* #2D0E10 */
+  --success: 140.23 53.09% 68.24%; /* #83D9A0 */
+  --warning: 37.62 100.00% 75.29%; /* #FFD081 */
+  --border: 240.00 2.19% 26.86%; /* #434346 */
+  --input: 38.57 5.56% 50.59%; /* #88837A */
+  --ring: 40.66 80.13% 70.39%; /* #F0C977 */
+  --toolbar: 240.00 3.45% 11.37%; /* #1C1C1E */
+  --toolbar-foreground: 42.00 25.00% 92.16%; /* #F0EDE6 */
+  --input-surface: 240.00 2.33% 16.86%; /* #2A2A2C */
+  --selected: 40.00 73.71% 65.69%; /* #E8BD67 */
+  --selected-foreground: 34.29 41.18% 6.67%; /* #18120A */
+  --hover: 60.00 0.88% 22.16%; /* #393938 */
+  --hover-foreground: 42.00 25.00% 92.16%; /* #F0EDE6 */
+  --success-surface: 148.12 40.00% 15.69%; /* #183827 */
+  --warning-surface: 37.89 50.00% 14.90%; /* #392B13 */
+  --error-surface: 356.84 39.58% 18.82%; /* #431D1F */
+  --ui-canvas-surface: 0.00 0.00% 14.90%; /* #262626 */
+  --ui-canvas-bg: 0.00 0.00% 6.27%; /* #101010 */
+  --card-foreground: var(--foreground);
+  --popover-foreground: var(--foreground);
+  --secondary-foreground: var(--foreground);
+  --ui-border: hsl(var(--border));
+  --ui-control-border: hsl(var(--input));
+  --ui-success: hsl(var(--success));
+  --ui-warning: hsl(var(--warning));
+  --ui-danger: hsl(var(--destructive));
+  --ui-toolbar: hsl(var(--toolbar));
+  --ui-toolbar-text: hsl(var(--toolbar-foreground));
+  --ui-hover: hsl(var(--hover));
+  --ui-hover-text: hsl(var(--hover-foreground));
+  --ui-selected: hsl(var(--selected));
+  --ui-selected-text: hsl(var(--selected-foreground));
+  --ui-focus: hsl(var(--ring));
+  --ui-accent-text: hsl(var(--primary));
+  --ui-overlay: hsl(var(--background));
+  --panel-bg: hsl(var(--card));
+  --panel-surface: hsl(var(--muted));
+  --input-bg: hsl(var(--input-surface));
+  --text-primary: hsl(var(--foreground));
+  --text-secondary: hsl(var(--muted-foreground));
+  --text-tertiary: hsl(var(--muted-foreground));
+  --canvas-bg: hsl(var(--ui-canvas-bg));
+  --canvas-surface: hsl(var(--ui-canvas-surface));
+  --danger: hsl(var(--destructive));
+}
+
+/* theme: gold */
+.sg-creator-gold, .sg-carousel-gold, .sg-gold-shell, :root:has(:is(.sg-creator-gold,.sg-carousel-gold,.sg-gold-shell)) .sg-ui-portal {
+  color-scheme: dark;
+  --background: 0.00 0.00% 4.31%; /* #0B0B0B */
+  --foreground: 39.43 63.64% 89.22%; /* #F5E9D2 */
+  --card: 37.50 17.39% 9.02%; /* #1B1813 */
+  --popover: 36.00 17.86% 10.98%; /* #211D17 */
+  --primary: 40.00 73.71% 65.69%; /* #E8BD67 */
+  --primary-foreground: 34.29 41.18% 6.67%; /* #18120A */
+  --secondary: 35.29 26.15% 12.75%; /* #292218 */
+  --muted: 33.00 26.32% 14.90%; /* #30271C */
+  --muted-foreground: 37.89 28.79% 74.12%; /* #D0C2AA */
+  --accent: 34.88 42.57% 19.80%; /* #48361D */
+  --accent-foreground: 41.25 100.00% 90.59%; /* #FFF0CF */
+  --destructive: 7.67 100.00% 83.14%; /* #FFB4A9 */
+  --destructive-foreground: 0.00 47.54% 11.96%; /* #2D1010 */
+  --success: 140.23 53.09% 68.24%; /* #83D9A0 */
+  --warning: 37.62 100.00% 75.29%; /* #FFD081 */
+  --border: 35.45 41.25% 31.37%; /* #71562F */
+  --input: 37.66 37.30% 50.59%; /* #B08D52 */
+  --ring: 40.00 73.71% 65.69%; /* #E8BD67 */
+  --toolbar: 37.50 17.39% 9.02%; /* #1B1813 */
+  --toolbar-foreground: 39.43 63.64% 89.22%; /* #F5E9D2 */
+  --input-surface: 36.00 17.86% 10.98%; /* #211D17 */
+  --selected: 39.05 60.58% 59.22%; /* #D6AA58 */
+  --selected-foreground: 34.29 41.18% 6.67%; /* #18120A */
+  --hover: 34.88 42.57% 19.80%; /* #48361D */
+  --hover-foreground: 41.25 100.00% 90.59%; /* #FFF0CF */
+  --success-surface: 148.12 40.00% 15.69%; /* #183827 */
+  --warning-surface: 37.89 50.00% 14.90%; /* #392B13 */
+  --error-surface: 356.84 39.58% 18.82%; /* #431D1F */
+  --ui-canvas-surface: 37.50 12.12% 12.94%; /* #25221D */
+  --ui-canvas-bg: 0.00 0.00% 4.31%; /* #0B0B0B */
+  --card-foreground: var(--foreground);
+  --popover-foreground: var(--foreground);
+  --secondary-foreground: var(--foreground);
+  --ui-border: hsl(var(--border));
+  --ui-control-border: hsl(var(--input));
+  --ui-success: hsl(var(--success));
+  --ui-warning: hsl(var(--warning));
+  --ui-danger: hsl(var(--destructive));
+  --ui-toolbar: hsl(var(--toolbar));
+  --ui-toolbar-text: hsl(var(--toolbar-foreground));
+  --ui-hover: hsl(var(--hover));
+  --ui-hover-text: hsl(var(--hover-foreground));
+  --ui-selected: hsl(var(--selected));
+  --ui-selected-text: hsl(var(--selected-foreground));
+  --ui-focus: hsl(var(--ring));
+  --ui-accent-text: hsl(var(--primary));
+  --ui-overlay: hsl(var(--background));
+  --panel-bg: hsl(var(--card));
+  --panel-surface: hsl(var(--muted));
+  --input-bg: hsl(var(--input-surface));
+  --text-primary: hsl(var(--foreground));
+  --text-secondary: hsl(var(--muted-foreground));
+  --text-tertiary: hsl(var(--muted-foreground));
+  --canvas-bg: hsl(var(--ui-canvas-bg));
+  --canvas-surface: hsl(var(--ui-canvas-surface));
+  --danger: hsl(var(--destructive));
+}
+
+/* Theme-owned chrome, not artwork. Shared across creator modes. */
+.sg-creator-gold, .sg-carousel-gold, .sg-gold-shell {
+  background-color: hsl(var(--background));
+  color: hsl(var(--foreground));
+}
+.sg-creator-gold, .sg-carousel-gold {
+  --sg-editor-bg: hsl(var(--background));
+  --sg-editor-surface: hsl(var(--card));
+  --sg-editor-raised: hsl(var(--popover));
+  --sg-editor-gold: hsl(var(--primary));
+  --sg-editor-border: var(--ui-border);
+  --sg-editor-foreground: hsl(var(--foreground));
+  --sg-editor-muted: hsl(var(--muted-foreground));
+}
+/* Explicit pairs even if mounted in a different creator, panel, or portal. */
+.sg-post-toolbar {
+  background: var(--ui-toolbar);
+  color: var(--ui-toolbar-text);
+}
+.sg-post-toolbar button {
+  background-color: transparent;
+  color: var(--ui-toolbar-text);
+}
+.sg-post-toolbar button:hover:not(:disabled), .sg-post-toolbar button:active:not(:disabled), .sg-post-toolbar .sg-post-position {
+  background-color: var(--ui-hover);
+  color: var(--ui-hover-text);
+}
+.sg-post-toolbar button[aria-pressed="true"], .sg-post-toolbar button[aria-selected="true"] {
+  background-color: var(--ui-selected);
+  color: var(--ui-selected-text);
+  box-shadow: inset 0 0 0 1px var(--ui-control-border);
+}
+.sg-post-toolbar button:focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 2px;
+}
+.sg-post-toolbar button:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+/* Fixed-light legacy chrome uses the light semantic scope, regardless of OS mode. */
+.sg-ui-light { color: hsl(var(--foreground)); }

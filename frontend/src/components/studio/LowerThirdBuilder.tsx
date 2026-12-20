@@ -139,7 +139,7 @@ export default function LowerThirdBuilder() {
 
 const s: Record<string, CSSProperties> = {
   root: {},
-  form: { background: 'var(--panel-surface)', border: '1px solid var(--border)', borderRadius: 8, padding: 'var(--space-3)', marginBottom: 'var(--space-3)' },
+  form: { background: 'var(--panel-surface)', border: '1px solid var(--ui-border)', borderRadius: 8, padding: 'var(--space-3)', marginBottom: 'var(--space-3)' },
   sectionTitle: {
     fontSize: 10, fontWeight: 800, color: 'var(--brand-accent)',
     textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 'var(--space-3)',
@@ -147,13 +147,13 @@ const s: Record<string, CSSProperties> = {
   field: { marginBottom: 'var(--space-2)' },
   label: { display: 'block', fontSize: 11, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 3 },
   input: {
-    width: '100%', padding: 'var(--space-2) var(--space-2)', border: '1px solid var(--border)', borderRadius: 5,
+    width: '100%', padding: 'var(--space-2) var(--space-2)', border: '1px solid var(--ui-border)', borderRadius: 5,
     fontSize: 12, boxSizing: 'border-box', background: 'var(--input-bg)', color: 'var(--text-primary)',
   },
   row: { display: 'flex', gap: 'var(--space-2)', marginBottom: 'var(--space-2)' },
-  numInput: { width: '100%', padding: 'var(--space-2) var(--space-2)', border: '1px solid var(--border)', borderRadius: 5, fontSize: 12, background: 'var(--input-bg)', color: 'var(--text-primary)' },
+  numInput: { width: '100%', padding: 'var(--space-2) var(--space-2)', border: '1px solid var(--ui-border)', borderRadius: 5, fontSize: 12, background: 'var(--input-bg)', color: 'var(--text-primary)' },
   chipRow: { display: 'flex', flexWrap: 'wrap', gap: 'var(--space-1)' },
-  chip: { padding: '3px var(--space-2)', border: '1px solid var(--border)', borderRadius: 10, fontSize: 11, cursor: 'pointer', background: 'var(--input-bg)', color: 'var(--text-secondary)' },
+  chip: { padding: '3px var(--space-2)', border: '1px solid var(--ui-border)', borderRadius: 10, fontSize: 11, cursor: 'pointer', background: 'var(--input-bg)', color: 'var(--text-secondary)' },
   chipActive: { background: 'var(--brand-header)', color: 'var(--brand-header-text)', borderColor: 'var(--brand-header)' },
   checkRow: { display: 'flex', alignItems: 'center', gap: 'var(--space-2)', cursor: 'pointer', marginBottom: 'var(--space-3)' },
   checkLabel: { fontSize: 12, color: 'var(--text-secondary)' },
@@ -175,7 +175,7 @@ const s: Record<string, CSSProperties> = {
   existingSection: {},
   ltCard: {
     display: 'flex', alignItems: 'center', background: 'var(--panel-surface)',
-    border: '1px solid var(--border)', borderRadius: 6, padding: 'var(--space-2) var(--space-3)',
+    border: '1px solid var(--ui-border)', borderRadius: 6, padding: 'var(--space-2) var(--space-3)',
     marginBottom: 'var(--space-1)', gap: 'var(--space-2)',
   },
   ltCardBody: { flex: 1, display: 'flex', flexDirection: 'column', gap: 1 },

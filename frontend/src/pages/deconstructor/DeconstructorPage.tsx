@@ -155,7 +155,7 @@ export default function DeconstructorPage() {
   const isReconstructor = step === 'intent' || step === 'blueprint' || step === 'create'
 
   return (
-    <div className={`sg-workspace ${isReconstructor ? "sg-workspace--reconstructor" : "sg-workspace--deconstructor"}`} data-testid="deconstructor-page"><div className="mx-auto max-w-4xl space-y-4 p-4 sm:p-6">
+    <div className={`sg-workspace sg-ui-light ${isReconstructor ? "sg-workspace--reconstructor" : "sg-workspace--deconstructor"}`} data-testid="deconstructor-page"><div className="mx-auto max-w-4xl space-y-4 p-4 sm:p-6">
       <div className="sg-workspace__identity" role="status"><span className="sg-workspace__symbol" aria-hidden>{isReconstructor ? "✦" : "◎"}</span><div><strong>{isReconstructor ? "RECONSTRUCTOR" : "DECONSTRUCTOR"}</strong><span>{isReconstructor ? "Create · Blueprint · Replace · Produce" : "Reference · Anatomy · Mechanisms · Analyse"}</span></div></div>
       <PageHeader title="Reconstruct from a reference" description="Learn how a reference video works, then plan new content that applies the same principles — without copying it." />
 

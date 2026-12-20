@@ -69,7 +69,7 @@
   --panel-bg: var(--sg-bg-2);
   --panel-surface: var(--sg-bg-3);
   --input-bg: var(--sg-bg-1);
-  --border: var(--sg-border);
+  --ui-border: var(--sg-border);
   --text-primary: var(--sg-text-primary);
   --text-secondary: var(--sg-text-secondary);
   --text-tertiary: var(--sg-text-muted);
@@ -78,7 +78,7 @@
   --brand-accent: var(--sg-green);
   --brand-accent-text: var(--sg-bg-0);
   --danger: var(--sg-error);
-  --success: var(--sg-audio-border);
+  --ui-success: var(--sg-audio-border);
 
   width: 100vw;
   height: 100vh;

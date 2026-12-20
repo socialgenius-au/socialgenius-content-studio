@@ -381,18 +381,18 @@ function HistoryContent() {
 
 const s: Record<string, CSSProperties> = {
   panel: {
-    background: 'var(--panel-bg)', borderRight: '1px solid var(--border)',
+    background: 'var(--panel-bg)', borderRight: '1px solid var(--ui-border)',
     display: 'flex', flexDirection: 'column', overflow: 'hidden', flexShrink: 0,
   },
   header: {
     display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-    padding: '14px 18px', borderBottom: '1px solid var(--border)', flexShrink: 0, height: 44,
+    padding: '14px 18px', borderBottom: '1px solid var(--ui-border)', flexShrink: 0, height: 44,
   },
   title: { fontSize: 14, lineHeight: '20px', fontWeight: 600, color: 'var(--text-primary)' },
   content: { flex: 1, overflowY: 'auto', padding: 18 },
 
   mediaHeaderRow: { display: 'flex', alignItems: 'center', justifyContent: 'space-between' },
-  mediaTabs: { display: 'flex', gap: 16, marginBottom: 4, borderBottom: '1px solid var(--border)', flex: 1 },
+  mediaTabs: { display: 'flex', gap: 16, marginBottom: 4, borderBottom: '1px solid var(--ui-border)', flex: 1 },
   mediaHeaderIcons: { display: 'flex', alignItems: 'center', gap: 2, flexShrink: 0 },
   smallIconBtn: { width: 28, height: 28 },
   hiddenFileInput: { display: 'none' },
@@ -403,13 +403,13 @@ const s: Record<string, CSSProperties> = {
   },
   mediaFooter: {
     display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-    marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--border)',
+    marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--ui-border)',
   },
   mediaCount: { fontSize: 11, color: 'var(--sg-text-muted)' },
 
   brandSummary: {
     display: 'flex', flexDirection: 'column', gap: 4, padding: 14,
-    background: 'var(--panel-surface)', border: '1px solid var(--border)', borderRadius: 8, marginBottom: 18,
+    background: 'var(--panel-surface)', border: '1px solid var(--ui-border)', borderRadius: 8, marginBottom: 18,
   },
   brandSummaryName: { fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' },
   brandSummaryDesc: { fontSize: 11, color: 'var(--text-tertiary)' },
@@ -428,16 +428,16 @@ const s: Record<string, CSSProperties> = {
     fontSize: 10, padding: '2px 5px', borderRadius: 4,
   },
   mediaName: { fontSize: 11, color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-  mediaDivider: { height: 1, background: 'var(--border)', margin: '20px 0 14px' },
+  mediaDivider: { height: 1, background: 'var(--ui-border)', margin: '20px 0 14px' },
   subheading: { fontSize: 12, lineHeight: '16px', fontWeight: 700, color: 'var(--sg-text-muted)', textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: 12 },
 
   catSelect: {
-    width: '100%', padding: 'var(--space-2) var(--space-3)', border: '1px solid var(--border)',
+    width: '100%', padding: 'var(--space-2) var(--space-3)', border: '1px solid var(--ui-border)',
     borderRadius: 6, fontSize: 12, marginBottom: 'var(--space-3)', background: 'var(--input-bg)', color: 'var(--text-primary)',
   },
   templateGrid: { display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' },
   templateCard: {
-    border: '1px solid var(--border)', borderRadius: 8, overflow: 'hidden',
+    border: '1px solid var(--ui-border)', borderRadius: 8, overflow: 'hidden',
     cursor: 'pointer', background: 'var(--panel-surface)',
   },
   templateThumb: {
@@ -457,7 +457,7 @@ const s: Record<string, CSSProperties> = {
   empty: { color: 'var(--text-tertiary)', fontSize: 12, textAlign: 'center', padding: 'var(--space-6) var(--space-2)' },
 
   jobCard: {
-    background: 'var(--panel-surface)', border: '1px solid var(--border)', borderRadius: 8,
+    background: 'var(--panel-surface)', border: '1px solid var(--ui-border)', borderRadius: 8,
     padding: 'var(--space-2) var(--space-3)', marginBottom: 'var(--space-2)', cursor: 'pointer',
     transition: 'background 0.15s',
   },

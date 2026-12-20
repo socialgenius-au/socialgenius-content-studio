@@ -34,7 +34,7 @@ const s: Record<string, CSSProperties> = {
   root: {
     display: 'flex', alignItems: 'center', gap: 2,
     background: 'var(--panel-bg)', padding: '4px 12px',
-    borderBottom: '1px solid var(--border)', flexShrink: 0,
+    borderBottom: '1px solid var(--ui-border)', flexShrink: 0,
   },
   btn: {
     display: 'flex', alignItems: 'center', gap: 6,

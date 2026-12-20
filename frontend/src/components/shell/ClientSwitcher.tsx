@@ -1,3 +1,4 @@
+import { contrastTextOnSwatch } from '@/styles/uiContrast'
 import { ChevronsUpDown, Check, Building2 } from 'lucide-react'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useClient } from '@/contexts/ClientContext'
@@ -12,7 +13,7 @@ export function ClientSwitcher() {
           {client ? (
             <div
               className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[11px] font-bold text-white"
-              style={{ background: client.color }}
+              style={{ background: client.color, color: contrastTextOnSwatch(client.color) }}
             >
               {client.logoInitial}
             </div>
@@ -33,7 +34,7 @@ export function ClientSwitcher() {
         <DropdownMenuSeparator />
         {clients.map(c => (
           <DropdownMenuItem key={c.id} onClick={() => switchClient(c.id)} className="gap-2">
-            <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[11px] font-bold text-white" style={{ background: c.color }}>
+            <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[11px] font-bold text-white" style={{ background: c.color, color: contrastTextOnSwatch(c.color) }}>
               {c.logoInitial}
             </div>
             <div className="flex flex-1 flex-col leading-tight">

@@ -1,0 +1,830 @@
+[
+  {
+    "route": "/dashboard",
+    "theme": "light",
+    "checked": 8,
+    "minRatio": 9.24,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 69
+  },
+  {
+    "route": "/home",
+    "theme": "light",
+    "checked": 32,
+    "minRatio": 6.47,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 86
+  },
+  {
+    "route": "/dashboard-classic",
+    "theme": "light",
+    "checked": 147,
+    "minRatio": 7.59,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 5
+  },
+  {
+    "route": "/clients",
+    "theme": "light",
+    "checked": 64,
+    "minRatio": 8.12,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 18
+  },
+  {
+    "route": "/clients/new",
+    "theme": "light",
+    "checked": 52,
+    "minRatio": 8.93,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 16
+  },
+  {
+    "route": "/clients/abc-motors/overview",
+    "theme": "light",
+    "checked": 58,
+    "minRatio": 8.92,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 54
+  },
+  {
+    "route": "/clients/abc-motors/intelligence",
+    "theme": "light",
+    "checked": 69,
+    "minRatio": 7.59,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 2
+  },
+  {
+    "route": "/clients/abc-motors/positioning",
+    "theme": "light",
+    "checked": 90,
+    "minRatio": 7.59,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 2
+  },
+  {
+    "route": "/clients/abc-motors/audit",
+    "theme": "light",
+    "checked": 216,
+    "minRatio": 8.61,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 2
+  },
+  {
+    "route": "/clients/abc-motors/strategy",
+    "theme": "light",
+    "checked": 105,
+    "minRatio": 7.59,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 2
+  },
+  {
+    "route": "/clients/abc-motors/campaigns",
+    "theme": "light",
+    "checked": 70,
+    "minRatio": 7.59,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 2
+  },
+  {
+    "route": "/clients/abc-motors/campaigns/camp-buying-confidence",
+    "theme": "light",
+    "checked": 93,
+    "minRatio": 7.59,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 2
+  },
+  {
+    "route": "/clients/abc-motors/create",
+    "theme": "light",
+    "checked": 81,
+    "minRatio": 6.94,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 1
+  },
+  {
+    "route": "/clients/abc-motors/repurpose",
+    "theme": "light",
+    "checked": 147,
+    "minRatio": 8.93,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 2
+  },
+  {
+    "route": "/clients/abc-motors/brand-kit",
+    "theme": "light",
+    "checked": 88,
+    "minRatio": 8.36,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 6
+  },
+  {
+    "route": "/clients/abc-motors/library",
+    "theme": "light",
+    "checked": 77,
+    "minRatio": 7.59,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 2
+  },
+  {
+    "route": "/clients/abc-motors/publish",
+    "theme": "light",
+    "checked": 54,
+    "minRatio": 8.93,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 2
+  },
+  {
+    "route": "/clients/abc-motors/calendar",
+    "theme": "light",
+    "checked": 49,
+    "minRatio": 8.93,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 2
+  },
+  {
+    "route": "/clients/abc-motors/leads",
+    "theme": "light",
+    "checked": 51,
+    "minRatio": 8.93,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 2
+  },
+  {
+    "route": "/clients/abc-motors/inbox",
+    "theme": "light",
+    "checked": 98,
+    "minRatio": 8.36,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 2
+  },
+  {
+    "route": "/clients/abc-motors/tasks",
+    "theme": "light",
+    "checked": 96,
+    "minRatio": 8.61,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 2
+  },
+  {
+    "route": "/clients/abc-motors/analytics",
+    "theme": "light",
+    "checked": 50,
+    "minRatio": 8.93,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 2
+  },
+  {
+    "route": "/clients/abc-motors/service-config",
+    "theme": "light",
+    "checked": 49,
+    "minRatio": 8.93,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 2
+  },
+  {
+    "route": "/connections",
+    "theme": "light",
+    "checked": 109,
+    "minRatio": 7.59,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 2
+  },
+  {
+    "route": "/knowledge",
+    "theme": "light",
+    "checked": 63,
+    "minRatio": 6.69,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 2
+  },
+  {
+    "route": "/settings",
+    "theme": "light",
+    "checked": 80,
+    "minRatio": 8.36,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 2
+  },
+  {
+    "route": "/post-creator-v2",
+    "theme": "light",
+    "checked": 1,
+    "minRatio": 7.94,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 5
+  },
+  {
+    "route": "/post-creator-v2?strategyTab=calendar",
+    "theme": "light",
+    "checked": 1,
+    "minRatio": 7.94,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 5
+  },
+  {
+    "route": "/carousel-creator",
+    "theme": "light",
+    "checked": 10,
+    "minRatio": 10.09,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 3
+  },
+  {
+    "route": "/video-studio-v2",
+    "theme": "light",
+    "checked": 45,
+    "minRatio": 4.87,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 1
+  },
+  {
+    "route": "/video-studio-v3",
+    "theme": "light",
+    "checked": 135,
+    "minRatio": 7.41,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 16
+  },
+  {
+    "route": "/deconstructor",
+    "theme": "light",
+    "checked": 68,
+    "minRatio": 6.55,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 8
+  },
+  {
+    "route": "/deconstructor-v3",
+    "theme": "light",
+    "checked": 68,
+    "minRatio": 6.54,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 23
+  },
+  {
+    "route": "/reconstructor/assets",
+    "theme": "light",
+    "checked": 17,
+    "minRatio": 5.58,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 15
+  },
+  {
+    "route": "/create-brief",
+    "theme": "light",
+    "checked": 47,
+    "minRatio": 4.69,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 61
+  },
+  {
+    "route": "/create/brief",
+    "theme": "light",
+    "checked": 41,
+    "minRatio": 4.77,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 33
+  },
+  {
+    "route": "/collage-splitter",
+    "theme": "light",
+    "checked": 11,
+    "minRatio": 13.19,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 0
+  },
+  {
+    "route": "/virtual-asset-library",
+    "theme": "light",
+    "checked": 14,
+    "minRatio": 7.79,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 0
+  },
+  {
+    "route": "/assets",
+    "theme": "light",
+    "checked": 30,
+    "minRatio": 4.62,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 3
+  },
+  {
+    "route": "/templates",
+    "theme": "light",
+    "checked": 242,
+    "minRatio": 3.05,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 5
+  },
+  {
+    "route": "/template-design",
+    "theme": "light",
+    "checked": 33,
+    "minRatio": 4.62,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 0
+  },
+  {
+    "route": "/video-template-design",
+    "theme": "light",
+    "checked": 45,
+    "minRatio": 4.62,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 3
+  },
+  {
+    "route": "/legacy/jobs-dashboard",
+    "theme": "light",
+    "checked": 14,
+    "minRatio": 4.62,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 0
+  },
+  {
+    "route": "/planner",
+    "theme": "light",
+    "checked": 17,
+    "minRatio": 4.62,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 0
+  },
+  {
+    "route": "/brands",
+    "theme": "light",
+    "checked": 14,
+    "minRatio": 4.62,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 0
+  },
+  {
+    "route": "/brands/new",
+    "theme": "light",
+    "checked": 31,
+    "minRatio": 4.62,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 0
+  },
+  {
+    "route": "/dashboard",
+    "theme": "dark",
+    "checked": 8,
+    "minRatio": 9.24,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 69
+  },
+  {
+    "route": "/home",
+    "theme": "dark",
+    "checked": 32,
+    "minRatio": 6.47,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 86
+  },
+  {
+    "route": "/dashboard-classic",
+    "theme": "dark",
+    "checked": 106,
+    "minRatio": 8.12,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 5
+  },
+  {
+    "route": "/clients",
+    "theme": "dark",
+    "checked": 62,
+    "minRatio": 8.12,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 18
+  },
+  {
+    "route": "/clients/new",
+    "theme": "dark",
+    "checked": 52,
+    "minRatio": 8.93,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 16
+  },
+  {
+    "route": "/clients/abc-motors/overview",
+    "theme": "dark",
+    "checked": 58,
+    "minRatio": 8.92,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 54
+  },
+  {
+    "route": "/clients/abc-motors/intelligence",
+    "theme": "dark",
+    "checked": 69,
+    "minRatio": 7.59,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 2
+  },
+  {
+    "route": "/clients/abc-motors/positioning",
+    "theme": "dark",
+    "checked": 90,
+    "minRatio": 7.59,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 2
+  },
+  {
+    "route": "/clients/abc-motors/audit",
+    "theme": "dark",
+    "checked": 216,
+    "minRatio": 8.61,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 2
+  },
+  {
+    "route": "/clients/abc-motors/strategy",
+    "theme": "dark",
+    "checked": 105,
+    "minRatio": 7.59,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 2
+  },
+  {
+    "route": "/clients/abc-motors/campaigns",
+    "theme": "dark",
+    "checked": 70,
+    "minRatio": 7.59,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 2
+  },
+  {
+    "route": "/clients/abc-motors/campaigns/camp-buying-confidence",
+    "theme": "dark",
+    "checked": 93,
+    "minRatio": 7.59,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 2
+  },
+  {
+    "route": "/clients/abc-motors/create",
+    "theme": "dark",
+    "checked": 81,
+    "minRatio": 6.94,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 1
+  },
+  {
+    "route": "/clients/abc-motors/repurpose",
+    "theme": "dark",
+    "checked": 147,
+    "minRatio": 8.93,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 2
+  },
+  {
+    "route": "/clients/abc-motors/brand-kit",
+    "theme": "dark",
+    "checked": 88,
+    "minRatio": 8.36,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 6
+  },
+  {
+    "route": "/clients/abc-motors/library",
+    "theme": "dark",
+    "checked": 55,
+    "minRatio": 8.36,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 2
+  },
+  {
+    "route": "/clients/abc-motors/publish",
+    "theme": "dark",
+    "checked": 49,
+    "minRatio": 8.93,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 2
+  },
+  {
+    "route": "/clients/abc-motors/calendar",
+    "theme": "dark",
+    "checked": 49,
+    "minRatio": 8.93,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 2
+  },
+  {
+    "route": "/clients/abc-motors/leads",
+    "theme": "dark",
+    "checked": 143,
+    "minRatio": 7.59,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 2
+  },
+  {
+    "route": "/clients/abc-motors/inbox",
+    "theme": "dark",
+    "checked": 98,
+    "minRatio": 8.36,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 2
+  },
+  {
+    "route": "/clients/abc-motors/tasks",
+    "theme": "dark",
+    "checked": 51,
+    "minRatio": 8.93,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 2
+  },
+  {
+    "route": "/clients/abc-motors/analytics",
+    "theme": "dark",
+    "checked": 107,
+    "minRatio": 7.59,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 2
+  },
+  {
+    "route": "/clients/abc-motors/service-config",
+    "theme": "dark",
+    "checked": 123,
+    "minRatio": 8.93,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 2
+  },
+  {
+    "route": "/connections",
+    "theme": "dark",
+    "checked": 109,
+    "minRatio": 7.59,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 2
+  },
+  {
+    "route": "/knowledge",
+    "theme": "dark",
+    "checked": 63,
+    "minRatio": 6.75,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 2
+  },
+  {
+    "route": "/settings",
+    "theme": "dark",
+    "checked": 80,
+    "minRatio": 8.36,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 2
+  },
+  {
+    "route": "/post-creator-v2",
+    "theme": "dark",
+    "checked": 1,
+    "minRatio": 7.94,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 5
+  },
+  {
+    "route": "/post-creator-v2?strategyTab=calendar",
+    "theme": "dark",
+    "checked": 1,
+    "minRatio": 7.94,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 5
+  },
+  {
+    "route": "/carousel-creator",
+    "theme": "dark",
+    "checked": 10,
+    "minRatio": 10.09,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 3
+  },
+  {
+    "route": "/video-studio-v2",
+    "theme": "dark",
+    "checked": 45,
+    "minRatio": 4.87,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 1
+  },
+  {
+    "route": "/video-studio-v3",
+    "theme": "dark",
+    "checked": 135,
+    "minRatio": 7.41,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 16
+  },
+  {
+    "route": "/deconstructor",
+    "theme": "dark",
+    "checked": 68,
+    "minRatio": 6.55,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 8
+  },
+  {
+    "route": "/deconstructor-v3",
+    "theme": "dark",
+    "checked": 68,
+    "minRatio": 6.54,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 23
+  },
+  {
+    "route": "/reconstructor/assets",
+    "theme": "dark",
+    "checked": 17,
+    "minRatio": 5.58,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 15
+  },
+  {
+    "route": "/create-brief",
+    "theme": "dark",
+    "checked": 47,
+    "minRatio": 4.69,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 61
+  },
+  {
+    "route": "/create/brief",
+    "theme": "dark",
+    "checked": 41,
+    "minRatio": 4.77,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 33
+  },
+  {
+    "route": "/collage-splitter",
+    "theme": "dark",
+    "checked": 11,
+    "minRatio": 13.19,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 0
+  },
+  {
+    "route": "/virtual-asset-library",
+    "theme": "dark",
+    "checked": 14,
+    "minRatio": 7.79,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 0
+  },
+  {
+    "route": "/assets",
+    "theme": "dark",
+    "checked": 30,
+    "minRatio": 4.62,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 3
+  },
+  {
+    "route": "/templates",
+    "theme": "dark",
+    "checked": 242,
+    "minRatio": 3.05,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 5
+  },
+  {
+    "route": "/template-design",
+    "theme": "dark",
+    "checked": 33,
+    "minRatio": 4.62,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 0
+  },
+  {
+    "route": "/video-template-design",
+    "theme": "dark",
+    "checked": 45,
+    "minRatio": 4.62,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 3
+  },
+  {
+    "route": "/legacy/jobs-dashboard",
+    "theme": "dark",
+    "checked": 14,
+    "minRatio": 4.62,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 0
+  },
+  {
+    "route": "/planner",
+    "theme": "dark",
+    "checked": 17,
+    "minRatio": 4.62,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 0
+  },
+  {
+    "route": "/brands",
+    "theme": "dark",
+    "checked": 14,
+    "minRatio": 4.62,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 0
+  },
+  {
+    "route": "/brands/new",
+    "theme": "dark",
+    "checked": 31,
+    "minRatio": 4.62,
+    "failures": [],
+    "errors": [],
+    "unmeasured_count": 0
+  }
+]

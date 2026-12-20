@@ -201,10 +201,10 @@ const s: Record<string, CSSProperties> = {
   empty: { color: 'var(--text-tertiary)', fontSize: 12, textAlign: 'center', padding: 'var(--space-3) 0' },
   list: { display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' },
 
-  card: { border: '1px solid var(--border)', borderRadius: 8, overflow: 'hidden', background: 'var(--panel-surface)' },
+  card: { border: '1px solid var(--ui-border)', borderRadius: 8, overflow: 'hidden', background: 'var(--panel-surface)' },
   cardHeader: {
     display: 'flex', alignItems: 'center', padding: 'var(--space-2) var(--space-3)',
-    cursor: 'pointer', background: 'var(--panel-bg)', borderBottom: '1px solid var(--border)', gap: 'var(--space-2)',
+    cursor: 'pointer', background: 'var(--panel-bg)', borderBottom: '1px solid var(--ui-border)', gap: 'var(--space-2)',
   },
   trackIcon: { fontSize: 14 },
   trackName: { flex: 1, fontSize: 12, fontWeight: 700, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
@@ -215,6 +215,6 @@ const s: Record<string, CSSProperties> = {
   rowLabel: { fontSize: 11, color: 'var(--text-secondary)', width: 80, flexShrink: 0 },
   slider: { flex: 1, accentColor: 'var(--brand-header)' },
   val: { fontSize: 11, color: 'var(--text-primary)', width: 36, textAlign: 'right' },
-  numInput: { width: 70, padding: '3px var(--space-2)', border: '1px solid var(--border)', borderRadius: 4, fontSize: 12, background: 'var(--input-bg)', color: 'var(--text-primary)' },
+  numInput: { width: 70, padding: '3px var(--space-2)', border: '1px solid var(--ui-border)', borderRadius: 4, fontSize: 12, background: 'var(--input-bg)', color: 'var(--text-primary)' },
   toggle: { display: 'flex', alignItems: 'center', gap: 'var(--space-2)', cursor: 'pointer' },
 }

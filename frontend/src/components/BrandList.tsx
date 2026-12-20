@@ -29,7 +29,7 @@ export default function BrandList() {
       </div>
 
       {loading ? (
-        <p style={{ color: '#888' }}>Loading…</p>
+        <p style={{ color: 'var(--text-secondary)' }}>Loading…</p>
       ) : brands.length === 0 ? (
         <div style={s.empty}>
           <p style={s.emptyTitle}>No brands yet</p>
@@ -62,11 +62,11 @@ export default function BrandList() {
 const s: Record<string, CSSProperties> = {
   header:     { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 32 },
   title:      { margin: 0, fontSize: 28, fontWeight: 800, color: '#1E3D2A', letterSpacing: '-0.5px' },
-  sub:        { margin: '6px 0 0', color: '#888', fontSize: 14 },
+  sub:        { margin: '6px 0 0', color: 'var(--text-secondary)', fontSize: 14 },
   createBtn:  { padding: '12px 24px', background: '#1E3D2A', color: '#F5F0E8', border: 'none', borderRadius: 8, fontWeight: 700, fontSize: 14, cursor: 'pointer' },
   empty:      { textAlign: 'center', padding: '96px 0' },
   emptyTitle: { fontSize: 18, fontWeight: 600, color: '#555', margin: '0 0 12px' },
-  emptyLink:  { color: '#C89A2E', textDecoration: 'none', fontWeight: 600, fontSize: 15 },
+  emptyLink:  { color: 'hsl(var(--primary))', textDecoration: 'none', fontWeight: 600, fontSize: 15 },
   grid:       { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 20 },
   card:       { background: '#fff', borderRadius: 12, padding: 24, boxShadow: '0 2px 10px rgba(0,0,0,0.06)', border: '1px solid #ede9e0' },
   swatches:   { display: 'flex', gap: 6, marginBottom: 16 },

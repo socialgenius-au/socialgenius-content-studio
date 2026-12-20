@@ -178,10 +178,10 @@ const s: Record<string, CSSProperties> = {
   root: { display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' },
   empty: { color: 'var(--text-tertiary)', fontSize: 12, textAlign: 'center', padding: 'var(--space-6) var(--space-2)', lineHeight: 1.8 },
 
-  clipCard: { border: '1px solid var(--border)', borderRadius: 8, overflow: 'hidden', background: 'var(--panel-surface)' },
+  clipCard: { border: '1px solid var(--ui-border)', borderRadius: 8, overflow: 'hidden', background: 'var(--panel-surface)' },
   clipHeader: {
     display: 'flex', alignItems: 'center', padding: 'var(--space-2) var(--space-3)', cursor: 'pointer',
-    gap: 'var(--space-2)', background: 'var(--panel-bg)', borderBottom: '1px solid var(--border)',
+    gap: 'var(--space-2)', background: 'var(--panel-bg)', borderBottom: '1px solid var(--ui-border)',
   },
   clipNum: {
     width: 20, height: 20, borderRadius: '50%', background: 'var(--brand-header)',
@@ -197,12 +197,12 @@ const s: Record<string, CSSProperties> = {
   sectionTitle: { fontSize: 10, fontWeight: 800, color: 'var(--brand-accent)', textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 'var(--space-2)' },
   row: { display: 'flex', alignItems: 'center', gap: 'var(--space-2)', marginBottom: 'var(--space-1)' },
   rowLabel: { fontSize: 11, color: 'var(--text-secondary)', flex: 1 },
-  numInput: { width: 70, padding: '3px var(--space-2)', border: '1px solid var(--border)', borderRadius: 4, fontSize: 12, background: 'var(--input-bg)', color: 'var(--text-primary)' },
-  select: { width: '100%', padding: 'var(--space-1) var(--space-2)', border: '1px solid var(--border)', borderRadius: 5, fontSize: 12, background: 'var(--input-bg)', color: 'var(--text-primary)' },
+  numInput: { width: 70, padding: '3px var(--space-2)', border: '1px solid var(--ui-border)', borderRadius: 4, fontSize: 12, background: 'var(--input-bg)', color: 'var(--text-primary)' },
+  select: { width: '100%', padding: 'var(--space-1) var(--space-2)', border: '1px solid var(--ui-border)', borderRadius: 5, fontSize: 12, background: 'var(--input-bg)', color: 'var(--text-primary)' },
 
   chipRow: { display: 'flex', flexWrap: 'wrap', gap: 'var(--space-1)' },
   chip: {
-    padding: '3px var(--space-2)', border: '1px solid var(--border)', borderRadius: 10,
+    padding: '3px var(--space-2)', border: '1px solid var(--ui-border)', borderRadius: 10,
     fontSize: 11, cursor: 'pointer', background: 'var(--input-bg)', color: 'var(--text-secondary)',
   },
   chipActive: { background: 'var(--brand-header)', color: 'var(--brand-header-text)', borderColor: 'var(--brand-header)' },

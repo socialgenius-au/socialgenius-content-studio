@@ -42,6 +42,13 @@ export default {
         },
         success: 'hsl(var(--success))',
         warning: 'hsl(var(--warning))',
+        'success-surface': 'hsl(var(--success-surface))',
+        'warning-surface': 'hsl(var(--warning-surface))',
+        'error-surface': 'hsl(var(--error-surface))',
+        toolbar: { DEFAULT: 'hsl(var(--toolbar))', foreground: 'hsl(var(--toolbar-foreground))' },
+        hover: { DEFAULT: 'hsl(var(--hover))', foreground: 'hsl(var(--hover-foreground))' },
+        selected: { DEFAULT: 'hsl(var(--selected))', foreground: 'hsl(var(--selected-foreground))' },
+        'input-surface': 'hsl(var(--input-surface))',
         // Social Genius brand + vibrant accents (fixed hues, not theme-swapped)
         sg: {
           forest: '#1E3D2A',

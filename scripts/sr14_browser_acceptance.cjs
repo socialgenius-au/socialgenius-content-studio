@@ -24,7 +24,7 @@ if(cc01){
 const records=new Map([[entry.projectId,wire(previous)],['sg_strategy_room_v1',wire(doc('sg_strategy_room_v1','Strategy Room',{strategyRoom:strategy}))]])
 let freeCalls=0,paidCalls=0,creates=0
 ;(async()=>{
- const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox']})
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,headless:true,args:['--no-sandbox']})
  const page=await browser.newPage({viewport:{width:1440,height:1000},acceptDownloads:true})
  page.on('pageerror',e=>console.error('PAGE ERROR:',e.message))
  page.on('dialog',d=>d.accept())
@@ -79,6 +79,7 @@ let freeCalls=0,paidCalls=0,creates=0
    await page.getByRole('button',{name:'Approve Storyboard',exact:true}).click()
    await page.getByRole('button',{name:'Create Editable Carousel'}).click()
    await page.getByTestId('slide-count').waitFor()
+   if(process.env.UI01_AUDIT)await require('./ui_contrast_browser.cjs').toolbarAudit(page,process.env.UI01_AUDIT,process.env.UI01_AUDIT==='after')
    assert.equal(await page.getByTestId('slide-count').innerText(),'3')
    assert.equal(creates,1);assert.equal(paidCalls,0);assert.equal(freeCalls,1)
    const id='sg_carousel_'+entry.id
@@ -179,7 +180,8 @@ let freeCalls=0,paidCalls=0,creates=0
    await page.getByTestId('export-scale').selectOption('0.5')
    const single=page.waitForEvent('download',{timeout:30000})
    await page.getByTestId('export-slide').click()
-   assert.match((await single).suggestedFilename(),/\.png$/)
+   const downloaded=await single;assert.match(downloaded.suggestedFilename(),/\.png$/)
+   if(process.env.UI01_EVIDENCE_DIR)await downloaded.saveAs(pathModule.join(process.env.UI01_EVIDENCE_DIR,(process.env.UI01_AUDIT||'audit')+'-export.png'))
    const zip=page.waitForEvent('download',{timeout:30000})
    await page.getByTestId('export-all').click()
    assert.match((await zip).suggestedFilename(),/\.zip$/)
@@ -190,6 +192,7 @@ let freeCalls=0,paidCalls=0,creates=0
    }
    await page.goto(base+'/carousel-creator?topic='+entry.id)
    await page.getByTestId('slide-count').waitFor()
+   if(process.env.UI01_AUDIT==='after')assert.deepEqual((await require('./ui_contrast_browser.cjs').scanContrast(page,'[aria-label="Canvas tools"]')).failures,[])
    assert.equal(creates,1)
    if(cc01){
      const saved=records.get(id).document
@@ -200,6 +203,10 @@ let freeCalls=0,paidCalls=0,creates=0
      // Actual Post Creator uses the same registered tools and remains single-page.
      await page.goto(base+'/post-creator-v2?draft='+entry.projectId)
      await page.getByTestId('stage-canvas').waitFor()
+     if(process.env.UI01_AUDIT){
+       const audit=require('./ui_contrast_browser.cjs'); await audit.toolbarAudit(page,process.env.UI01_AUDIT+'-post',process.env.UI01_AUDIT==='after');
+       if(process.env.UI01_EVIDENCE_DIR)await page.getByTestId('pcv2-post-page').first().screenshot({path:pathModule.join(process.env.UI01_EVIDENCE_DIR,process.env.UI01_AUDIT+'-original-design.png')});
+     }
      for(const tool of ['colour','gradient','texture','pattern','frame','depth'])await page.locator('[data-common-capability="'+tool+'"]').waitFor()
      assert.equal(await page.getByTestId('slide-add').count(),0)
      assert.equal(records.get(entry.projectId).document.pages.length,1)
