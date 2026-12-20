@@ -37,7 +37,8 @@ def test_one_structured_gemini_request_and_slide_revision(enabled, monkeypatch, 
         assert "authorization" not in req.headers
         payload = json.loads(req.content)
         assert payload["contents"][0]["parts"][0]["text"] == context
-        return httpx.Response(200,json={"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":json.dumps(output)}]}}]})
+        assert payload["generationConfig"]["responseJsonSchema"]["properties"] == {"text": {"type": "string"}}
+        return httpx.Response(200,json={"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":json.dumps({"text": json.dumps(output)})}]}}]})
     monkeypatch.setattr(story.httpx,"AsyncClient",lambda **kw: actual(transport=httpx.MockTransport(handler),**kw))
     monkeypatch.setattr(ai,"create_plan",AsyncMock(side_effect=AssertionError("No paid text fallback")))
     result=asyncio.run(story.generate(story.StoryboardRequest(context=context,max_slides=20,selected_slide=selected)))
@@ -45,7 +46,7 @@ def test_one_structured_gemini_request_and_slide_revision(enabled, monkeypatch, 
     assert len(calls)==1
 
 
-@pytest.mark.parametrize("status",[429,403,500,200])
+@pytest.mark.parametrize("status",[429,400,403,500,503,200])
 def test_failed_or_invalid_provider_no_retry_or_fallback(enabled,monkeypatch,status):
     actual=httpx.AsyncClient
     calls=[]
