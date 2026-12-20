@@ -1,11 +1,11 @@
-import { VirtualAssetPicker } from '../../../components/VirtualAssetLibrary'
+import { VirtualAssetPicker, type Provider } from '../../../components/VirtualAssetLibrary'
 import { useEffect, useRef, useState } from 'react'
 import { Loader2, Upload } from 'lucide-react'
 import { assetsApi, uploadApi } from '../../../api/client'
 import { stripMediaToken } from '../../../api/mediaAccess'
 import type { Asset } from '../../../types'
 
-export interface PickedImage { assetId: number; url: string; name: string }
+export interface PickedImage { assetId: number; url: string; name: string; provider?: string; source?: string; creator?: string; licence?: string; licenceUrl?: string }
 
 export const MAX_IMAGE_BYTES = 15 * 1024 * 1024
 const ALLOWED = /^image\/(png|jpe?g|webp|gif)$/i
@@ -23,7 +23,7 @@ export function validateImageFile(file: { type: string; size: number; name: stri
  * Upload a picture or choose one already in the library. Calls onPick with the asset; the slide stores the asset id and a token-free URL.
  * With `onPickMany` it works in multi mode instead: several files can be uploaded at once and several library pictures ticked, then added together.
  */
-export default function ImagePicker({ onPick, onPickMany }: { onPick: (img: PickedImage) => void; onPickMany?: (imgs: PickedImage[]) => void }) {
+export default function ImagePicker({ onPick, onPickMany, initialQuery, initialProvider }: { onPick: (img: PickedImage) => void; onPickMany?: (imgs: PickedImage[]) => void; initialQuery?:string; initialProvider?:Provider }) {
   const multi = !!onPickMany
   const [ticked, setTicked] = useState<PickedImage[]>([])
   const [assets, setAssets] = useState<Asset[] | null>(null)
@@ -59,8 +59,8 @@ export default function ImagePicker({ onPick, onPickMany }: { onPick: (img: Pick
 
   return (
     <div className="space-y-2" data-testid="image-picker">
-      <VirtualAssetPicker kind="image" onMedia={asset => {
-        const item = { assetId: asset.id, url: storedUrlFor(asset), name: asset.original_filename }
+      <VirtualAssetPicker kind="image" initialQuery={initialQuery} initialProvider={initialProvider} onMedia={(asset, stock) => {
+        const item = { assetId: asset.id, url: storedUrlFor(asset), name: asset.original_filename, provider:stock.provider, source:stock.source, creator:stock.creator, licence:stock.licence, licenceUrl:stock.licence_url }
         if (multi) toggle(item)
         else onPick(item)
       }} />

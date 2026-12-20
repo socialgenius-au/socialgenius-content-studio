@@ -98,6 +98,9 @@ export const brandsApi = {
 }
 
 export const generateApi = {
+  carouselProductionStatus: () => api.get('/generate/post-creator/carousel-production/status'),
+  carouselStoryboard: (body:{context:string;max_slides:number;selected_slide?:number}) => api.post('/generate/post-creator/carousel-storyboard',body,{timeout:100000}),
+  carouselArtwork: (body:{prompt:string;aspect:'portrait'|'square'|'landscape';approved:true})=>api.post('/generate/post-creator/carousel-artwork',body,{timeout:180000}),
   brandMockup: (body:{scene:'business card'|'brochure'|'website'|'social post';colours:string[]})=>api.post('/generate/post-creator/brand-mockup',body,{timeout:180000}),
   fieldSuggestions: (body:{field:string;current:string;context:string;preference:string;max_chars:number})=>api.post('/generate/post-creator/field-suggestions',body,{timeout:100000}),
   brandIdentity: (body:{brief:string;image_ids:number[]})=>api.post('/generate/post-creator/brand-identity',body,{timeout:125000}),

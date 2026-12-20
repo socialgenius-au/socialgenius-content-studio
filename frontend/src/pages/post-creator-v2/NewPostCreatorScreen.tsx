@@ -25,6 +25,7 @@ import { PostSessionProvider, usePostSession, type OpenedPost } from './session'
 import PostWorkspace from './components/PostWorkspace'
 import { platformDocumentForFormat, previewPlatforms, previewFormat as strategyPreviewFormat } from './platformPreview'
 import BrandKitWorkspace from './components/BrandKitWorkspace'
+import { productionLabel, canProduce, isCarouselProject } from '../carousel-creator/carouselProduction'
 import StrategyRoom, { type StrategyTab } from './components/StrategyRoom'
 import { useStrategyRoom, dueEntries, dateKey, plannedProjectId, postIdea, type Entry } from './strategyRoom'
 import AiPostCreator from './components/AiPostCreator'
@@ -52,7 +53,7 @@ function ProjectList({ server, onCreate, onOpen, onDuplicate }: { server: Carous
   const [error, setError] = useState('')
   useEffect(() => {
     let active = true
-    server.list().then(list => { if (active) setProjects(list) })
+    server.list().then(list => { if (active) setProjects(list.filter(p=>!p.id.startsWith('sg_carousel_'))) })
       .catch(() => { if (active) setError('Projects could not be loaded.') })
     return () => { active = false }
   }, [server])
@@ -87,7 +88,7 @@ function Editor({ server, brandStore, onCreate, onOpen }: { brandStore:BrandKitS
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [aiBusy,setAiBusy]=useState(false)
   const strategy=useStrategyRoom(server)
-  const [strategyTab,setStrategyTab]=useState<StrategyTab|'editor'|'brand'>('editor')
+  const [strategyTab,setStrategyTab]=useState<StrategyTab|'editor'|'brand'>(()=>new URLSearchParams(window.location.search).get('strategyTab')==='calendar'?'calendar':'editor')
   const [activeBrand,setActiveBrand]=useState<BrandKit|null>(null)
   const [brandList,setBrandList]=useState(s.kits)
   useEffect(()=>{setBrandList(s.kits)},[s.kits])
@@ -227,14 +228,22 @@ function Editor({ server, brandStore, onCreate, onOpen }: { brandStore:BrandKitS
     setDialog(null)
   }
 
-  const openStrategyProject=async(id:string)=>{try{await ensureSaved(()=>onOpen(id))}catch(e){setNotice(e instanceof Error?e.message:'Could not open linked project.')}}
+  const openStrategyProject=async(id:string)=>{try{await ensureSaved(async()=>{const p=await server.get(id);if(isCarouselProject(p)){if(restricted)throw Error('Your account role is restricted to Post Creator.');window.location.assign('/carousel-creator?doc='+encodeURIComponent(id));return}await onOpen(id)})}catch(e){setNotice(e instanceof Error?e.message:'Could not open linked project.')}}
   const launchPlanned=async(entry:Entry)=>{
     if(launchLock.current)return
     launchLock.current=true;setLaunchBusy(true);setNotice('')
     try{
+      const current=strategy.current.current.entries.find(x=>x.id===entry.id)
+      if(!current||!canProduce(strategy.current.current,current))throw Error('Approve the topic and activate its calendar first.')
+      entry=current
       const v=strategy.current.current.versions.find(x=>x.version===entry.version)
       if(!v||!entry.approved||!strategy.current.current.calendarVersions.includes(entry.version))throw Error('Approve the strategy and activate the calendar before creating.')
       if(!await strategy.save()||!await s.saveNow())throw Error('Save the workspace and current project first.')
+      if(entry.format==='Carousel'){
+        if(restricted)throw Error('Your account role is restricted to Post Creator. Ask your administrator for Carousel Creator access.')
+        window.location.assign('/carousel-creator?topic='+encodeURIComponent(entry.id));return
+      }
+      if(entry.format!=='Post')throw Error('The Video Studio does not yet support this approved calendar brief handoff. No cover or Reel project was created.')
       const id=entry.projectId??plannedProjectId(entry.id)
       let exists=false
       try{await server.get(id);exists=true}catch(e){if((e as {kind?:string})?.kind!=='not_found')throw e}
@@ -287,11 +296,11 @@ function Editor({ server, brandStore, onCreate, onOpen }: { brandStore:BrandKitS
     </div>
     {dialog==='strategy-reminder'&&<PostDialog title={'Your content creation reminders'} onClose={()=>setDialog(null)}>
       <p>{due.length?('You have '+due.length+' approved content task'+(due.length===1?'':'s')+' due today or overdue.'):'No content creation tasks are due.'}</p>
-      {due.map(entry=><div className="sg-strategy-reminder" key={entry.id}><div><strong>{entry.title}</strong><p>{entry.createDate} · {entry.platform} · {entry.format}</p><small>{entry.objective}</small></div><button disabled={launchBusy} type="button" onClick={()=>void launchPlanned(entry)}>{entry.format==='Post'?'Create My Post Now':'Create cover concept'}</button><button type="button" disabled={launchBusy} onClick={()=>{strategy.change(d=>({...d,snoozed:{...d.snoozed,[entry.id]:dateKey()}}));void strategy.save()}}>Remind me tomorrow</button></div>)}
+      {due.map(entry=><div className="sg-strategy-reminder" key={entry.id}><div><strong>{entry.title}</strong><p>{entry.createDate} · {entry.platform} · {entry.format}</p><small>{entry.objective}</small></div><button disabled={launchBusy} type="button" onClick={()=>void launchPlanned(entry)}>{productionLabel(entry)}</button><button type="button" disabled={launchBusy} onClick={()=>{strategy.change(d=>({...d,snoozed:{...d.snoozed,[entry.id]:dateKey()}}));void strategy.save()}}>Remind me tomorrow</button></div>)}
       <button type="button" onClick={()=>{setStrategyTab('calendar');setDialog(null)}}>Open calendar / reschedule</button>
     </PostDialog>}
     {dialog === 'ai' && <PostDialog title="Create with ChatGPT" onClose={()=>{if(!aiBusy)setDialog(null)}}>
-      {planned&&planVersion&&<p>Approved strategy v{planVersion.version} · {planned.title} · {planned.platform}. {planned.format!=='Post'?'This creates a single cover concept; full production is separate.':''} Review the prefilled brief and select artwork before generating.</p>}
+      {planned&&planVersion&&<p>Approved strategy v{planVersion.version} · {planned.title} · {planned.platform}. Review the prefilled brief and select artwork before generating.</p>}
       <AiPostCreator key={planned?.id??'manual'} format={planned?strategyPreviewFormat(planned.platform):s.doc.format} kit={planned?plannedKit:activeBrand??s.kit} initial={planned&&planVersion?{idea:postIdea(planned,planVersion),brand:planVersion.brand,audience:planned.audience,mode:'placeholder'}:undefined} onBusy={setAiBusy} onCreate={async doc=>{
         if(strategy.ready&&!await strategy.save())throw Error('Save the Strategy Room before opening the new project.')
         if(planned&&planVersion)doc=touch({...doc,id:plannedProjectId(planned.id),context:{...doc.context,workflow:{...doc.context.workflow,strategyLink:{entryId:planned.id,strategyVersion:planVersion.version,creationDate:planned.createDate,publicationDate:planned.publishDate}}}})
@@ -390,6 +399,7 @@ export default function NewPostCreatorScreen({ server, storage, brandStore, libr
 
   const load = useCallback(async (id: string) => {
     const carousel = await server.get(id)
+    if(carousel.document.context.workflow?.productionFormat==='Carousel'){if(user?.role==='post_creator_client')throw Error('Your account role is restricted to Post Creator.');window.location.assign('/carousel-creator?doc='+encodeURIComponent(id));return}
     const plan = planRecovery(storage, carousel)
     if (plan.kind === 'offer') {
       setRecovery({ carousel, record: plan.record, serverNewer: plan.serverNewer })
@@ -397,7 +407,7 @@ export default function NewPostCreatorScreen({ server, storage, brandStore, libr
     }
     if (plan.kind === 'already-saved') discardUnsynced(storage, id)
     open(carousel)
-  }, [server, storage, open])
+  }, [server, storage, open, user?.role])
 
   const create = useCallback(async (fromLaunch = false) => {
     const q = new URLSearchParams(window.location.search)

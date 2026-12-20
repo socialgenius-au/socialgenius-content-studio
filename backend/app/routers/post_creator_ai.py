@@ -185,3 +185,67 @@ async def field_suggestions(request: Request, body: field_assistant.FieldRequest
         raise HTTPException(502,str(exc)) from exc
     return {"options":options,"provider":"gemini","model":field_assistant.MODEL,"quota":await field_assistant.quota_status(db,user.id)}
 
+
+
+from app.services import carousel_storyboard
+
+
+@router.get("/carousel-production/status")
+async def carousel_production_status(db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
+    return {"gemini_configured": field_assistant.configured(),
+            "image_enabled": ai.configured() and settings.POST_CREATOR_AI_IMAGE_ENABLED,
+            "gemini_quota": await field_assistant.quota_status(db,user.id),
+            "image_quota": await ai.quota_status(db,user.id)}
+
+
+@router.post("/carousel-storyboard")
+@limiter.limit("3/minute")
+async def generate_carousel_storyboard(request: Request, body: carousel_storyboard.StoryboardRequest,
+                                      db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
+    if not field_assistant.configured():
+        raise HTTPException(503, "Gemini free-tier storyboard generation is not configured. Create manually.")
+    try:
+        await field_assistant.reserve(db, user.id)
+        story = await carousel_storyboard.generate(body)
+    except (ai.QuotaExceeded, field_assistant.GeminiQuotaExceeded) as exc:
+        raise HTTPException(429, str(exc)) from exc
+    except ai.ProviderFailure as exc:
+        raise HTTPException(502, str(exc)) from exc
+    return {"storyboard": story, "quota": await field_assistant.quota_status(db,user.id)}
+
+
+@router.post("/carousel-artwork")
+@limiter.limit("3/minute")
+async def generate_carousel_artwork(request: Request, body: carousel_storyboard.ArtworkRequest,
+                                    db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
+    if not ai.configured() or not settings.POST_CREATOR_AI_IMAGE_ENABLED:
+        raise HTTPException(503, "Paid artwork generation is disabled.")
+    try:
+        # No paid text-generation call. Reuse exactly the existing image quota buckets.
+        await ai.reserve_buckets(db, ai.quota_buckets(user.id, True)[2:])
+    except ai.QuotaExceeded as exc:
+        raise HTTPException(429, str(exc)) from exc
+    plan=ai.PostPlan(layout="editorial",palette="olive",header="Carousel artwork",headline="Artwork",
+                     supporting="Editable slide artwork",cta="Continue",caption="Carousel",hashtags=[],
+                     image_prompt=body.prompt)
+    try:
+        png, usage=await ai.create_image(plan,body.aspect)
+    except ai.ProviderFailure as exc:
+        raise HTTPException(502,str(exc)) from exc
+    folder=Path(settings.UPLOAD_DIR)/str(user.id)
+    folder.mkdir(parents=True,exist_ok=True)
+    filename=uuid4().hex+".png"
+    path=folder/filename
+    try:
+        async with aiofiles.open(path,"wb") as out:
+            await out.write(png)
+        row=Asset(user_id=user.id, original_filename="Carousel artwork.png", stored_filename=filename,
+                  file_path=str(path), file_type="image", mime_type="image/png", file_size=len(png))
+        db.add(row)
+        await db.commit()
+        await db.refresh(row)
+    except Exception as exc:
+        await db.rollback()
+        path.unlink(missing_ok=True)
+        raise HTTPException(500,"Artwork generated but could not be saved. Check usage before retrying.") from exc
+    return {"asset":{"id":row.id,"file_path":row.file_path},"usage":usage,"quota":await ai.quota_status(db,user.id)}

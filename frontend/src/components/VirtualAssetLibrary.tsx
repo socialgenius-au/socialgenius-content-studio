@@ -5,7 +5,7 @@ import type { Asset } from '../types'
 import './VirtualAssetLibrary.css'
 
 type Kind = 'image' | 'video'
-type Provider = 'pexels' | 'pixabay' | 'unsplash'
+export type Provider = 'pexels' | 'pixabay' | 'unsplash'
 export type StockAsset = {
   key: string
   kind: Kind
@@ -26,6 +26,8 @@ type Collection = { name: string; phase_one_target: number | null; final_target:
 type Workspace = { workspace: string; collections: Collection[] }
 type Props = {
   kind?: Kind
+  initialQuery?: string
+  initialProvider?: Provider
   onMedia?: (asset: Asset, result: StockAsset) => void | Promise<void>
   onReference?: (result: StockAsset) => void | Promise<void>
   onClose?: () => void
@@ -70,10 +72,10 @@ function AssetCard({ row, action, checking, reuse }: {
   </article>
 }
 
-export function VirtualAssetLibrary({ kind, onMedia, onReference, onClose }: Props) {
+export function VirtualAssetLibrary({ kind, initialQuery, initialProvider, onMedia, onReference, onClose }: Props) {
   const [mediaKind, setKind] = useState<Kind>(kind || 'image')
-  const [provider, setProvider] = useState<Provider>('pexels')
-  const [query, setQuery] = useState('')
+  const [provider, setProvider] = useState<Provider>(initialProvider??'pexels')
+  const [query, setQuery] = useState(initialQuery?.slice(0,100)??'')
   const [searchPage, setSearchPage] = useState<{ query: string; page: number }>()
   const [rows, setRows] = useState<StockAsset[]>([])
   const [workspaces, setWorkspaces] = useState<Workspace[]>([])

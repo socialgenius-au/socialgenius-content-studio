@@ -24,6 +24,8 @@ import { createHttpLibraryStore, type LibraryStore } from '../../lib/carousel/li
 import { cn } from '@/lib/utils'
 import { editorReducer, initialState } from './editorState'
 import StartScreen from './components/StartScreen'
+import ReviseStoryboardSlide from './components/ReviseStoryboardSlide'
+import PlannedCarousel from './components/PlannedCarousel'
 import Filmstrip from './components/Filmstrip'
 import StageCanvas from './components/StageCanvas'
 import Inspector from './components/Inspector'
@@ -49,6 +51,7 @@ function Editor({ opened, server, buffer, brandStore, templateStore, libraryStor
   const [state, dispatch] = useReducer((s: ReturnType<typeof initialState>, a: Parameters<typeof editorReducer>[1]) => editorReducer(s, a), undefined, () => initialState(opened.doc, opened.themeId, opened.activeSlideId))
   const [tab, setTab] = useState<PanelTab>('edit')
   const [assistantOpen, setAssistantOpen] = useState(false)
+  const [reviseSlide,setReviseSlide]=useState<string|null>(null)
   const [assistantPrompt, setAssistantPrompt] = useState('')
   const [engine, setEngine] = useState<SyncEngine | null>(null)
   const [sync, setSync] = useState<SyncState>({ status: 'clean', version: opened.version, unsaved: false, attempts: 0 })
@@ -171,6 +174,8 @@ function Editor({ opened, server, buffer, brandStore, templateStore, libraryStor
         <SaveBadge state={sync} onRetry={engine ? () => engine.retryNow() : undefined} />
       </header>
 
+      {state.doc.context.workflow?.productionFormat==='Carousel'&&<div className="flex gap-2"><a className="rounded border border-border px-3 py-2 text-sm" href="/post-creator-v2?strategyTab=calendar" onClick={e=>{e.preventDefault();void saveNow().then(ok=>{if(ok)window.location.assign('/post-creator-v2?strategyTab=calendar')})}}>Content Calendar</a><button className="rounded border border-border px-3 py-2 text-sm" disabled={!!linkedKit&&!kit} onClick={()=>setReviseSlide(state.activeSlideId)}>Revise selected storyboard slide</button></div>}
+      {reviseSlide&&<ReviseStoryboardSlide key={reviseSlide} doc={state.doc} pageId={reviseSlide} kit={kit} onApply={doc=>dispatch({type:'commitDoc',doc,activeSlideId:reviseSlide})} onClose={()=>setReviseSlide(null)}/>}
       {assistantOpen && <section aria-label="AI Assistant" className="rounded-xl border border-purple-300 bg-purple-50 p-4 text-slate-900 dark:bg-[#2a1740] dark:text-white">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><strong>✦ AI Assistant</strong><button type="button" onClick={()=>setAssistantOpen(false)} aria-label="Close assistant">Close ×</button></div>
         <label htmlFor="sg-ai-prompt" className="mb-2 block text-sm">Describe the post or carousel you want to create or improve</label>
@@ -369,6 +374,7 @@ export default function CarouselCreatorPage({ server: serverProp, storage: stora
       </div>
     )
   }
+  if (params.get('topic') && !recovery) return <PlannedCarousel key={params.get('topic')} topicId={params.get('topic')!} server={server} brandStore={brandStore} onOpen={openById}/>
   if (managing) return <div className="space-y-3">{manager}</div>
   if (recovery) {
     return (
