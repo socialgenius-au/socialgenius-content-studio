@@ -10,6 +10,7 @@ vi.mock('../../api/client', () => ({
   assetsApi: { list: async () => ({ data: [] }), previewUrl: (p: string) => p },
   uploadApi: { upload: async () => ({ data: {} }) },
   referenceVideosApi: { list: async () => ({ data: [] }) },
+  brandKitsApi: {}, // LogoBackgroundTools imports the store; filmstrip tests do not call it.
   deconstructorApi: { blueprint: async () => ({ data: {} }) },
 }))
 
@@ -35,7 +36,7 @@ const doc = (layouts: Parameters<typeof createCarouselDocument>[0] extends infer
 const noop = () => undefined
 const html = (el: JSX.Element) => renderToStaticMarkup(<MemoryRouter>{el}</MemoryRouter>)
 
-const strip = (d: PostDocument, active = d.pages[0].id) => html(<Filmstrip doc={d} activeId={active} onSelect={noop} onAdd={noop} onDuplicate={noop} onDelete={noop} onMove={noop} />)
+const strip = (d: PostDocument, active = d.pages[0].id) => html(<Filmstrip doc={d} activeId={active} onSelect={noop} onAdd={noop} onDuplicate={noop} onPaste={noop} onUndo={noop} onRedo={noop} canUndo={false} canRedo={false} onDelete={noop} onMove={noop} />)
 
 describe('slide filmstrip', () => {
   it('lists every slide in order with its number, marks the open one, and draws a real thumbnail of each', () => {
@@ -54,7 +55,8 @@ describe('slide filmstrip', () => {
   it('offers add, duplicate, delete and move controls with accessible names, and every thumbnail is draggable for reordering', () => {
     const h = strip(doc())
     for (const label of ['Move slide earlier', 'Move slide later', 'Duplicate slide', 'Delete slide', 'Layout for the new slide']) expect(h).toContain(`aria-label="${label}"`)
-    expect(h.match(/draggable="true"/g)).toHaveLength(3)
+    expect(h.match(/<li[^>]*draggable="true"/g)).toHaveLength(3)
+    expect(h.match(/data-testid="thumbnail-delete"/g)).toHaveLength(3)
     expect(h).toContain('data-testid="slide-add"')
     for (const l of ['Cover', 'Title + text', 'Big statement', 'List', 'Image + caption', 'Quote', 'Call to action']) expect(h).toContain(`>${l}</option>`)
   })
@@ -62,6 +64,7 @@ describe('slide filmstrip', () => {
   it('cannot delete the only slide, cannot move past the ends, and never blocks adding slides', () => {
     const one = doc(['cover'])
     const h1 = strip(one)
+    expect(h1).toMatch(/disabled=""[^>]*data-testid="thumbnail-delete"|data-testid="thumbnail-delete"[^>]*disabled/)
     expect(h1).toMatch(/data-testid="slide-delete"[^>]*disabled|disabled=""[^>]*data-testid="slide-delete"/)
     expect(h1).toMatch(/disabled=""[^>]*data-testid="slide-move-earlier"|data-testid="slide-move-earlier"[^>]*disabled/)
     const c = ctx()

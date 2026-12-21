@@ -87,14 +87,21 @@ export function deleteSlide(doc: PostDocument, pageId: string, ctx?: OpContext):
   return touch({ ...doc, pages: doc.pages.filter(p => p.id !== pageId) }, ctx)
 }
 
-/** Duplicates a slide right after the original. Every element (and group child) gets a new id; the copy is independent. */
-export function duplicateSlide(doc: PostDocument, pageId: string, ctx?: OpContext): { doc: PostDocument; slideId: string } {
-  const src = getSlide(doc, pageId)
+/** Inserts a detached, independently editable slide snapshot after the given slide.
+ * Reuse this path for both duplication and clipboard pasting so every design field survives. */
+export function pasteSlide(doc: PostDocument, src: PostPage, afterId: string, ctx?: OpContext): { doc: PostDocument; slideId: string } {
+  getSlide(doc, afterId)
   const copy: PostPage = { ...structuredCloneSafe(src), id: idOf(ctx, 'slide'), name: src.name ? `${src.name} (copy)` : undefined, elements: src.elements.map(e => cloneElement(e, ctx)) }
-  if(src.subjectLayers)copy.subjectLayers=src.subjectLayers.map(m=>({...structuredCloneSafe(m),id:idOf(ctx,'subject'),afterElementId:m.afterElementId===null?null:copy.elements[src.elements.findIndex(e=>e.id===m.afterElementId)]?.id??null}))
+  if (src.subjectLayers) copy.subjectLayers = src.subjectLayers.map(m => ({
+    ...structuredCloneSafe(m), id: idOf(ctx, 'subject'),
+    afterElementId: m.afterElementId === null ? null : copy.elements[src.elements.findIndex(e => e.id === m.afterElementId)]?.id ?? null,
+  }))
+  return { doc: insertSlide(doc, copy, slideIndex(doc, afterId) + 1, ctx), slideId: copy.id }
+}
 
-  const at = slideIndex(doc, pageId) + 1
-  return { doc: touch({ ...doc, pages: [...doc.pages.slice(0, at), copy, ...doc.pages.slice(at)] }, ctx), slideId: copy.id }
+/** Duplicates a slide immediately below the original using the same deep-copy operation. */
+export function duplicateSlide(doc: PostDocument, pageId: string, ctx?: OpContext): { doc: PostDocument; slideId: string } {
+  return pasteSlide(doc, getSlide(doc, pageId), pageId, ctx)
 }
 
 /** Moves a slide to `toIndex` (0-based, clamped). Moving to the same place returns the document unchanged (no revision bump). */

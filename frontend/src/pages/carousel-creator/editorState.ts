@@ -5,10 +5,10 @@
 //
 // SELECTION: `selectedIds` is the set of selected top-level elements on the open slide (in the order they were picked); `selectedElementId` is the primary one (the last picked), which the
 // inspector edits. Operations on several elements (align, distribute, group, nudge, delete, drag) apply to the whole set.
-import type { AudioTrack, Background, ElementAnimation, PostDocument, PostElement, SlideTransition } from '../../lib/postDocument'
+import type { AudioTrack, Background, ElementAnimation, PostDocument, PostElement, PostPage, SlideTransition } from '../../lib/postDocument'
 import {
   CarouselError, findElementDeep, elementAncestors, addElement, addImages, alignElements, deleteElement, deleteElements, deleteSlide, distributeElements, duplicateElement, duplicateSlide, groupElements, insertSlide, makeImage, makeShape,
-  makeText, moveElementLayer, moveElementTo, moveSlide, newSlide, nudgeElements, animateAllEntrances, clearSlideAnimations, setElementAnimation, setSlideMotion, setTransitionForAll, renameSlide, setLockedMany, setSlideBackground, setSlideElements, slideIndex, ungroupElement, updateElement,
+  makeText, moveElementLayer, moveElementTo, moveSlide, newSlide, pasteSlide, nudgeElements, animateAllEntrances, clearSlideAnimations, setElementAnimation, setSlideMotion, setTransitionForAll, renameSlide, setLockedMany, setSlideBackground, setSlideElements, slideIndex, ungroupElement, updateElement,
   type ElementPatch, type ImageItem, type LayerMove, type OpContext, type SlideMotionPatch,
 } from '../../lib/carousel/ops'
 import type { AlignMode, AlignTo, Box } from '../../lib/carousel/geometry'
@@ -48,6 +48,7 @@ export type EditorAction =
   | { type: 'addSlide'; layout: LayoutId }
   | { type: 'deleteSlide'; id: string }
   | { type: 'duplicateSlide'; id: string }
+  | { type: 'pasteSlide'; afterId: string; source: PostPage }
   | { type: 'moveSlide'; id: string; to: number }
   | { type: 'renameSlide'; id: string; name: string }
   | { type: 'applyLayout'; layout: LayoutId }
@@ -150,6 +151,10 @@ function reduce(s: EditorState, a: EditorAction, ctx?: OpContext): EditorState {
     }
     case 'duplicateSlide': {
       const r = duplicateSlide(s.doc, a.id, ctx)
+      return commit(s, r.doc, { activeSlideId: r.slideId, ...sel([]) })
+    }
+    case 'pasteSlide': {
+      const r = pasteSlide(s.doc, a.source, a.afterId, ctx)
       return commit(s, r.doc, { activeSlideId: r.slideId, ...sel([]) })
     }
     case 'moveSlide': return commit(s, moveSlide(s.doc, a.id, a.to, ctx))
