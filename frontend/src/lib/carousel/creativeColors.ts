@@ -142,8 +142,8 @@ function setAt(object:PostPage,path:Path,value:string){
 /** In coordinated mode all equivalent colours get the same new pigment, while
  * related colours rotate with it; other tones retain perceptual lightness.
  * Locked/hidden artwork is excluded. Individual mode changes exactly one field. */
-export function recolorPage(page:PostPage,key:string,choice:string,mode:ColorMode,tokens?:BrandTokens):PostPage{
-  const fields=colorFields(page,tokens),target=fields.find(f=>f.key===key),next=rgbHex(choice)
+export function recolorPage(page:PostPage,key:string,choice:string,mode:ColorMode,tokens?:BrandTokens,owners?:readonly string[]):PostPage{
+  const fields=colorFields(page,tokens).filter(f=>!owners||f.owner!==null&&owners.includes(f.owner)),target=fields.find(f=>f.key===key),next=rgbHex(choice)
   if(!target||!next)return page
   const old=rgbHex(target.color)!
   if(old===next)return page
@@ -178,7 +178,7 @@ export function recolorPage(page:PostPage,key:string,choice:string,mode:ColorMod
       if(e.depthEffect?.mode==='coordinated')e.depthEffect={...e.depthEffect,color:harmonyColor(e.depthEffect.color,next)}
       if(e.type==='group')recolour(e.children)
     })
-    recolour(result.elements)
+    recolour(owners?result.elements.filter(e=>owners.includes(e.id)):result.elements)
   }
   return result
 }

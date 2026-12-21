@@ -1,7 +1,7 @@
-import {useEffect,useRef,useState} from 'react'
+import {useEffect,useMemo,useRef,useState} from 'react'
 import type {ImageComposition,ImageElement,ImageMode,Point,PostElement,PostPage,TextComposition,TextElement,TextFitMode,TextMode,SubjectLayer,SubjectBlend} from '../../lib/postDocument'
 import {resolveColor} from '../../lib/postDocument'
-import {ARTWORK_BLACK,ARTWORK_WHITE,compositionAlternatives,convertImageMode,convertTextMode,DEFAULT_SUBJECT_OPACITY,imageMode,insertImageMode,setTextFit,subjectPhoto,recommendAdaptiveContrast,type DetailSample,validSubjectPolygon,wholeCompositionAlternatives} from '../../lib/carousel/composition'
+import {ARTWORK_BLACK,ARTWORK_WHITE,compositionAlternatives,convertImageMode,convertTextMode,DEFAULT_SUBJECT_OPACITY,imageMode,insertImageMode,setTextFit,subjectPhoto,recommendAdaptiveContrast,type DetailSample,validSubjectPolygon,wholeCompositionAlternatives,compositionQuality,proportionalCompositionAlternatives} from '../../lib/carousel/composition'
 import {segmentSubjects} from '../../lib/carousel/subjectSegmentation'
 import {makeImage,makeText,findElementDeep} from '../../lib/carousel/ops'
 import {IMAGE_MASKS} from '../../lib/carousel/masks'
@@ -29,7 +29,7 @@ function Range({label,value,onChange,min=0,max=100,step=1}:{label:string;value:n
 function Slider({label,value,onChange}:{label:string;value:number;onChange:(v:number)=>void}){return <Range label={label} value={value*100} onChange={v=>onChange(v/100)}/>}
 const replaceDeep=(els:PostElement[],el:PostElement):PostElement[]=>els.map(e=>e.id===el.id?el:e.type==='group'?{...e,children:replaceDeep(e.children,el)}:e)
 const applyElement=(page:PostPage,el:PostElement):PostPage=>({...page,elements:replaceDeep(page.elements,el)})
-export default function CompositionPanel({page,format,owner,onClose,onPreview,onApply}:ToolPanelProps){
+export default function CompositionPanel({page,format,owner,onClose,onPreview,onApply,doc,onApplyDocument}:ToolPanelProps){
  const tokens=useBrandTokens()
  const [draft,setDraft]=useState<PostPage|null>(null)
  const [imageInsert,setImageInsert]=useState<ImageMode>('independent')
@@ -39,7 +39,11 @@ export default function CompositionPanel({page,format,owner,onClose,onPreview,on
  const [subjectId,setSubjectId]=useState<string|null>(null)
  const [detecting,setDetecting]=useState(false)
  const [sensitivity,setSensitivity]=useState(.5)
- const [whole,setWhole]=useState(false)
+ const [whole,setWhole]=useState(!owner)
+ const [scope,setScope]=useState<'current'|'selected'|'all'>('current')
+ const [slideIds,setSlideIds]=useState<string[]>([])
+ const [scopeBusy,setScopeBusy]=useState(false)
+ const [scopeMessage,setScopeMessage]=useState('')
  const [detectionStatus,setDetectionStatus]=useState('')
  const currentRef=useRef<PostPage|null>(null)
 
@@ -93,14 +97,34 @@ export default function CompositionPanel({page,format,owner,onClose,onPreview,on
   }catch{setDetectionStatus('Photo pixels unavailable. Manual outlining remains available.')}finally{setDetecting(false)}
  }
 
- const alternatives=whole?wholeCompositionAlternatives(current,format,samples,tokens):compositionAlternatives(current,format,owner,samples)
+ const alternatives=useMemo(()=>whole?wholeCompositionAlternatives(current,format,samples,tokens):compositionAlternatives(current,format,owner,samples),[whole,current,format,samples,tokens,owner])
+ const quality=useMemo(()=>compositionQuality(current,format,tokens),[current,format,tokens])
+ const applyScope=async()=>{
+  if(!doc||!onApplyDocument||scope==='current'){if(draft)commit(draft);return}
+  setScopeBusy(true);setScopeMessage('')
+  try{
+   const wanted=new Set(scope==='all'?doc.pages.map(p=>p.id):[page.id,...slideIds])
+   let skipped=0
+   const pages=await Promise.all(doc.pages.map(async p=>{
+    if(!wanted.has(p.id))return p
+    if(p.id===page.id&&draft)return draft
+    let sample:DetailSample[]=[]
+    try{sample=await analyseComposition(p,format,tokens)}catch{/* geometry fallback */}
+    const a=proportionalCompositionAlternatives(p,format,sample,tokens)[0]
+    if(!a){skipped++;return p}
+    return a.page
+   }))
+   if(currentRef.current!==current){setScopeMessage('Artwork changed; review again before applying.');return}
+   setDraft(null);setPreviewId(null);onPreview(null);onApplyDocument({...doc,pages});setScopeMessage(skipped?`Applied to eligible slides; ${skipped} protected or complex slide(s) left unchanged.`:'Applied coordinated proportions to selected slides.')
+  }finally{setScopeBusy(false)}
+ }
  const editText=(v:Partial<TextComposition>,extra:Partial<TextElement>={})=>{if(el?.type==='text'&&!el.locked)change(applyElement(current,{...el,...extra,composition:{...(el.composition??{mode:'independent'}),...v}}))}
  const editPhoto=(v:Partial<ImageComposition>,extra:Partial<ImageElement>={})=>{if(el?.type==='image'&&!el.locked)change(applyElement(current,{...el,...extra,composition:{...(el.composition??{mode:imageMode(el)}),...v}}))}
  const hex=(value:any)=>{const col=resolveColor(typeof value==='object'&&value.kind==='gradient'?value.stops[0]?.color??'#FFFFFF':value,tokens);return /^#[0-9a-f]{6}$/i.test(col)?col:'#FFFFFF'}
  const analyse=async()=>{
   setAnalysisStatus('Analysing composition locally…')
   try{
-   setSamples(await analyseComposition(current,format,tokens,el?.type==='text'?owner??undefined:undefined));setAnalysisStatus('Photo detail and brightness analysed on this device. Includes editable background paint and texture. Not automatic subject segmentation.')
+   const result=await analyseComposition(current,format,tokens,whole?undefined:el?.type==='text'?owner??undefined:undefined);if(currentRef.current!==current){setAnalysisStatus('Artwork changed; analyse again.');return}setSamples(result);setAnalysisStatus('Photo detail and brightness analysed on this device. Includes editable background paint and texture. Not automatic subject segmentation.')
   }catch{setSamples([]);setAnalysisStatus('Composition pixels unavailable; geometry-only recommendations remain available.')}
  }
  const recommendedReadability=el?.type==='text'&&samples.length?recommendAdaptiveContrast(el,format,samples,resolveColor(el.style.color,tokens)):null
@@ -210,10 +234,14 @@ export default function CompositionPanel({page,format,owner,onClose,onPreview,on
    <small role="status">{analysisStatus}</small>
    <strong>Intelligent Design Assistant</strong>
    <label><input type="checkbox" checked={whole} onChange={e=>setWhole(e.target.checked)}/> Optimise whole composition</label>
-   <small>{whole?'Four editable whole-slide arrangements. Related overlapping objects move together; locked artwork, depth overlap, content and brand styles are preserved.':'Four editable placement or background crop alternatives, ranked by collision, protected outline and image detail. Text and assets are preserved.'}</small>
+   <small>{whole?'Editable proportion and placement alternatives, including dedicated text and image regions where safe. Glyph wrapping, spacing and visual detail inform the ranking; protected artwork stays intact.':'Four editable placement or background crop alternatives, ranked by collision, protected outline and image detail. Text and assets are preserved.'}</small>
    {alternatives.map((a,i)=><div key={a.id} className="sg-gradient-styles"><button type="button" aria-pressed={previewId===a.id} onMouseEnter={()=>{setPreviewId(a.id);onPreview(a.page)}} onMouseLeave={reset} onFocus={()=>{setPreviewId(a.id);onPreview(a.page)}} onBlur={reset} onClick={()=>{change(a.page);setPreviewId(a.id)}}>{a.label}{i===0?' · Recommended':''}</button></div>)}
    {!alternatives.length&&<small>Select an unlocked top-level object or group.</small>}
+   <strong>Composition quality review</strong>
+   {quality.length?<ul className="text-xs list-disc pl-4">{quality.slice(0,8).map((q,i)=><li key={i}>{q}</li>)}</ul>:<small>No margin, overflow or small-type warnings detected for top-level text. Review actual platform preview for final readability.</small>}
+   {whole&&doc&&doc.pages.length>1&&<><label>Composition scope<select value={scope} onChange={e=>setScope(e.target.value as typeof scope)}><option value="current">Current slide</option><option value="selected">Selected slides</option><option value="all">All slides</option></select></label>{scope==='selected'&&doc.pages.filter(p=>p.id!==page.id).map(p=><label key={p.id}><input type="checkbox" checked={slideIds.includes(p.id)} onChange={e=>setSlideIds(old=>e.target.checked?[...old,p.id]:old.filter(id=>id!==p.id))}/> {p.name||('Slide '+(doc.pages.indexOf(p)+1))}</label>)}{scope!=='current'&&<small>Each selected slide is analysed separately. Applying this scope accepts the recommended proportions for those slides; layouts with protected or complex artwork are skipped.</small>}</>}
+   {scopeMessage&&<small role="status">{scopeMessage}</small>}
   </div>
-  <div className="sg-gradient-apply"><button type="button" className="sg-gradient-primary" disabled={!draft} onClick={()=>draft&&commit(draft)}>Apply composition</button><button type="button" onClick={()=>{setDraft(null);setPreviewId(null);onPreview(null)}}>Cancel preview</button></div>
+  <div className="sg-gradient-apply"><button type="button" className="sg-gradient-primary" disabled={scopeBusy||(!draft&&(!whole||scope==='current'))} onClick={()=>void applyScope()}>{scopeBusy?'Analysing / applying…':'Apply composition'}</button><button type="button" onClick={()=>{setDraft(null);setPreviewId(null);onPreview(null)}}>Cancel preview</button></div>
  </section>
 }

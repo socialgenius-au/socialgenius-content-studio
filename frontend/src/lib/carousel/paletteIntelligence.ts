@@ -1,5 +1,6 @@
 import {colorFields,normalizeColor,harmonyColor} from './creativeColors'
 import {contrastRatio,readableOn,type KitColors} from './brandKit'
+import {semanticTextRole} from './textRoles'
 import type {BrandTokens,PostDocument,PostElement,PostPage} from '../postDocument'
 export type PaletteMode='respect'|'inspired'|'freedom'
 export type PaletteScope='element'|'section'|'slide'|'selected'|'all'
@@ -44,7 +45,9 @@ export function palettePage(page:PostPage,palette:Palette,scope:PaletteScope,own
   const raw=at(page,field.path)
   if(preserve&&typeof raw==='string'&&scope!=='element')continue
   const el=elementAt(page,field.path),label=field.label.toLowerCase(),text=label.endsWith('· text'),cta=el?.role?.includes('cta')
-  const colour=text?(cta?readableOn(accent):fg):cta?accent:label.includes('background')||label.includes('ground')?bg:label.includes('shadow')?harmonyColor(field.color,fg):accent
+  const semantic=el?.type==='text'?semanticTextRole(el):undefined
+  const semanticInk=semantic==='statistic'||semantic==='label'||semantic==='header'?contrastRatio(accent,bg)>=4.5?accent:fg:fg
+  const colour=text?(cta?readableOn(accent):semanticInk):cta?accent:label.includes('background')||label.includes('ground')?bg:label.includes('shadow')?harmonyColor(field.color,fg):accent
   const next=label.includes('gradient')?harmonyColor(field.color,colour):colour
   const parent=at(result,field.path.slice(0,-1)) as Record<string|number,unknown>
   parent[field.path[field.path.length-1]]=next+(field.color.length===9?field.color.slice(7):'')

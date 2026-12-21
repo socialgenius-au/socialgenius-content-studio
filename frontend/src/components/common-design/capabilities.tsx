@@ -1,7 +1,7 @@
 // COMMON -- one registry for both creator workspaces. Register a panel here,
 // not in each app. Contextual colours use the same canvas picker as hover.
 import type { ComponentType } from 'react'
-import type { DocumentFormat, PostPage } from '../../lib/postDocument'
+import type { DocumentFormat, PostPage, PostDocument } from '../../lib/postDocument'
 import GradientEditor from '../../pages/carousel-creator/components/GradientEditor'
 import TextureEditor from '../../pages/carousel-creator/components/TextureEditor'
 import PatternEditor from '../../pages/carousel-creator/components/PatternEditor'
@@ -14,6 +14,8 @@ export interface ToolPanelProps {
   format: DocumentFormat
   owner: string|null
   defaultMode?: 'theme'|'element'
+  doc?: PostDocument
+  onApplyDocument?: (doc:PostDocument)=>void
   onClose: () => void
   onPreview: (page: PostPage|null) => void
   onApply: (page: PostPage) => void

@@ -12,7 +12,7 @@ import {
   type ElementPatch, type ImageItem, type LayerMove, type OpContext, type SlideMotionPatch,
 } from '../../lib/carousel/ops'
 import type { AlignMode, AlignTo, Box } from '../../lib/carousel/geometry'
-import { rearrangeLayout, convertImageMode, insertImageMode, convertTextMode } from '../../lib/carousel/composition'
+import { rearrangeLayout, convertImageMode, insertImageMode, convertTextMode, replaceCompositionBackground } from '../../lib/carousel/composition'
 import type { ImageMode, TextMode } from '../../lib/postDocument'
 import { buildLayout, themeById, type LayoutId } from '../../lib/carousel/layouts'
 
@@ -56,6 +56,7 @@ export type EditorAction =
   | { type: 'convertImageMode'; id: string; mode: ImageMode }
   | { type: 'addTextMode'; mode: TextMode }
   | { type: 'setBackground'; background: Background }
+  | { type: 'replaceBackground'; background: Background; pageIds: string[] }
   | { type: 'setTitle'; title: string }
   | { type: 'setTheme'; themeId: string }
   | { type: 'addElement'; kind: 'text' | 'shape' | 'image' }
@@ -178,6 +179,11 @@ function reduce(s: EditorState, a: EditorAction, ctx?: OpContext): EditorState {
       return commit(s,addElement(s.doc,active,e,ctx),{...sel([e.id])})
     }
     case 'setBackground': return commit(s, setSlideBackground(s.doc, active, a.background, ctx))
+    case 'replaceBackground': {
+      const pages=s.doc.pages.map(p=>a.pageIds.includes(p.id)?replaceCompositionBackground(p,a.background):p)
+      if(pages.every((p,i)=>p===s.doc.pages[i]))return s
+      return commit(s,{...s.doc,pages,revision:s.doc.revision+1,updatedAt:(ctx?.now??(()=>new Date()))().toISOString()},{...sel([])})
+    }
     case 'setTitle': return commit(s, { ...s.doc, title: a.title })
     case 'setTheme': return { ...s, themeId: a.themeId, dirty: true }
     case 'addElement': {

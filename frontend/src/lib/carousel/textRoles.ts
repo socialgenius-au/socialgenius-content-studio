@@ -23,7 +23,25 @@ export function inferredTextRole(el:TextElement):TextRole|undefined {
   if(/^(header|kicker|eyebrow)$/i.test(el.name)) return 'H'
   if(/^(caption|subtitle|supporting text|description)$/i.test(el.name)) return 'C'
   if(/^(cta|call to action)$/i.test(el.name)) return 'CTA'
+  if(/(?:body|paragraph|description|explanation|support|subhead|footer|label|statistic|caption|copy)/i.test(el.name)||el.content.trim().split(/\s+/).length>=5)return 'C'
   return 'O'
+}
+/** More precise editorial meaning without changing the persisted prompt-code contract. */
+export type SemanticTextRole='hero'|'header'|'subheading'|'paragraph'|'supporting'|'cta'|'footer'|'brand'|'label'|'statistic'|'caption'|'other'
+export function semanticTextRole(el:TextElement):SemanticTextRole{
+ const role=inferredTextRole(el),name=el.name.toLowerCase()
+ if(role==='L'||role==='B')return 'brand'
+ if(role==='HERO')return 'hero'
+ if(role==='CTA')return 'cta'
+ if(/footer|disclaimer|copyright|source note/.test(name))return 'footer'
+ if(/statistic|metric|number|percentage/.test(name)||/^\d+[.,]?\d*%?$/.test(el.content.trim()))return 'statistic'
+ if(/subhead|subtitle|header 2/.test(name))return 'subheading'
+ if(role==='H')return 'header'
+ if(/label|badge|tag/.test(name))return 'label'
+ if(/caption/.test(name))return 'caption'
+ if(/body|paragraph|description|explanation/.test(name)||role==='C'&&el.content.trim().split(/\s+/).length>=8)return 'paragraph'
+ if(role==='C')return 'supporting'
+ return 'other'
 }
 function textEntries(page:PostPage) {
   const entries:{el:TextElement; editable:boolean}[]=[]

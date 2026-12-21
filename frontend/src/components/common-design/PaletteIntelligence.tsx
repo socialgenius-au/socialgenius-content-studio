@@ -14,7 +14,7 @@ export default function PaletteIntelligence({doc,pageId,owner,tokens,onPreview,o
  const page=doc.pages.find(p=>p.id===pageId)!
  const palettes=paletteSuggestions(mode,kit?.kit.colors,[kit?.name,...Object.values(kit?.kit.identity??{}),JSON.stringify(doc.context),context].join(' '))
  const next=(p:Palette)=>paletteDocument(doc,pageId,ids,p,scope,owner,preserve,tokens)
- const apply=(d:PostDocument)=>{onPreview(null);onApply(d);setProposal(null)}
+ const apply=(d:PostDocument)=>{onPreview(null);if(JSON.stringify(d.pages)===JSON.stringify(doc.pages)){setMessage('No eligible colours changed. Choose a different palette, select a layer, or explicitly allow literal overrides.');return}onApply(d);setProposal(null);setMessage('Palette applied. Review contrast before export.')}
  async function review(){
   setBusy(true);setMessage('');setProposal(null)
   try{

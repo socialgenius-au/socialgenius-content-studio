@@ -1,3 +1,4 @@
+import {imageMode} from '../../../lib/carousel/composition'
 import {applyMatchingLogo} from '../../../lib/carousel/logoVariants'
 import { useState, type Dispatch, type ReactNode } from 'react'
 import { AlignCenter, AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceBetween, AlignLeft, AlignRight, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceBetween, ArrowDown, ArrowUp, ChevronsDown, ChevronsUp, Copy, Eye, EyeOff, Lock, Unlock, Trash2 } from 'lucide-react'
@@ -83,6 +84,10 @@ export default function Inspector({ doc, page, selected, selectedIds, swatches =
   const [bgPicker, setBgPicker] = useState(false)
   const bg = page.background
   const solid = bg.kind === 'solid' ? hex(rc(bg.color)) : '#1E4D2B'
+  const [backgroundScope,setBackgroundScope]=useState<'current'|'selected'|'all'>('current')
+  const [backgroundIds,setBackgroundIds]=useState<string[]>([])
+  const fullBleed=page.elements.filter(e=>e.type==='image'&&imageMode(e)==='background')
+  const replaceBg=(background:Background)=>dispatch({type:'replaceBackground',background,pageIds:backgroundScope==='all'?doc.pages.map(p=>p.id):backgroundScope==='selected'?[...new Set([page.id,...backgroundIds])]:[page.id]})
   const setBg = (b: Background) => dispatch({ type: 'setBackground', background: b })
   const upd = (patch: Record<string, unknown>) => selected && dispatch({ type: 'updateElement', id: selected.id, patch: patch as never })
   const S = shorterSide(doc)
@@ -98,13 +103,19 @@ export default function Inspector({ doc, page, selected, selectedIds, swatches =
         <Row label="Name"><input className={field} aria-label="Slide name" value={page.name ?? ''} placeholder="Untitled slide" onChange={e => dispatch({ type: 'renameSlide', id: page.id, name: e.target.value })} data-testid="slide-name" /></Row>
         <Row label="Background">
           <span className="flex items-center gap-1.5">
-            <input type="color" aria-label="Background colour" value={solid} onChange={e => setBg({ kind: 'solid', color: e.target.value })} className="h-8 w-10 shrink-0 rounded border border-border bg-background p-0.5" data-testid="bg-color" />
-            <button type="button" className="h-8 flex-1 rounded-md border border-border text-xs hover:bg-muted" onClick={() => setBg({ kind: 'gradient', angle: 160, stops: [{ offset: 0, color: solid }, { offset: 1, color: '#000000' }] })} data-testid="bg-gradient">Gradient</button>
-            <button type="button" className="h-8 flex-1 rounded-md border border-border text-xs hover:bg-muted" onClick={() => setBgPicker(v => !v)} data-testid="bg-image">Image</button>
+            <input type="color" aria-label="Background colour" value={solid} onChange={e => replaceBg({ kind: 'solid', color: e.target.value })} className="h-8 w-10 shrink-0 rounded border border-border bg-background p-0.5" data-testid="bg-color" />
+            <button type="button" className="h-8 flex-1 rounded-md border border-border text-xs hover:bg-muted" onClick={() => replaceBg({ kind: 'gradient', angle: 160, stops: [{ offset: 0, color: solid }, { offset: 1, color: '#000000' }] })} data-testid="bg-gradient">Gradient</button>
+            <button type="button" className="h-8 flex-1 rounded-md border border-border text-xs hover:bg-muted" onClick={() => setBgPicker(v => !v)} data-testid="bg-image">Replace image</button>
           </span>
         </Row>
+        <div className="flex flex-wrap gap-1">
+          <button type="button" className="rounded border border-border px-2 py-1 text-xs" onClick={()=>replaceBg({kind:'solid',color:'#00000000'})}>Remove background / transparent</button>
+          <button type="button" className="rounded border border-border px-2 py-1 text-xs" onClick={()=>replaceBg({kind:'solid',color:{token:BRAND.background,fallback:themeById(themeId).background}})}>Restore Brand Kit background</button>
+        </div>
+        {doc.pages.length>1&&<><Row label="Background scope"><select className={field} value={backgroundScope} onChange={e=>setBackgroundScope(e.target.value as typeof backgroundScope)}><option value="current">Current slide</option><option value="selected">Selected slides</option><option value="all">All slides</option></select></Row>{backgroundScope==='selected'&&doc.pages.filter(p=>p.id!==page.id).map((p,i)=><label key={p.id} className="text-xs block"><input type="checkbox" checked={backgroundIds.includes(p.id)} onChange={e=>setBackgroundIds(old=>e.target.checked?[...old,p.id]:old.filter(id=>id!==p.id))}/> {p.name||'Slide '+(doc.pages.indexOf(p)+1)}</label>)}</>}
+        {fullBleed.some(e=>e.locked)&&<small role="status">Unlock the full-bleed photograph before replacing the background. Locked backgrounds are skipped.</small>}
         {professional&&<div className="flex flex-wrap gap-1"><button type="button" className="rounded border border-border px-2 py-1 text-xs" onClick={()=>onBackgroundTool?.('colour')}>Background colour wheel &amp; modes</button><button type="button" className="rounded border border-border px-2 py-1 text-xs" onClick={()=>onBackgroundTool?.('gradient')}>Gradient intelligence</button><button type="button" className="rounded border border-border px-2 py-1 text-xs" onClick={()=>onBackgroundTool?.('texture')}>Patterns &amp; textures</button></div>}
-        <SwatchRow swatches={swatches} label="Brand colours for the background" onPick={ref => setBg({ kind: 'solid', color: ref })} />
+        <SwatchRow swatches={swatches} label="Brand colours for the background" onPick={ref => replaceBg({ kind: 'solid', color: ref })} />
         {bg.kind === 'gradient' && (
           <Row label="Gradient">
             <span className="flex items-center gap-1.5">
@@ -125,7 +136,7 @@ export default function Inspector({ doc, page, selected, selectedIds, swatches =
         )}
         {professional&&<><Row label="Pattern"><select className={field} aria-label="Background pattern" value={bg.kind==='pattern'?bg.pattern:''} onChange={e=>{if(e.target.value)setBg(patternBackground(e.target.value as PatternId,themeById(themeId)))}}><option value="">Choose pattern</option>{PATTERNS.map(p=><option key={p.id} value={p.id}>{p.label}</option>)}</select></Row>
         {bg.kind==='pattern'&&<><Row label="Scale"><NumField label="Background pattern scale" value={bg.scale} min={.25} max={4} step={.05} onChange={v=>setBg({...bg,scale:Math.max(.25,Math.min(4,v))})}/></Row><Row label="Pattern colour"><input type="color" aria-label="Background pattern colour" value={hex(rc(bg.color).slice(0,7))} onChange={e=>setBg({...bg,color:e.target.value})}/></Row><Row label="Base colour"><input type="color" aria-label="Background pattern base" value={hex(rc(bg.background))} onChange={e=>setBg({...bg,background:e.target.value})}/></Row></>}</>}
-        {bgPicker && <ImagePicker onPick={img => { setBg({ kind: 'image', source: { kind: 'asset', assetId: img.assetId, url: img.url }, fit: 'cover' }); setBgPicker(false) }} />}
+        {bgPicker && <ImagePicker onPick={img => { replaceBg({ kind: 'image', source: { kind: 'asset', assetId: img.assetId, url: img.url }, fit: 'cover' }); setBgPicker(false) }} />}
         <Row label="Layout">
           <span className="flex items-center gap-1.5">
             <select className={field} aria-label="Layout to apply" value={layout} onChange={e => setLayout(e.target.value as LayoutId)} data-testid="apply-layout-select">{LAYOUTS.map(l => <option key={l.id} value={l.id}>{l.label}</option>)}</select>

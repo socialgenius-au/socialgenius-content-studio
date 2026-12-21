@@ -1,3 +1,6 @@
+import {reviewNewComposition} from '../../../lib/carousel/compositionAnalysis'
+import {kitTokens} from '../../../lib/carousel/brandKit'
+import {themeById} from '../../../lib/carousel/layouts'
 import FieldAssistant from './FieldAssistant'
 import { useEffect, useRef, useState } from 'react'
 import { Sparkles, UploadCloud } from 'lucide-react'
@@ -48,7 +51,7 @@ export default function AiPostCreator({format,kit,onCreate,onBusy,initial}:{init
       setAvailability(v=>v?{...v,quota:result.quota}:v)
       if(result.asset){const url=storedUrlFor(result.asset);if(!url)throw Error('AI artwork could not be located in uploads.');source={kind:'asset',assetId:result.asset.id,url}}
       if(mode==='generate'&&!source&&!result.image_error)throw Error('No generated artwork was returned.')
-      const doc=buildAiPost(result.plan,format,source,brand,audience,kit,result.asset?"ai_generated":"manual")
+      const doc=await reviewNewComposition(buildAiPost(result.plan,format,source,brand,audience,kit,result.asset?"ai_generated":"manual"),kit?kitTokens(kit.kit,themeById('forest')):undefined)
       setPreview(doc)
       if(result.image_error){setImageError(result.image_error);return}
       // Create a new project, never replace the active one. The preview is retained if saving fails.

@@ -1,3 +1,6 @@
+import {reviewNewComposition} from '../../../lib/carousel/compositionAnalysis'
+import {kitTokens} from '../../../lib/carousel/brandKit'
+import {themeById} from '../../../lib/carousel/layouts'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStrategyRoom, uid } from '../../post-creator-v2/strategyRoom'
 import { generateApi } from '../../../api/client'
@@ -132,7 +135,8 @@ export default function PlannedCarousel({topicId,server,brandStore,onOpen}:{topi
     const existing=await existingProduction(server,latest)
     let made=existing.carousel
     if(!made){
-      const doc=assembleCarousel(brief,board,legacy)
+      setMessage('Reviewing typography, proportions and contrast locally…')
+      const doc=await reviewNewComposition(assembleCarousel(brief,board,legacy),kit?kitTokens(kit.kit,themeById('forest')):undefined)
       try{made=await server.create(doc,{themeId:'forest',activeSlideId:doc.pages[0].id})}
       catch(e){made=(await existingProduction(server,latest)).carousel;if(!made)throw e}
     }

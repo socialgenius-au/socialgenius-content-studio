@@ -64,6 +64,6 @@ export default function BrandLogoVariants({store,kitId,onSaved,onApply,allowAll=
  <button disabled={busy||disabled} onClick={()=>void approve()}>Approve and save all four variants</button></>}
  {onApply&&variants.length>0&&<>{allowAll&&<label><input type="checkbox" checked={all} onChange={e=>setAll(e.target.checked)}/> Apply matching logo across all slides</label>}{variants.map(l=><button className="block" key={l.id} disabled={disabled||busy} onClick={()=>onApply(l,all)}>Apply {l.label.split(' · ')[0]}</button>)}</>}
  </>}
- {status&&<small role="status" className="block">{status}</small>}
+ {(busy||status)&&<small role="status" className="block">{busy?'Processing logo variants…':status}</small>}
  </section>
 }

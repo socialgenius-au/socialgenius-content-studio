@@ -1,5 +1,5 @@
-import type {BrandTokens,DocumentFormat,PostPage} from '../postDocument'
-import {analysePixels} from './composition'
+import {resolveColor,type BrandTokens,type DocumentFormat,type PostPage,type PostDocument} from '../postDocument'
+import {analysePixels,compositionQuality,proportionalCompositionAlternatives,recommendAdaptiveContrast} from './composition'
 import {browserBackend} from './browserBackend'
 import {createCarouselDocument} from './document'
 import {collectImageUrls,drawSlide} from './rasterize'
@@ -18,4 +18,28 @@ export async function analyseComposition(page:PostPage,format:DocumentFormat,tok
  if([...images.values()].some(v=>!v))throw Error('Photo pixels unavailable')
  await drawSlide(c,doc,0,{width:canvas.width,height:canvas.height,loadImage:loader,images,tokens})
  return analysePixels(c.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height)
+}
+
+/** Local quality pass for NEW, expressly approved production only. Existing documents
+ * are never automatically rearranged. A failed sample retains the original. */
+export async function reviewNewComposition(doc:PostDocument,tokens?:BrandTokens):Promise<PostDocument>{
+ const {ensureCreativeFonts}=await import('./loadCreativeFonts')
+ try{await ensureCreativeFonts(doc.pages,tokens)}catch{return doc}
+ const pages=await Promise.all(doc.pages.map(async page=>{
+  try{
+   const samples=await analyseComposition(page,doc.format,tokens)
+   const issues=compositionQuality(page,doc.format,tokens)
+   const proposal=issues.length?proportionalCompositionAlternatives(page,doc.format,samples,tokens)[0]:undefined
+   const current=proposal&&compositionQuality(proposal.page,doc.format,tokens).length<issues.length?proposal.page:page
+   // Review actual artwork beneath each editable text after any geometry proposal.
+   const elements=await Promise.all(current.elements.map(async el=>{
+    if(el.type!=='text'||!el.visible||el.locked||el.composition?.readability||el.role==='brand_logo'||el.role==='decorative')return el
+    const local=await analyseComposition(current,doc.format,tokens,el.id)
+    const r=recommendAdaptiveContrast(el,doc.format,local,resolveColor(el.style.color,tokens))
+    return r?{...el,composition:{mode:'independent' as const,...el.composition,readability:r}}:el
+   }))
+   return {...current,elements}
+  }catch{return page}
+ }))
+ return {...doc,pages}
 }
