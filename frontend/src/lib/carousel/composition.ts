@@ -204,11 +204,31 @@ export function recommendReadability(el:TextElement,format:DocumentFormat,sample
 export function softContrastGeometry(r:NonNullable<TextComposition['readability']>){
  return {rx:.9*r.spread,ry:1.2*r.spread,stop:1-clamp(r.feather??.65,.1,1)}
 }
+/** Adaptive, local-only proposal. Prefer no treatment when the text already separates
+ * from its background. Direction follows the side with weaker contrast. */
+export function recommendAdaptiveContrast(el:TextElement,format:DocumentFormat,samples:DetailSample[],color:string):NonNullable<TextComposition['readability']>|null{
+ const b=elementBox(el,format),local=samples.filter(s=>s.x>=b.x&&s.x<=b.x+b.w&&s.y>=b.y&&s.y<=b.y+b.h)
+ if(!local.length)return null
+ const match=/^#([0-9a-f]{6})$/i.exec(color),rgb=match?[0,2,4].map(k=>parseInt(match[1].slice(k,k+2),16)/255):[1,1,1]
+ const t=.2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2],light=t>=.5
+ const sorted=local.map(s=>s.luminance).sort((a,b)=>a-b),bg=sorted[Math.floor((sorted.length-1)*(light?.9:.1))]
+ const detail=local.reduce((n,s)=>n+s.detail,0)/local.length
+ const desired=.48+Math.min(.14,detail*.3)
+ const separation=Math.abs(t-bg)
+ if((light?t-bg:bg-t)>=desired&&detail<.16)return null
+ const desiredBg=light?Math.max(0,t-desired):Math.min(1,t+desired)
+ const opacity=clamp(light?(bg-desiredBg)/Math.max(.01,bg):(desiredBg-bg)/Math.max(.01,1-bg),.12,.84)
+ const avg=(list:DetailSample[])=>list.length?list.reduce((n,s)=>n+s.luminance,0)/list.length:bg
+ const dx=avg(local.filter(s=>s.x>b.x+b.w/2))-avg(local.filter(s=>s.x<=b.x+b.w/2))
+ const dy=avg(local.filter(s=>s.y>b.y+b.h/2))-avg(local.filter(s=>s.y<=b.y+b.h/2))
+ const directional=Math.max(Math.abs(dx),Math.abs(dy))>.26&&opacity<.55
+ const direction=Math.abs(dx)>Math.abs(dy)?((dx>0)===light?270:90):((dy>0)===light?0:180)
+ return {color:light?ARTWORK_BLACK:ARTWORK_WHITE,opacity,kind:directional?'linear':'soft',direction,spread:directional?1:clamp(1+detail*.3,.9,1.25),feather:clamp(.65+detail*.3,.65,.9)}
+}
 export function suggestSmartContrast(el:TextElement,format:DocumentFormat,samples:DetailSample[],color:string):NonNullable<TextComposition['readability']>{
- const suggested=recommendReadability(el,format,samples,color)
- // Reuse the normal contrast heuristic with a conservative fallback when no photo is available.
- const fallback=recommendReadability(el,format,[{...elementBox(el,format),luminance:.5,detail:.1}],color)!
- return {...(suggested??fallback),opacity:suggested?.opacity??(samples.length ? .25 : .55),kind:'soft',feather:.65}
+ const proposed=recommendAdaptiveContrast(el,format,samples,color)
+ const fallback=recommendAdaptiveContrast(el,format,[{...elementBox(el,format),luminance:.5,detail:.1}],color)
+ return proposed??{...(fallback??{color:ARTWORK_BLACK,spread:1,kind:'soft',feather:.75}),opacity:samples.length?0:.5}
 }
 
 /** Relative glyph contribution across a directional reveal within the masked subject. */

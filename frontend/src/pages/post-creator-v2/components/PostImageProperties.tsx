@@ -1,3 +1,4 @@
+import type {KitLogo} from '../../../lib/carousel/brandKit'
 import { useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, Circle, Image, Layers, MoreHorizontal, Scan, Square, Trash2, Type, Upload } from 'lucide-react'
 import LogoBackgroundTools from '../../../components/common-design/LogoBackgroundTools'
@@ -16,10 +17,11 @@ export function PropertySection({ title, icon, children }: { title: string; icon
   </details>
 }
 
-export default function PostImageProperties({ image, brandKitId, panel, update, replace, addText, remove, order, aspectLocked=false,dimensionsLocked=false }: {
+export default function PostImageProperties({ image, brandKitId, applyAllLogos, panel, update, replace, addText, remove, order, aspectLocked=false,dimensionsLocked=false }: {
   aspectLocked?:boolean
   dimensionsLocked?:boolean
   brandKitId?:number|null
+  applyAllLogos?:(logo:KitLogo)=>void
   image: ImageElement
   panel: ImagePanel
   update: (patch: Partial<ImageElement>) => void
@@ -61,7 +63,7 @@ export default function PostImageProperties({ image, brandKitId, panel, update, 
       <button type="button" disabled={image.locked} aria-label="Delete selected element" onClick={remove}><Trash2 size={19}/></button>
       <button type="button" aria-label="More image properties" aria-expanded={moreOpen} onClick={() => setMoreOpen(v => !v)}><MoreHorizontal size={20}/></button>
     </div>
-    <LogoBackgroundTools key={image.id} element={image} brandKitId={brandKitId} update={update}/>
+    <LogoBackgroundTools key={image.id} element={image} brandKitId={brandKitId} update={update} applyAll={applyAllLogos}/>
     {replaceOpen && <ImagePicker onPick={asset => { replace(asset); setReplaceOpen(false) }}/>}
     {moreOpen && <label className="sg-post-field">Image description<input value={image.alt ?? ''} onChange={e => update({ alt: e.target.value })}/></label>}
     <h4 className="sg-post-fit-title">Photo frame</h4>

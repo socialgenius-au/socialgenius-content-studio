@@ -1,3 +1,4 @@
+import PaletteIntelligence from '../../../components/common-design/PaletteIntelligence'
 import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type KeyboardEvent, type PointerEvent, type MouseEvent } from 'react'
 import type { PostDocument, PostElement, PostPage } from '../../../lib/postDocument'
 import { fitCanvasBox } from '../../../lib/platformFormats'
@@ -137,6 +138,7 @@ export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap
   const drag = useRef<Drag | null>(null)
   const [hoverText,setHoverText]=useState<string|null>(null)
   const [hoverColour,setHoverColour]=useState<string|null>(null)
+  const [palettePreview,setPalettePreview]=useState<{base:PostDocument;next:PostDocument}|null>(null)
   const [colourPreview,setColourPreview]=useState<{base:PostDocument;page:PostPage}|null>(null)
   const [expandedColours,setExpandedColours]=useState(false)
   const tokens=useBrandTokens()
@@ -165,14 +167,15 @@ export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap
   const paints=colourTools?colorFields(page,tokens):[]
   const colourOwner=slideSelected?null:selectedId&&paints.some(f=>f.owner===selectedId)?selectedId:!selectedId&&hoverColour&&paints.some(f=>f.owner===hoverColour)?hoverColour:null
   const hovered=fontTools&&hoverText?page.elements.find(e=>e.id===hoverText&&e.type==='text'&&!e.locked&&e.visible):undefined
-  const registeredPanel=commonCapabilities.some(c=>c.id===activeDesignTool&&c.Panel)
+  const paletteOpen=activeDesignTool==='palette-intelligence'
+  const registeredPanel=paletteOpen||commonCapabilities.some(c=>c.id===activeDesignTool&&c.Panel)
   const commonColourOpen=activeDesignTool==='colour'||colourPanelOpen
   const colourTarget=colourTools&&!registeredPanel&&!gradientPanelOpen&&!texturePanelOpen&&!patternPanelOpen&&!framePanelOpen&&!depthPanelOpen&&!editing&&(commonColourOpen||!!colourOwner)
   const showColours=colourTarget&&(commonColourOpen||expandedColours||!page.elements.some(e=>e.id===colourOwner&&e.type==='text'))
   const fontTarget=fontTools&&!registeredPanel&&!slideSelected&&!gradientPanelOpen&&!texturePanelOpen&&!patternPanelOpen&&!framePanelOpen&&!depthPanelOpen&&!editing&&!showColours?(selected?.type==='text'&&!selected.locked&&!parentLocked&&selected.visible?selected:!selectedId&&hovered?.type==='text'?hovered:null):null
   const slot=fontTarget?textSlots(page).find(s=>s.id===fontTarget.id):undefined
   const previewFont=(elements:PostElement[],id:string,stack:string):PostElement[]=>elements.map(e=>e.type==='text'&&e.id===id?{...e,style:{...e.style,fontFamily:stack}}:e.type==='group'?{...e,children:previewFont(e.children,id,stack)}:e)
-  const displayedDoc=colourPreview?.base===doc?{...doc,pages:doc.pages.map(p=>p.id===pageId?colourPreview.page:p)}:fontPreview&&fontTarget?.id===fontPreview.id?{...doc,pages:doc.pages.map(p=>p.id===pageId?{...p,elements:previewFont(p.elements,fontPreview.id,fontPreview.stack)}:p)}:doc
+  const displayedDoc=paletteOpen&&palettePreview?.base===doc?palettePreview.next:colourPreview?.base===doc?{...doc,pages:doc.pages.map(p=>p.id===pageId?colourPreview.page:p)}:fontPreview&&fontTarget?.id===fontPreview.id?{...doc,pages:doc.pages.map(p=>p.id===pageId?{...p,elements:previewFont(p.elements,fontPreview.id,fontPreview.stack)}:p)}:doc
   const previewColours=(p:PostPage|null)=>{setFontPreview(null);setColourPreview(p?{base:doc,page:p}:null)}
   const applyColours=(p:PostPage)=>{setColourPreview(null);dispatch({type:'commitDoc',doc:touch({...doc,pages:doc.pages.map(pg=>pg.id===pageId?p:pg)}),activeSlideId:pageId,selectIds:ids})}
   const handle = coarse ? 22 : professional ? 8 : 16
@@ -534,8 +537,9 @@ export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap
         {guides.v.map(x => <div key={`v${x}`} data-testid="guide-v" className="pointer-events-none absolute top-0 h-full w-px bg-fuchsia-500" style={{ left: x * box.w }} />)}
         {guides.h.map(y => <div key={`h${y}`} data-testid="guide-h" className="pointer-events-none absolute left-0 h-px w-full bg-fuchsia-500" style={{ top: y * box.h }} />)}
       </div>
-      {(registeredPanel||fontTarget||colourTarget||gradientPanelOpen||texturePanelOpen||patternPanelOpen||framePanelOpen||depthPanelOpen)&&<div className="sg-context-picker" onPointerDown={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()} onPointerLeave={()=>{setFontPreview(null);setColourPreview(null)}}>
-        {registeredPanel&&<RegisteredDesignPanel id={activeDesignTool} capabilities={commonCapabilities} page={page} format={doc.format} defaultMode={defaultColorMode} owner={slideSelected?null:selectedId} onClose={()=>{previewColours(null);onCloseDesignTool?.()}} onPreview={previewColours} onApply={applyColours}/>}
+      {(registeredPanel||fontTarget||colourTarget||gradientPanelOpen||texturePanelOpen||patternPanelOpen||framePanelOpen||depthPanelOpen)&&<div className="sg-context-picker" onPointerDown={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()} onPointerLeave={()=>{setFontPreview(null);setColourPreview(null);setPalettePreview(null)}}>
+        {paletteOpen&&<PaletteIntelligence key={pageId+':'+selectedId} doc={doc} pageId={pageId} owner={selectedId} tokens={tokens} onPreview={d=>setPalettePreview(d?{base:doc,next:d}:null)} onApply={d=>{setPalettePreview(null);dispatch({type:'commitDoc',doc:touch(d),activeSlideId:pageId,selectIds:ids})}} onClose={()=>{setPalettePreview(null);onCloseDesignTool?.()}}/>}
+        {registeredPanel&&!paletteOpen&&<RegisteredDesignPanel id={activeDesignTool} capabilities={commonCapabilities} page={page} format={doc.format} defaultMode={defaultColorMode} owner={slideSelected?null:selectedId} onClose={()=>{previewColours(null);onCloseDesignTool?.()}} onPreview={previewColours} onApply={applyColours}/>}
         {depthPanelOpen&&<DepthEditor key={page.id} page={page} owner={selectedId} onClose={()=>onCloseDepth?.()} onPreview={previewColours} onApply={applyColours}/>}
         {framePanelOpen&&<FrameEditor key={page.id+':'+(slideSelected?'canvas':selectedId??'canvas')} page={page} owner={selectedId} onClose={()=>onCloseFrames?.()} onPreview={previewColours} onApply={applyColours}/>}
         {patternPanelOpen&&<PatternEditor key={page.id+':'+(slideSelected?'background':selectedId??'background')} page={page} owner={selectedId} onClose={()=>onClosePatterns?.()} onPreview={previewColours} onApply={applyColours}/>}

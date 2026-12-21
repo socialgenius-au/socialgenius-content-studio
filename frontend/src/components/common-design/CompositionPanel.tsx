@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'react'
 import type {ImageComposition,ImageElement,ImageMode,Point,PostElement,PostPage,TextComposition,TextElement,TextFitMode,TextMode,SubjectLayer,SubjectBlend} from '../../lib/postDocument'
 import {resolveColor} from '../../lib/postDocument'
-import {ARTWORK_BLACK,ARTWORK_WHITE,compositionAlternatives,convertImageMode,convertTextMode,DEFAULT_SUBJECT_OPACITY,imageMode,insertImageMode,setTextFit,subjectPhoto,recommendReadability,type DetailSample,validSubjectPolygon,wholeCompositionAlternatives} from '../../lib/carousel/composition'
+import {ARTWORK_BLACK,ARTWORK_WHITE,compositionAlternatives,convertImageMode,convertTextMode,DEFAULT_SUBJECT_OPACITY,imageMode,insertImageMode,setTextFit,subjectPhoto,recommendAdaptiveContrast,type DetailSample,validSubjectPolygon,wholeCompositionAlternatives} from '../../lib/carousel/composition'
 import {segmentSubjects} from '../../lib/carousel/subjectSegmentation'
 import {makeImage,makeText,findElementDeep} from '../../lib/carousel/ops'
 import {IMAGE_MASKS} from '../../lib/carousel/masks'
@@ -103,7 +103,7 @@ export default function CompositionPanel({page,format,owner,onClose,onPreview,on
    setSamples(await analyseComposition(current,format,tokens,el?.type==='text'?owner??undefined:undefined));setAnalysisStatus('Photo detail and brightness analysed on this device. Includes editable background paint and texture. Not automatic subject segmentation.')
   }catch{setSamples([]);setAnalysisStatus('Composition pixels unavailable; geometry-only recommendations remain available.')}
  }
- const recommendedReadability=el?.type==='text'&&samples.length?recommendReadability(el,format,samples,resolveColor(el.style.color,tokens)):null
+ const recommendedReadability=el?.type==='text'&&samples.length?recommendAdaptiveContrast(el,format,samples,resolveColor(el.style.color,tokens)):null
 
  return <section className="sg-colors sg-gradient-editor" aria-label="Intelligent composition" data-testid="common-composition">
   <div className="sg-gradient-top"><strong>Composition</strong><button aria-label="Close composition" type="button" onClick={()=>{onPreview(null);onClose()}}>×</button></div>

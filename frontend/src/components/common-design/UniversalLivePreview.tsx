@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import {useBrandTokens} from '../../lib/carousel/brandContext'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Bookmark, ChevronLeft, ChevronRight, Heart, Maximize, MessageCircle, Minimize, Monitor, Pause, Play, Repeat2, RotateCcw, Send, Share2, Smartphone, ThumbsUp, X } from 'lucide-react'
 import type { BrandKit } from '../../lib/carousel/brandKit'
 import type { CarouselServer } from '../../lib/carousel/serverStore'
 import type { PostDocument } from '../../lib/postDocument'
 import { withMediaToken } from '../../api/mediaAccess'
-import { previewFormat } from '../../pages/post-creator-v2/platformPreview'
+import { previewFormat, fitPlatformDocument } from '../../pages/post-creator-v2/platformPreview'
 import { findPlacement } from '../../lib/platformFormats'
 import SlideView from '../../pages/carousel-creator/components/SlideView'
 import './UniversalLivePreview.css'
@@ -83,6 +84,8 @@ export default function LivePreview({doc,kit,server,video,initialPage=0,onClose}
   const [durationInput, setDurationInput] = useState('3')
   const [loop, setLoop] = useState(false)
   const [whole, setWhole] = useState(false)
+  const [tikFit,setTikFit]=useState<'fit'|'fill'|'adapt'>('fit')
+  const tokens=useBrandTokens()
   const [full, setFull] = useState(false)
   const [clock, setClock] = useState(0)
   const [legacyMessage, setLegacyMessage] = useState<Message>()
@@ -109,12 +112,16 @@ export default function LivePreview({doc,kit,server,video,initialPage=0,onClose}
   const clean=view==='clean'||!!unsupported
   const sourceRatio=width/height
   const targetRatio=view==='grid' ? (platform==='YouTube'?16/9:platform==='Pinterest'?2/3:3/4) : format.width/format.height
-  const cropped=Math.abs(sourceRatio-targetRatio)>.001&&!whole&&!clean
-  const ratio=whole||clean?sourceRatio:targetRatio
+  const tikPhoto=platform==='TikTok'&&!video&&kind==='carousel'&&!clean&&view!=='grid'
+  const adapted=useMemo(()=>tikPhoto&&tikFit==='adapt'&&doc?fitPlatformDocument(doc,previewFormat('TikTok'),tokens):null,[tikPhoto,tikFit,doc,tokens])
+  const renderDoc=adapted??doc
+  const renderRatio=adapted?adapted.format.width/adapted.format.height:sourceRatio
+  const cropped=Math.abs(sourceRatio-targetRatio)>.001&&!whole&&!clean&&(!tikPhoto||tikFit==='fill')
+  const ratio=(!tikPhoto&&whole)||clean?sourceRatio:targetRatio
   const zones=safeZones(placement,view==='grid')
   const Icon=icons[def.icon]
   const profileUrl=video?.profileUrl||profile?.url
-  const slideSize = { position:'absolute' as const, left:'50%',top:'50%',transform:'translate(-50%, -50%)',width:Math.max(100,sourceRatio/ratio*100)+'%',height:Math.max(100,ratio/sourceRatio*100)+'%' }
+  const slideSize = { position:'absolute' as const, left:'50%',top:'50%',transform:'translate(-50%, -50%)',width:(tikPhoto&&tikFit==='fit'?Math.min(100,renderRatio/ratio*100):Math.max(100,renderRatio/ratio*100))+'%',height:(tikPhoto&&tikFit==='fit'?Math.min(100,ratio/renderRatio*100):Math.max(100,ratio/renderRatio*100))+'%' }
 
   // Do not reconstruct a caption from a content objective. Read only the explicitly linked
   // previous cover if it actually has prepared caption content and the current project has none.
@@ -213,7 +220,7 @@ export default function LivePreview({doc,kit,server,video,initialPage=0,onClose}
       </header>
       <div className="sg-live-options">
         <div className="sg-live-segment" role="group" aria-label="Preview platform">
-          {PLATFORMS.map(p => {const Symbol=icons[p.icon];return <button key={p.key} type="button" aria-label={p.name} aria-pressed={platform === p.name} onClick={()=>{setPlatform(p.name);setPlacementId('');setWhole(false);if(view==='grid'&&!p.grid)setView('audience')}}>{Symbol?<Symbol size={14}/>:<b>{p.icon==='Facebook'?'f':p.icon==='Linkedin'?'in':p.icon}</b>}{p.name}</button>})}
+          {PLATFORMS.map(p => {const Symbol=icons[p.icon];return <button key={p.key} type="button" aria-label={p.name} aria-pressed={platform === p.name} onClick={()=>{setPlatform(p.name);setPlacementId('');setWhole(false);setTikFit('fit');if(view==='grid'&&!p.grid)setView('audience')}}>{Symbol?<Symbol size={14}/>:<b>{p.icon==='Facebook'?'f':p.icon==='Linkedin'?'in':p.icon}</b>}{p.name}</button>})}
         </div>
         <div className="sg-live-segment" role="group" aria-label="Preview device">
           <button type="button" aria-pressed={device === 'mobile'} onClick={()=>setDevice('mobile')}><Smartphone size={16}/> Mobile</button>
@@ -255,6 +262,9 @@ export default function LivePreview({doc,kit,server,video,initialPage=0,onClose}
       </div>}
       <main className="sg-live-stage">
         {unsupported&&<div className="sg-live-warning" role="status">{unsupported} Showing original artwork instead.</div>}
+        {tikPhoto&&<div className="sg-live-segment" role="group" aria-label="TikTok photo sizing">{(['fit','fill','adapt'] as const).map(m=><button key={m} type="button" aria-pressed={tikFit===m} onClick={()=>setTikFit(m)}>{m==='fit'?'Fit':m==='fill'?'Fill':'Intelligent Adaptation'}</button>)}</div>}
+        {tikPhoto&&tikFit==='fill'&&cropped&&<div className="sg-live-warning" role="status">Fill crops the original artwork horizontally. Headlines and logos may be cut off.</div>}
+        {tikPhoto&&tikFit==='adapt'&&<div className="sg-live-warning">Proposed editable 9:16 layout · read-only preview. Use the editor's platform adaptation controls to approve layout changes.</div>}
         {placement.note&&!unsupported&&<div className="sg-live-warning">{placement.note}</div>}
         <div className={`sg-live-device ${clean?'sg-live-clean':''}`} data-device={device} data-platform={platform.toLowerCase()} data-view={view} style={{'--platform-accent':def.color} as React.CSSProperties}>
           {!clean&&<div className="sg-live-platform"><span>{Icon&&<Icon size={18}/>} {platform}</span><span>{view==='grid'?'Profile grid simulation':view==='feed'?'Feed preview':placement.label}</span></div>}
@@ -265,13 +275,13 @@ export default function LivePreview({doc,kit,server,video,initialPage=0,onClose}
               <div><strong>{brandName || 'No brand selected'}</strong><small>{video?.username||'Username not saved'} · {placement.label}</small></div>
             </div>}
             {!clean&&view!=='grid'&&platform!=='Instagram'&&(!placement.vertical||view==='feed')&&caption}
-            <div className="sg-live-artwork" data-testid="live-preview-artwork" data-slide-id={active?.id} style={{aspectRatio:String(ratio)}}
+            <div className="sg-live-artwork" data-testid="live-preview-artwork" data-slide-id={active?.id} style={{aspectRatio:String(ratio),...(tikPhoto?{background:'#101010'}:{})}}
               onTouchStart={e=>{const t=e.touches[0];swipe.current=t?{x:t.clientX,y:t.clientY}:null}}
               onTouchEnd={e=>{const a=swipe.current,t=e.changedTouches[0];swipe.current=null;if(!video&&a&&t){const x=t.clientX-a.x,y=t.clientY-a.y;if(Math.abs(x)>45&&Math.abs(x)>Math.abs(y)*1.25)jump(activeIndex+(x<0?1:-1))}}}
               onTouchCancel={()=>{swipe.current=null}}>
-              {video ? <><VideoSurface video={video} sourceRatio={sourceRatio} ratio={ratio}/>{!video.available&&<div className="sg-live-no-media">No playable media on the current timeline.</div>}</> : doc&&active&&<SlideView doc={doc} pageId={active.id} style={slideSize} testId="live-preview-slide"/>}
+              {video ? <><VideoSurface video={video} sourceRatio={sourceRatio} ratio={ratio}/>{!video.available&&<div className="sg-live-no-media">No playable media on the current timeline.</div>}</> : renderDoc&&active&&<SlideView doc={renderDoc} pageId={active.id} style={slideSize} testId="live-preview-slide"/>}
               {safe&&!clean&&<div className="sg-live-safe" aria-label="Approximate safe zone" style={{inset:`${zones.top}% ${zones.right}% ${zones.bottom}% ${zones.left}%`}}><span>Approximate safe zone</span></div>}
-              {!clean&&placement.vertical&&view==='audience'&&<div className="sg-live-vertical-actions" aria-hidden="true"><Heart/><MessageCircle/><Share2/></div>}
+              {!clean&&placement.vertical&&view==='audience'&&(!tikPhoto||tikFit!=='fit')&&<div className="sg-live-vertical-actions" aria-hidden="true"><Heart/><MessageCircle/><Share2/></div>}
               {length>1&&<><button className="sg-live-arrow sg-live-prev" type="button" aria-label="Previous slide" disabled={activeIndex===0} onClick={()=>jump(activeIndex-1)}><ChevronLeft size={21}/></button>
               <button className="sg-live-arrow sg-live-next" type="button" aria-label="Next slide" disabled={activeIndex===length-1} onClick={()=>jump(activeIndex+1)}><ChevronRight size={21}/></button>
               <span className="sg-live-count" aria-live="polite" data-testid="live-preview-slide-counter">{activeIndex+1} / {length}</span></>}
@@ -283,8 +293,8 @@ export default function LivePreview({doc,kit,server,video,initialPage=0,onClose}
             {!clean&&view==='grid'&&<div className="sg-live-grid-placeholders" aria-label="Other profile tiles not available"><span/><span/><span/><span/><span/><span/></div>}
           </article>
         </div>
-        <div className="sg-live-format"><span>{whole||clean?'Original artwork':'Simulated placement'} · {whole||clean?width:format.width} × {whole||clean?height:format.height} {cropped?'· Center crop':''}</span>
-          {!clean&&Math.abs(sourceRatio-targetRatio)>.001&&<label><input type="checkbox" checked={whole} onChange={e=>setWhole(e.target.checked)}/> Show whole {video?'video':'slide'}</label>}
+        <div className="sg-live-format"><span>{tikPhoto&&tikFit==='fit'?'Fit · complete original artwork':tikPhoto&&tikFit==='adapt'?'Proposed 9:16 composition':whole||clean?'Original artwork':'Simulated placement'} · {whole||clean||(tikPhoto&&tikFit==='fit')?width:format.width} × {whole||clean||(tikPhoto&&tikFit==='fit')?height:format.height} {cropped?'· Center crop':''}</span>
+          {!tikPhoto&&!clean&&Math.abs(sourceRatio-targetRatio)>.001&&<label><input type="checkbox" checked={whole} onChange={e=>setWhole(e.target.checked)}/> Show whole {video?'video':'slide'}</label>}
           {safe&&<span>Guides are approximate and never exported.</span>}
         </div>
       </main>

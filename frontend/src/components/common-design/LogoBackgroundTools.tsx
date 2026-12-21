@@ -1,3 +1,6 @@
+import BrandLogoVariants from './BrandLogoVariants'
+import {approvedLogoPatch} from '../../lib/carousel/logoVariants'
+import type {KitLogo} from '../../lib/carousel/brandKit'
 import {useEffect,useRef,useState} from 'react'
 import {assetsApi,brandKitsApi,uploadApi} from '../../api/client'
 import {withMediaToken} from '../../api/mediaAccess'
@@ -11,7 +14,7 @@ import {storedUrlFor} from '../../pages/carousel-creator/components/ImagePicker'
 const store=createHttpBrandKitStore(brandKitsApi)
 const btn='rounded border border-border px-2 py-1.5 text-xs hover:bg-muted disabled:opacity-50'
 type Source=Extract<ImageElement['source'],{kind:'asset'}>&{url:string}
-export default function LogoBackgroundTools({element,brandKitId,update}:{element:ImageElement;brandKitId?:number|null;update:(patch:Partial<ImageElement>)=>void}){
+export default function LogoBackgroundTools({element,brandKitId,update,applyAll}:{element:ImageElement;brandKitId?:number|null;update:(patch:Partial<ImageElement>)=>void;applyAll?:(logo:KitLogo)=>void}){
  const [open,setOpen]=useState(false),[tolerance,setTolerance]=useState(24),[busy,setBusy]=useState(false),[error,setError]=useState(''),[status,setStatus]=useState('')
  const [preview,setPreview]=useState<{blob:Blob;url:string;source:string;tolerance:number}|null>(null)
  const [applied,setApplied]=useState<Source|null>(null),[kits,setKits]=useState<BrandKitSummary[]|null>(null),[kitId,setKitId]=useState<number|null>(null)
@@ -85,6 +88,7 @@ export default function LogoBackgroundTools({element,brandKitId,update}:{element
    <button type="button" className={btn} disabled={busy||element.locked} onClick={()=>void apply()}>Apply transparent logo</button></>}
    {applied?.url===source.url&&<><small className="block">Transparent PNG applied. Original logo retained.</small><button type="button" className={btn} disabled={busy||element.locked} onClick={()=>void chooseKit()}>Save transparent logo to Brand Kit</button></>}
    {kits&&<><label className="block text-xs">Brand Kit<select className="w-full rounded border border-border bg-background p-1" aria-label="Destination Brand Kit" value={kitId??''} onChange={e=>setKitId(e.target.value?Number(e.target.value):null)}><option value="">Choose a Brand Kit</option>{kits.map(k=><option key={k.id} value={k.id}>{k.name}</option>)}</select></label><button type="button" className={btn} disabled={busy||kitId==null} onClick={()=>void save()}>Save logo</button></>}
+   {brandKitId&&<BrandLogoVariants store={store} kitId={brandKitId} allowAll={!!applyAll} disabled={element.locked} onApply={(logo,all)=>{if(all&&applyAll){if(window.confirm('Apply this approved transparent logo to matching logos on all slides?'))applyAll(logo)}else update(approvedLogoPatch(element,logo))}}/>}
    {busy&&<small role="status" className="block">Processing…</small>}
    {status&&<small role="status" className="block">{status}</small>}
    {error&&<small role="alert" className="block text-destructive">{error}</small>}

@@ -26,6 +26,7 @@ export interface CommonCapability {
 }
 export const COMMON_CAPABILITIES: readonly CommonCapability[] = [
   {id:'colour',label:'Colours',classification:'COMMON'},
+  {id:'palette-intelligence',label:'Palette intelligence',classification:'COMMON'},
   {id:'gradient',label:'Gradients',classification:'COMMON',Panel:GradientEditor},
   {id:'texture',label:'Textures',classification:'COMMON',Panel:TextureEditor},
   {id:'pattern',label:'Patterns',classification:'COMMON',Panel:PatternEditor},

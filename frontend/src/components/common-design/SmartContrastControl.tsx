@@ -12,7 +12,7 @@ export default function SmartContrastControl({element,page,format,update}:{eleme
  useEffect(()=>()=>{generation.current++},[])
  const r=element.composition?.readability
  const patch=(readability?:Readability)=>update({composition:{mode:'independent',...current.current.composition,readability}})
- const adjust=(v:Partial<Readability>)=>{generation.current++;setBusy(false);if(r)patch({...r,kind:'soft',...v})}
+ const adjust=(v:Partial<Readability>)=>{generation.current++;setBusy(false);if(r)patch({...r,...v})}
  const suggest=async()=>{
   const version=++generation.current
   const original=current.current

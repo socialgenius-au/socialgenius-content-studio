@@ -1,3 +1,4 @@
+import BrandLogoVariants from '../../../components/common-design/BrandLogoVariants'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Copy, Loader2, Plus, Trash2, Upload } from 'lucide-react'
 import type { BrandKit, BrandKitData, BrandKitSummary } from '../../../lib/carousel/brandKit'
@@ -128,7 +129,7 @@ export default function BrandKitManager({ store, onClose, onChanged }: { store: 
                 <button type="button" className={btn} onClick={() => edit(k => ({ ...k, brand_names: [...k.brand_names, { id: newId('name'), label: k.brand_names.length === 0 ? 'Full name' : 'Short name', text: '' }] }))} data-testid="add-brand-name"><Plus className="h-3.5 w-3.5" />Add a name</button>
               </fieldset>
 
-              <fieldset className="space-y-2" data-testid="kit-logos-editor"><legend className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Logos</legend>
+              <fieldset className="space-y-2" data-testid="kit-logos-editor"><legend className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Logos</legend>{current?.id!=null&&<BrandLogoVariants key={current.id+':'+[kit.colors.primary,kit.colors.secondary,kit.colors.accent].join('/')} store={store} kitId={current.id} disabled={dirty||busy} onSaved={k=>{setCurrent({id:k.id,name:k.name,kit:k.kit});setDirty(false);onChanged?.()}}/>}
                 <div className="grid gap-2 sm:grid-cols-2">
                   {kit.logos.map((l, i) => (
                     <div key={l.id} className="flex items-center gap-2 rounded border border-border p-2">

@@ -1,3 +1,7 @@
+import {analyseComposition} from '../../../lib/carousel/compositionAnalysis'
+import {recommendAdaptiveContrast} from '../../../lib/carousel/composition'
+import {resolveColor as resolveCreativeColor} from '../../../lib/postDocument'
+import {PALETTE_MODES,paletteSuggestions,type PaletteMode} from '../../../lib/carousel/paletteIntelligence'
 import {kitIdOf} from '../../../lib/carousel/brandKit'
 import { createPortal } from 'react-dom'
 import { useAuth } from '../../../contexts/AuthContext'
@@ -351,6 +355,11 @@ function GuidedCreative({doc,onApply,onClose}:{doc:PostDocument;page:PostPage;on
 }
 
 function LocalCreative({doc,onApply}:{doc:PostDocument;onApply:(page:PostPage)=>void}){
+ const {kit}=usePostSession()
+ const tokens=useBrandTokens()
+ const [paletteMode,setPaletteMode]=useState<PaletteMode>(kit?'respect':'freedom')
+ const [preferredPalette,setPreferredPalette]=useState('')
+
  const [industry,setIndustry]=useState('Beauty')
  const [product,setProduct]=useState('Bridal makeup')
  const [objective,setObjective]=useState('Sophistication')
@@ -374,11 +383,13 @@ function LocalCreative({doc,onApply}:{doc:PostDocument;onApply:(page:PostPage)=>
  const [busy,setBusy]=useState(false)
  const [error,setError]=useState('')
  function generate(){
-  if(!photo||!product.trim())return []
+  if(!photo||!product.trim()||(paletteMode==='respect'&&!paletteSuggestions('respect',kit?.kit.colors).length))return []
   const base=treatments.indexOf(treatment), oi=creativeObjectives.indexOf(objective)
   const alternatives=[base, base===4?0:4, base===3?6:3]
   const pages=alternatives.map((ti,i)=>{
-   const [bg,fg,accent]=palettes[ti]
+   const recommendations=paletteSuggestions(paletteMode,kit?.kit.colors,[industry,product,objective,kit?.name,...Object.values(kit?.kit.identity??{})].join(' '))
+   const preferredColours=recommendations.find(p=>p.name===preferredPalette)
+   const [bg,fg,accent]=(i===0&&preferredColours?preferredColours:recommendations[i%Math.max(1,recommendations.length)])?.colors??palettes[ti]
    // Role-specific typography: headline, supporting copy and action have independent visual voices.
    const typeSystems=[
     ['Baskerville, Georgia, serif','Georgia, serif','Arial, sans-serif',400],
@@ -443,20 +454,25 @@ function LocalCreative({doc,onApply}:{doc:PostDocument;onApply:(page:PostPage)=>
   })
   return pages
  }
- useEffect(()=>{if(!photo||busy||rounds.length>=3||manual)return;const pages=generate();setDraft(pages);setCompare(false);if(pages[0])onApply(pages[0])},[photo,objective,treatment,industry,product,doc.format.width,doc.format.height,busy,manual,cutout,subjectPosition,subjectScale,subjectFlip,subjectBackground,framing,lighting,direction])
+ useEffect(()=>{if(!photo||busy||rounds.length>=3||manual)return;let live=true;const pages=generate();setDraft(pages);setCompare(false)
+  void Promise.all(pages.map(async p=>{try{const samples=await analyseComposition(p,doc.format,tokens);return {...p,elements:p.elements.map(e=>{if(e.type!=='text'||e.locked||e.composition?.readability)return e;const r=recommendAdaptiveContrast(e,doc.format,samples,resolveCreativeColor(e.style.color,tokens));return r?{...e,composition:{mode:'independent' as const,...e.composition,readability:r}}:e})}}catch{return p}})).then(next=>{if(live)setDraft(next)})
+  return()=>{live=false}
+ },[photo,objective,treatment,industry,product,doc.format.width,doc.format.height,busy,manual,cutout,subjectPosition,subjectScale,subjectFlip,subjectBackground,framing,lighting,direction,paletteMode,preferredPalette,kit,tokens])
  return <section style={{display:'grid',gap:8,padding:8,minWidth:0}}>
- <strong>Creative Intelligence · no AI API</strong><small>Change either setting to preview three designs. Keep a selection to save its three alternatives for comparison ({rounds.length}/3).</small>
+ <strong>Creative Intelligence · no AI API</strong>{kit?.kit.logos.length? <small>Use an approved transparent Brand Kit logo; preview its contrast over the finished artwork in Palette intelligence.</small>:null}<small>Change either setting to preview three designs. Keep a selection to save its three alternatives for comparison ({rounds.length}/3).</small>
  <label>Industry<input value={industry} onChange={e=>setIndustry(e.target.value)}/></label>
  <label>Product or service<input value={product} maxLength={80} onChange={e=>setProduct(e.target.value)}/></label>
  <label>Original photograph<input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy||rounds.length>0} onChange={async e=>{const f=e.target.files?.[0];if(!f)return;setBusy(true);setError('');try{if(f.size>20*1024*1024)throw Error('Image exceeds 20 MB');const asset=(await uploadApi.upload(f)).data as Asset;setCutout(null);setPhoto(makeImage({source:{kind:'asset',assetId:asset.id,url:storedUrlFor(asset)}}))}catch(err){setError(err instanceof Error?err.message:'Upload failed')}finally{setBusy(false)}}}/></label>
  <button type="button" disabled={rounds.length>0} onClick={()=>{const p=doc.pages[0]?.elements.find((e):e is ImageElement=>e.type==='image'&&e.source.kind==='asset');if(p){setCutout(null);setPhoto(p);}else setError('Add a photograph to the canvas first.')}}>Use canvas photograph</button>
  <label>Communication objective<select disabled={rounds.length>=3} value={objective} onChange={e=>setObjective(e.target.value)}>{creativeObjectives.map(o=><option key={o}>{o}</option>)}</select></label>
+ <label>Palette mode<select value={paletteMode} onChange={e=>{setPaletteMode(e.target.value as PaletteMode);setPreferredPalette('')}}>{PALETTE_MODES.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
+ {paletteMode==='respect'&&!paletteSuggestions('respect',kit?.kit.colors).length&&<small>Choose a saved Brand Kit or another palette mode.</small>}<label>Coordinated palette<select value={preferredPalette} onChange={e=>setPreferredPalette(e.target.value)}><option value="">Intelligent recommendation</option>{paletteSuggestions(paletteMode,kit?.kit.colors,[industry,product,objective,kit?.name,...Object.values(kit?.kit.identity??{})].join(' ')).map(p=><option key={p.name}>{p.name}</option>)}</select></label>
  <label>Visual treatment<select disabled={rounds.length>=3} value={treatment} onChange={e=>setTreatment(e.target.value)}>{treatments.map(t=><option key={t}>{t}</option>)}</select></label>
  <button type="button" disabled={!draft.length||busy||rounds.length>=3} onClick={()=>{setRounds(old=>[...old,{label:objective+' / '+treatment,pages:snapshot(draft)}]);if(rounds.length===2)setCompare(true)}}>Keep selection {Math.min(3,rounds.length+1)} · 3 designs</button>
  {error&&<p role="alert">{error}</p>}
  {rounds.length===3&&<button type="button" onClick={()=>setCompare(v=>!v)}>{compare?'Show latest three':'Compare all nine'}</button>}
  {(compare?rounds:rounds.length===3?rounds.slice(-1):draft.length?[{label:objective+' / '+treatment,pages:draft}]:[]).map((r,j)=><div key={j}><strong>{r.label}</strong><div style={{display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:4}}>{r.pages.map((p,i)=><button key={p.id} type="button" onClick={()=>{setDraft(snapshot);setRounds(old=>old.map(r=>({...r,pages:snapshot(r.pages)})));onApply(p.id===active?.id?active:p)}} style={{minWidth:0,padding:2}}><SlideView doc={{...doc,pages:[p]}} pageId={p.id} style={{width:'100%'}}/><small>{i===0?'Selected style':'Alternative '+i}</small></button>)}</div></div>)}
- <button type="button" onClick={()=>{setRounds([]);setCompare(false);setManual(false);const pages=generate();setDraft(pages);if(pages[0])onApply(pages[0])}}>Start new session</button>
+ <button type="button" onClick={()=>{setRounds([]);setCompare(false);setManual(false);const pages=generate();setDraft(pages)}}>Start new session</button>
  </section>
 }
 

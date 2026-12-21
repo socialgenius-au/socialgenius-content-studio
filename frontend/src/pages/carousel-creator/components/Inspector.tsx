@@ -1,3 +1,4 @@
+import {applyMatchingLogo} from '../../../lib/carousel/logoVariants'
 import { useState, type Dispatch, type ReactNode } from 'react'
 import { AlignCenter, AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceBetween, AlignLeft, AlignRight, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceBetween, ArrowDown, ArrowUp, ChevronsDown, ChevronsUp, Copy, Eye, EyeOff, Lock, Unlock, Trash2 } from 'lucide-react'
 import { resolveColor, shorterSide, type Background, type ColorRef, type PostDocument, type PostElement, type PostPage } from '../../../lib/postDocument'
@@ -215,7 +216,7 @@ export default function Inspector({ doc, page, selected, selectedIds, swatches =
 
             {selected.type === 'image' && (
               <>
-                <LogoBackgroundTools key={selected.id} element={selected} brandKitId={kitIdOf(doc)} update={upd}/>
+                <LogoBackgroundTools key={selected.id} element={selected} brandKitId={kitIdOf(doc)} update={upd} applyAll={logo=>dispatch({type:'commitDoc',doc:applyMatchingLogo(doc,selected,logo),activeSlideId:page.id,selectIds:[selected.id]})}/>
                 <QrControls el={selected} upd={upd} />
                 <Row label="Fit"><select className={field} aria-label="Image fit" value={selected.fit} onChange={e => upd({ fit: e.target.value })}><option value="cover">Fill (crop)</option><option value="contain">Fit inside</option></select></Row>
                 <Row label="Alt text"><input className={field} aria-label="Image description" value={selected.alt ?? ''} placeholder="Describe the picture" onChange={e => upd({ alt: e.target.value })} /></Row>
