@@ -15,7 +15,7 @@ import { allFormatOptions, sameFormat } from '../../lib/carousel/formats'
 import { browserBackend, downloadBytes } from '../../lib/carousel/browserBackend'
 import { exportAllSlidesZip, exportSlide, exportPdf } from '../../lib/carousel/exporter'
 import { withMediaToken } from '../../api/mediaAccess'
-import SlideView from '../carousel-creator/components/SlideView'
+import UniversalLivePreview from '../../components/common-design/UniversalLivePreview'
 import ExportPanel from '../carousel-creator/components/ExportPanel'
 import { AuthBanner, ConflictBanner, RecoveryPrompt, SaveBadge } from '../carousel-creator/components/SyncStatus'
 import { usePostFormat } from './format/PostFormatContext'
@@ -138,14 +138,9 @@ function Editor({ server, brandStore, onCreate, onOpen }: { brandStore:BrandKitS
     return f?[f]:[]
   })
   const advancedFormats=formats.filter(f=>!recommended.includes(f))
-  const [advancedPreview,setAdvancedPreview]=useState(false)
   const [targets,setTargets] = useState<string[]>([])
-  const [previewKey,setPreviewKey] = useState('')
-  const [previewPage,setPreviewPage] = useState(0)
   const formatKey = (f: {platformKey:string;formatKey:string}) => f.platformKey+'/'+f.formatKey
   const chosen = formats.filter(f=>targets.includes(formatKey(f)))
-  const previewFormat = formats.find(f=>formatKey(f)===previewKey)
-  const previewDoc = previewFormat ? platformDocumentForFormat(s.doc,previewFormat,s.tokens) : s.doc
   const variants = chosen.length ? chosen.map(f=>({label:f.platformLabel+' '+f.label,doc:platformDocumentForFormat(s.doc,f,s.tokens)})) : [{label:'Current format',doc:s.doc}]
   const printDesign = async () => {
     setBusy(true)
@@ -274,7 +269,7 @@ function Editor({ server, brandStore, onCreate, onOpen }: { brandStore:BrandKitS
       <span className="sg-new-post-status" role="status"><Cloud size={21}/>{['failed', 'conflict', 'auth'].includes(s.sync.status) ? 'Save needs attention' : s.sync.unsaved ? 'Saving…' : 'Autosaved'}</span>
       <button type="button" disabled={busy||!selectedTemplate} title={selectedTemplate?'Delete '+selectedTemplate.name:'Select a saved template first'} onClick={()=>void deleteSelectedTemplate()}>Delete template</button>
       <button type="button" disabled={busy} onClick={() => {setTargets([]);setNotice('');setDialog('platforms')}}><FolderOpen size={19}/> Save Project</button>
-      <button type="button" onClick={()=>{setPreviewKey('');setPreviewPage(Math.max(0,activeIndex));setDialog('preview')}}>Preview</button>
+      <button type="button" onClick={()=>setDialog('preview')}>Live Preview</button>
       <button type="button" disabled={busy} onClick={()=>void printDesign()}>Print</button>
       <button type="button" className="sg-post-save-template" aria-label="Save as Template" onClick={() => void openTemplateDialog()}><Star size={19}/> <span>Save as Template</span></button>
       <button type="button" className="sg-new-post-export" onClick={() => setDialog('export')}><Download size={19}/> Export <ChevronDown size={16}/></button>
@@ -292,7 +287,7 @@ function Editor({ server, brandStore, onCreate, onOpen }: { brandStore:BrandKitS
       {due.length>0&&<button type="button" onClick={()=>setDialog('strategy-reminder')}>Due today / overdue · {due.length}</button>}
     </nav>
     <div className="sg-new-post-main" style={strategyTab==='editor'?undefined:{paddingTop:0}}>
-      {strategyTab==='editor'?<PostWorkspace onProjects={() => setDialog('projects')} templateRevision={templateRevision} onTemplateSelected={setSelectedTemplate} selectedTemplateId={selectedTemplate?.id ?? null}/>:strategyTab==='brand'?<BrandKitWorkspace store={brandStore} selected={strategy.data.brandKitId??s.kit?.id} onSaved={async kit=>{setActiveBrand(kit);setBrandList(await brandStore.list());strategy.change(d=>({...d,brandKitId:kit.id,brand:kit.kit.brand_names[0]?.text||kit.name}));await s.chooseKit(kit.id);if(!await strategy.save())throw Error('Brand Kit saved, but strategy selection could not be saved.');}} onContinue={()=>setStrategyTab('strategy')}/>:<StrategyRoom brandStore={brandStore} store={strategy} tab={strategyTab} onTab={setStrategyTab} kits={brandList} onCreate={entry=>void launchPlanned(entry)} onOpen={id=>void openStrategyProject(id)}/>}
+      {strategyTab==='editor'?<PostWorkspace onLivePreview={()=>setDialog('preview')} onProjects={() => setDialog('projects')} templateRevision={templateRevision} onTemplateSelected={setSelectedTemplate} selectedTemplateId={selectedTemplate?.id ?? null}/>:strategyTab==='brand'?<BrandKitWorkspace store={brandStore} selected={strategy.data.brandKitId??s.kit?.id} onSaved={async kit=>{setActiveBrand(kit);setBrandList(await brandStore.list());strategy.change(d=>({...d,brandKitId:kit.id,brand:kit.kit.brand_names[0]?.text||kit.name}));await s.chooseKit(kit.id);if(!await strategy.save())throw Error('Brand Kit saved, but strategy selection could not be saved.');}} onContinue={()=>setStrategyTab('strategy')}/>:<StrategyRoom brandStore={brandStore} store={strategy} tab={strategyTab} onTab={setStrategyTab} kits={brandList} onCreate={entry=>void launchPlanned(entry)} onOpen={id=>void openStrategyProject(id)}/>}
     </div>
     {dialog==='strategy-reminder'&&<PostDialog title={'Your content creation reminders'} onClose={()=>setDialog(null)}>
       <p>{due.length?('You have '+due.length+' approved content task'+(due.length===1?'':'s')+' due today or overdue.'):'No content creation tasks are due.'}</p>
@@ -324,18 +319,7 @@ function Editor({ server, brandStore, onCreate, onOpen }: { brandStore:BrandKitS
       <button type="button" onClick={()=>void navigator.clipboard.writeText(captionDraft+'\n\n'+hashtagDraft).then(()=>setNotice('Social caption copied.')).catch(()=>setNotice('Copy the caption manually.'))}>Copy caption & hashtags</button>
       <small>Saved with this project. Social publishing and scheduling are not connected yet.</small>
     </PostDialog>}
-    {dialog === 'preview' && <PostDialog title="Social media preview" onClose={()=>setDialog(null)}>
-      <label>Platform and placement<select value={previewKey} onChange={e=>setPreviewKey(e.target.value)}><option value="">Current format</option>{(advancedPreview?formats:formats.filter(f=>recommended.includes(f)||formatKey(f)===previewKey)).map(f=><option key={formatKey(f)} value={formatKey(f)}>{f.platformLabel} · {f.label}</option>)}</select></label><label><input type="checkbox" checked={advancedPreview} onChange={e=>setAdvancedPreview(e.target.checked)}/> Show advanced sizes</label>
-      <div style={{background:'#fff',color:'#171717',borderRadius:14,overflow:'hidden',maxWidth:380,margin:'12px auto',border:'1px solid #aaa'}}>
-        <div style={{padding:12,fontWeight:700}}>{previewFormat?.platformLabel||previewDoc.format.platformKey} · Feed preview</div>
-        <div style={{padding:10}}>● Social Genius · Sponsored preview</div>
-        <BrandTokensContext.Provider value={s.tokens}><SlideView doc={previewDoc} pageId={previewDoc.pages[Math.min(previewPage,previewDoc.pages.length-1)].id} style={{width:'100%'}}/></BrandTokensContext.Provider>
-        <div style={{padding:12}}>♡ Like　 ◯ Comment　 ↗ Share</div>
-      </div>
-      <p>Simulated placement · {previewDoc.format.width} × {previewDoc.format.height}</p>
-      <button type="button" disabled={previewPage===0} onClick={()=>setPreviewPage(v=>v-1)}>Previous</button> <button type="button" disabled={previewPage>=previewDoc.pages.length-1} onClick={()=>setPreviewPage(v=>v+1)}>Next</button>
-      {previewFormat&&<button type="button" onClick={()=>{s.dispatch({type:'commitDoc',doc:touch(previewDoc)});setDialog(null)}}>Apply this format to editor</button>}
-    </PostDialog>}
+    {dialog === 'preview' && <BrandTokensContext.Provider value={s.tokens}><UniversalLivePreview doc={s.doc} kit={s.kit} server={server} initialPage={Math.max(0,activeIndex)} onClose={()=>setDialog(null)}/></BrandTokensContext.Provider>}
     {dialog === 'platforms' && <PostDialog title="Save or export platform versions" onClose={()=>setDialog(null)}>
       <p>Select placements, or leave all unchecked to save the current format. Auto-fit preserves proportions and suggested safe margins; review each version before publishing.</p>
       <div style={{maxHeight:300,overflow:'auto'}}>{recommended.map(f=><label key={formatKey(f)} style={{display:'flex',gap:8,alignItems:'center'}}><input type="checkbox" checked={targets.includes(formatKey(f))} onChange={e=>setTargets(old=>e.target.checked?[...old,formatKey(f)]:old.filter(k=>k!==formatKey(f)))}/>{f.platformLabel} · {f.label} · {f.width} × {f.height}</label>)}<details><summary>Advanced sizes</summary>{advancedFormats.map(f=><label key={formatKey(f)} style={{display:'flex',gap:8,alignItems:'center'}}><input type="checkbox" checked={targets.includes(formatKey(f))} onChange={e=>setTargets(old=>e.target.checked?[...old,formatKey(f)]:old.filter(k=>k!==formatKey(f)))}/>{f.platformLabel} · {f.label} · {f.width} × {f.height}</label>)}</details></div>

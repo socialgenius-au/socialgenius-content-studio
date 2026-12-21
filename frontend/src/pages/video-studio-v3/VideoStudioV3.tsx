@@ -1,6 +1,9 @@
 import { VirtualAssetPicker } from '../../components/VirtualAssetLibrary'
 import { videoScenePresets } from '../../components/videoTemplatePresets'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import UniversalLivePreview, { type VideoPreviewTransport } from '../../components/common-design/UniversalLivePreview'
+import universalCss from '../../components/common-design/UniversalLivePreview.css?inline'
 import { referenceVideosApi, assetsApi, brandKitsApi, generateApi, videoStudioDraftsApi, videoExportApi, uploadApi } from '../../api/client'
 import editorHtml from '../../../../ui-v3/index.html?raw'
 type ExportMedia = {
@@ -15,8 +18,20 @@ type ExportMedia = {
 
 type ExportVideo = ExportMedia & { muted: boolean; speed: number; fit_mode: 'fit' | 'fill'; crop_x: number; crop_y: number; contrast: number; saturation: number; transition?: string; transition_duration?: number; insert_x?: number; insert_y?: number; insert_width?: number; insert_height?: number }
 
+type PreviewBridge = Omit<VideoPreviewTransport,'host'|'width'|'height'|'renderWidth'|'renderHeight'|'time'|'duration'|'playing'|'available'|'muted'|'volume'|'speed'|'loop'> & {
+ open:()=>void; close:()=>void;
+ snapshot:()=>Omit<VideoPreviewTransport,'setPlaying'|'seek'|'setMuted'|'setVolume'|'setSpeed'|'setLoop'>
+}
 export default function VideoStudioV3() {
  const frame = useRef<HTMLIFrameElement>(null)
+ const [bridge,setBridge]=useState<PreviewBridge|null>(null)
+ const [transport,setTransport]=useState<VideoPreviewTransport|null>(null)
+ useEffect(()=>{
+  if(!bridge)return
+  const update=()=>setTransport({...bridge.snapshot(),setPlaying:bridge.setPlaying,seek:bridge.seek,setMuted:bridge.setMuted,setVolume:bridge.setVolume,setSpeed:bridge.setSpeed,setLoop:bridge.setLoop})
+  update();const timer=window.setInterval(update,100)
+  return ()=>window.clearInterval(timer)
+ },[bridge])
  useEffect(() => {
   let disposed = false
   let v3DraftId: number | null = null
@@ -24,6 +39,13 @@ export default function VideoStudioV3() {
   const receive = async (event: MessageEvent) => {
    if (event.source !== frame.current?.contentWindow || event.origin !== window.location.origin) return
    const target = frame.current?.contentWindow
+   if(event.data?.type==='sg-v3-live-preview-open'){
+    const child=frame.current?.contentDocument
+    const adapter=(target as (Window & {sgUniversalPreview?:PreviewBridge})|null)?.sgUniversalPreview
+    if(!child||!adapter)return
+    if(!child.getElementById('sg-universal-preview-style')){const style=child.createElement('style');style.id='sg-universal-preview-style';style.textContent=universalCss;child.head.append(style)}
+    adapter.open();setBridge(adapter);return
+   }
 
    if (event.data?.type === 'sg-v3-radiant-demo') {
     const sources = [
@@ -335,6 +357,7 @@ export default function VideoStudioV3() {
     type: 'sg-v3-upload-result', asset: { id: asset.id, name: asset.original_filename, kind: asset.file_type }, file,
    }, window.location.origin)
   }} />
+  {bridge&&transport&&frame.current?.contentDocument?.body&&createPortal(<UniversalLivePreview video={transport} onClose={()=>{setTransport(null);setBridge(null);bridge.close()}}/>,frame.current.contentDocument.body)}
   <iframe ref={frame} title="Video Studio V3" allowFullScreen srcDoc={editorHtml} style={{border:0,width:'100%',height:'calc(100dvh - 38px)',display:'block'}} />
  </div>
 }

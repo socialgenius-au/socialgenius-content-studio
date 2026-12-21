@@ -78,6 +78,7 @@ function ProjectPersistence() {
   }, []);
 
   useEffect(() => {
+    if(document.querySelector("dialog[data-universal-preview][open]"))return;
     const snapshot: PersistedProject = {
       ...draftExtrasForSave(reconstructionExtrasRef.current, { textOverlays, mediaOverlays, shapes }),
       videoClips, textOverlays, mediaOverlays, audioTracks, mediaAssets,

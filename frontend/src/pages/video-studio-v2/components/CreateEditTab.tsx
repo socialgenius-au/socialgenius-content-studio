@@ -10,6 +10,8 @@ import BehindFootageLayer from "../export/BehindFootageLayer";
 import { behindFootageRects } from "../export/behindFootagePreview";
 import { isBehindFootage } from "../export/footageGeometry";
 import { useVideoSizes } from "../export/useVideoSizes";
+import { createPortal } from "react-dom";
+import UniversalLivePreview from "../../../components/common-design/UniversalLivePreview";
 import React, { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { useStudio } from "../../../contexts/StudioContext";
 import { assetsApi, videoStudioDraftsApi, generateApi, referenceVideosApi, transcribeApi } from "../../../api/client";
@@ -576,6 +578,16 @@ export default function CreateEditTab({ onNext, onBack, projectDialogRequest = 0
   // muted-application effect below, which ORs this on top of each element's own saved
   // mute/volume rather than overwriting it).
   const [previewMuted, setPreviewMuted] = useState(false);
+  const [universalOpen,setUniversalOpen]=useState(false);
+  const [liveHost]=useState(()=>{const el=document.createElement("div");el.style.flexShrink="0";return el});
+  const [previewSpeed,setPreviewSpeed]=useState(1);
+  const [previewVolume,setPreviewVolume]=useState(1);
+  const [previewLoop,setPreviewLoop]=useState(false);
+  const [previewEpoch,setPreviewEpoch]=useState(0);
+  const previewOriginal=useRef<{currentTime:number;playing:boolean;muted:boolean}|null>(null);
+  const actualSpeed=universalOpen?previewSpeed:1;
+  const actualVolume=universalOpen?previewVolume:1;
+
 
   // STEP 7.9 (Save Draft + My Drafts): "My Drafts" previously did nothing but highlight itself
   // — `mode` (below) was never read anywhere. This is a durable, intentionally-saved project
@@ -1175,11 +1187,11 @@ export default function CreateEditTab({ onNext, onBack, projectDialogRequest = 0
     // every time this effect (re)starts — i.e. on every play/pause toggle and on every genuine
     // clip-availability change — so a scrub that happens while paused, or a play/pause toggle,
     // is picked up automatically without this loop needing to know why currentTime changed.
-    const anchorWallMs = performance.now();
-    const anchorTimelineSeconds = timelineRef.current.currentTime;
+    let anchorWallMs = performance.now();
+    let anchorTimelineSeconds = timelineRef.current.currentTime;
     const tick = () => {
       const elapsedSeconds = (performance.now() - anchorWallMs) / 1000;
-      const newTime = anchorTimelineSeconds + elapsedSeconds;
+      const newTime = anchorTimelineSeconds + elapsedSeconds * actualSpeed;
       // Stop point: the end of V1's own authored coverage (last video clip's endTime — matches
       // the previous architecture's stopping behaviour exactly) or an explicit IN/OUT mark,
       // whichever is reached first. Purely a comparison against known clip metadata — no media
@@ -1187,8 +1199,9 @@ export default function CreateEditTab({ onNext, onBack, projectDialogRequest = 0
       const clips = videoClipsRef.current;
       const lastVideoEnd = clips.length > 0 ? Math.max(...clips.map(c => c.endTime)) : 0;
       const markOut = timelineRef.current.markOut;
-      const stopAt = markOut !== null ? Math.min(markOut, lastVideoEnd) : lastVideoEnd;
+      const stopAt = !universalOpen && markOut !== null ? Math.min(markOut, lastVideoEnd) : lastVideoEnd;
       if (newTime >= stopAt) {
+        if(universalOpen && previewLoop && stopAt>0){anchorWallMs=performance.now();anchorTimelineSeconds=0;setTimeline({currentTime:0});rafId=requestAnimationFrame(tick);return;}
         setTimeline({ currentTime: stopAt, playing: false });
         return; // this play session is over — no more ticks, no watchdog poke below
       }
@@ -1205,7 +1218,7 @@ export default function CreateEditTab({ onNext, onBack, projectDialogRequest = 0
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hasRealSrc, timeline.playing, setTimeline]);
+  }, [hasRealSrc, timeline.playing, setTimeline, actualSpeed, universalOpen, previewLoop, previewEpoch]);
 
   useEffect(() => {
     const vid = videoRef.current;
@@ -1239,7 +1252,7 @@ export default function CreateEditTab({ onNext, onBack, projectDialogRequest = 0
       // 2x clip's source position advances twice as fast per timeline second (1x is unchanged).
       const offset = Math.max(0, timeline.currentTime - clip.startTime) * speed + clip.trimIn;
       if (Math.abs(vid.currentTime - offset) > 0.05) vid.currentTime = offset;
-      vid.playbackRate = speed;
+      vid.playbackRate = speed * actualSpeed;
       if (timeline.playing) vid.play().catch(() => {});
     };
     if (vid.readyState >= 1) applyOffset();
@@ -1278,7 +1291,7 @@ export default function CreateEditTab({ onNext, onBack, projectDialogRequest = 0
     const applyOffset = () => {
       const offset = Math.max(0, timeline.currentTime - clip.startTime) * speed + clip.trimIn;
       if (Math.abs(vid.currentTime - offset) > 0.05) vid.currentTime = offset;
-      vid.playbackRate = speed;
+      vid.playbackRate = speed * actualSpeed;
       if (timeline.playing) vid.play().catch(() => {});
     };
     if (vid.readyState >= 1) applyOffset();
@@ -1318,7 +1331,7 @@ export default function CreateEditTab({ onNext, onBack, projectDialogRequest = 0
     const target = sourceTimeAt(backdropClip, timeline.currentTime);
     const apply = () => {
       if (Math.abs(vid.currentTime - target) > (timeline.playing ? 0.3 : 0.05)) vid.currentTime = target;
-      vid.playbackRate = backdropClip.speed || 1;
+      vid.playbackRate = (backdropClip.speed || 1)*actualSpeed;
       if (timeline.playing) vid.play().catch(() => {});
       else vid.pause();
     };
@@ -1339,7 +1352,7 @@ export default function CreateEditTab({ onNext, onBack, projectDialogRequest = 0
     const target = sourceTimeAt(blendOtherClip, blendInside ? timeline.currentTime : blendPreview.startS);
     const apply = () => {
       if (Math.abs(vid.currentTime - target) > (timeline.playing && blendInside ? 0.3 : 0.02)) vid.currentTime = target;
-      vid.playbackRate = blendOtherClip.speed || 1;
+      vid.playbackRate = (blendOtherClip.speed || 1)*actualSpeed;
       if (timeline.playing && blendInside) vid.play().catch(() => {});
       else vid.pause();
     };
@@ -1427,6 +1440,13 @@ export default function CreateEditTab({ onNext, onBack, projectDialogRequest = 0
   // un-separated video (no matching A1 track) is untouched by this term and still only follows
   // previewMuted, exactly as before.
   //
+  useEffect(()=>{
+    if(videoRef.current)videoRef.current.playbackRate=(activeVideoClip?.speed||1)*actualSpeed;
+    if(insertVideoRef.current)insertVideoRef.current.playbackRate=(activeAdditionalClip?.speed||1)*actualSpeed;
+    if(backdropVideoRef.current)backdropVideoRef.current.playbackRate=(backdropClip?.speed||1)*actualSpeed;
+    if(blendVideoRef.current)blendVideoRef.current.playbackRate=(blendOtherClip?.speed||1)*actualSpeed;
+    if(audioRef.current)audioRef.current.playbackRate=actualSpeed;
+  },[actualSpeed,activeClipId,activeAudioId,activeAdditionalClip?.id,backdropClip?.id,blendOtherClip?.id]);
   // STEP 7 (Original Video Audio controls): activeVideoClip?.muted is a THIRD, independent
   // reason V1 can be muted — the clip's own saved on/off toggle (Properties → Audio), set by
   // the user regardless of whether this clip's audio has been separated to A1. OR'd in exactly
@@ -1442,8 +1462,8 @@ export default function CreateEditTab({ onNext, onBack, projectDialogRequest = 0
   // V1 isn't muted by one of the three reasons above, but is still safe to always apply: a
   // muted element's .volume has no audible effect regardless of its value.
   useEffect(() => {
-    if (videoRef.current) videoRef.current.volume = activeVideoClip?.volume ?? 1;
-  }, [activeVideoClip?.volume, activeClipId]);
+    if (videoRef.current) videoRef.current.volume = (activeVideoClip?.volume ?? 1)*actualVolume;
+  }, [activeVideoClip?.volume, activeClipId,actualVolume]);
 
   // STEP 7.6 (Audio Volume): the A1 <audio> element's own `.volume` was never wired to
   // activeAudioTrack.volume at all — the field existed on the data model since Step 1 but had
@@ -1453,8 +1473,8 @@ export default function CreateEditTab({ onNext, onBack, projectDialogRequest = 0
   // touches `.muted`, and the mute effect above never touches `.volume`. Reruns whenever the
   // active track's own volume value changes (a slider drag) as well as on track switch/mount.
   useEffect(() => {
-    if (audioRef.current && activeAudioTrack) audioRef.current.volume = activeAudioTrack.volume;
-  }, [activeAudioTrack?.volume, activeAudioId]);
+    if (audioRef.current && activeAudioTrack) audioRef.current.volume = activeAudioTrack.volume*actualVolume;
+  }, [activeAudioTrack?.volume, activeAudioId,actualVolume]);
 
   // Step 5 follow-up (Defect: Overlay video audio): a video-backed Overlay's own <video> was
   // previously rendered `muted autoPlay loop`, playing independently on a loop of its own, never
@@ -1475,11 +1495,12 @@ export default function CreateEditTab({ onNext, onBack, projectDialogRequest = 0
       // STEP 7.6: preview-mute ORs on top of the overlay's own saved mute — toggling the
       // preview speaker off never touches/clears `o.muted` itself.
       el.muted = previewMuted || (o.muted ?? false);
-      el.volume = o.volume ?? 1;
+      el.volume = (o.volume ?? 1)*actualVolume;
+      el.playbackRate = actualSpeed;
       if (timeline.playing) el.play().catch(() => {});
       else el.pause();
     });
-  }, [timeline.currentTime, timeline.playing, mediaOverlays, previewMuted]);
+  }, [timeline.currentTime, timeline.playing, mediaOverlays, previewMuted,actualVolume,actualSpeed]);
 
   // ---- Media: real upload + drag source, same pattern as the working /studio Media Library ----
   const handleFiles = async (files: FileList | null) => {
@@ -3427,7 +3448,7 @@ export default function CreateEditTab({ onNext, onBack, projectDialogRequest = 0
   // visualLayers) so a guide is never hidden behind whatever it's helping to align. Draws
   // exactly the same lines guideXs/guideYs already compute for snapping — what's drawn and
   // what's snapped-to can never drift apart, since both read the same two arrays.
-  const guideOverlay = (guideXs.length > 0 || guideYs.length > 0 || (guidesEnabled.platformSafeZone && isVerticalFormat)) && (
+  const guideOverlay = !universalOpen && (guideXs.length > 0 || guideYs.length > 0 || (guidesEnabled.platformSafeZone && isVerticalFormat)) && (
     <div className="canvas-guides" aria-hidden="true">
       {guideXs.map((g, i) => <div key={`x${i}`} className="canvas-guide-line vertical" style={{ left: `${g}%` }} />)}
       {guideYs.map((g, i) => <div key={`y${i}`} className="canvas-guide-line horizontal" style={{ top: `${g}%` }} />)}
@@ -4066,6 +4087,7 @@ export default function CreateEditTab({ onNext, onBack, projectDialogRequest = 0
   // against, and no new refs needed for state this effect doesn't otherwise touch.
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if(document.querySelector("dialog[data-universal-preview][open]"))return;
       // Critical safeguard: never fire while the user is typing anywhere — Text field, AI
       // Assistant, search, project/draft name, any future input this editor adds. Checked by
       // element kind, not by which specific field it is, so nothing needs listing by name.
@@ -6074,7 +6096,8 @@ export default function CreateEditTab({ onNext, onBack, projectDialogRequest = 0
             onDragLeave={() => setCanvasDropActive(false)}
             onDrop={handleCanvasVideoDrop}
           >
-            {hasRealSrc ? (
+            <div style={{display:"contents"}} ref={node=>{if(node&&!liveHost.parentNode)node.appendChild(liveHost)}}/>
+            {createPortal(hasRealSrc ? (
               <div
                 ref={videoPreviewBoxRef}
                 className={`video-preview real canvas-selectable ${selectedClip?.id === activeVideoClip!.id ? "canvas-el-selected" : ""}`}
@@ -6193,14 +6216,24 @@ export default function CreateEditTab({ onNext, onBack, projectDialogRequest = 0
                 {visualLayers}
                 {guideOverlay}
               </div>
-            )}
+            ),liveHost)}
           </div>
 
           {/* Instruction 9: no visual UI (no waveform/controls requested) — purely the real
               playback engine for whichever AudioTrack is active right now. */}
           {activeAudioTrack && <audio ref={audioRef} src={activeAudioTrack.url} />}
 
+          {universalOpen&&<UniversalLivePreview video={{
+            host:liveHost,width:rawW,height:rawH,renderWidth:canvasBox.w,renderHeight:canvasBox.h,
+            time:timeline.currentTime,duration:Math.max(0,...videoClips.map(c=>c.endTime)),playing:timeline.playing,
+            available:videoClips.some(c=>!!c.url),platformKey:canvasFormat.platformKey,
+            setPlaying:playing=>{const end=Math.max(0,...videoClips.map(c=>c.endTime));setTimeline({playing,...(playing&&timeline.currentTime>=end?{currentTime:0}:{})});},
+            seek:currentTime=>{setTimeline({currentTime});setPreviewEpoch(v=>v+1)},
+            muted:previewMuted,setMuted:setPreviewMuted,volume:previewVolume,setVolume:setPreviewVolume,
+            speed:previewSpeed,setSpeed:setPreviewSpeed,loop:previewLoop,setLoop:setPreviewLoop,
+          }} onClose={()=>{const original=previewOriginal.current;if(original){setTimeline({currentTime:original.currentTime,playing:original.playing});setPreviewMuted(original.muted)}setUniversalOpen(false)}}/>}
           <div className="transport">
+            <button type="button" onClick={()=>{previewOriginal.current={currentTime:timeline.currentTime,playing:timeline.playing,muted:previewMuted};setTimeline({currentTime:0,playing:false});setUniversalOpen(true)}}>Live Preview</button>
             <button
               type="button"
               onClick={() => {
