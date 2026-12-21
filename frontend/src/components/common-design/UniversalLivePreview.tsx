@@ -9,6 +9,7 @@ import { previewFormat, fitPlatformDocument } from '../../pages/post-creator-v2/
 import { findPlacement } from '../../lib/platformFormats'
 import SlideView from '../../pages/carousel-creator/components/SlideView'
 import './UniversalLivePreview.css'
+import {previewPosition,previewProfileUrl} from './previewDocument'
 import { PLATFORMS, defaultPlacement, incompatibility, safeZones, type MediaKind } from './previewPlatforms'
 import { Camera, PlaySquare, Music2, Ghost, AtSign, MapPin, MessageSquare, Volume2, VolumeX, Eye, Shield, LayoutGrid } from 'lucide-react'
 
@@ -41,7 +42,7 @@ export type VideoPreviewTransport = {
   loop:boolean; setLoop:(loop:boolean)=>void; available:boolean;
   platformKey?:string; brandName?:string; profileUrl?:string; caption?:string; username?:string;
 }
-type Props = {doc?:PostDocument; kit?:BrandKit|null; server?:CarouselServer; video?:VideoPreviewTransport; initialPage?:number; onClose:()=>void}
+type Props = {doc?:PostDocument; kit?:BrandKit|null; server?:CarouselServer; video?:VideoPreviewTransport; initialPage?:number; initialPageId?:string; onClose:()=>void}
 function VideoSurface({video,sourceRatio,ratio}:{video:VideoPreviewTransport;sourceRatio:number;ratio:number}) {
   const mount=useRef<HTMLDivElement>(null), [scale,setScale]=useState(1)
   useLayoutEffect(()=>{
@@ -64,7 +65,7 @@ function VideoSurface({video,sourceRatio,ratio}:{video:VideoPreviewTransport;sou
 }
 const fmtTime=(s:number)=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')
 const icons:Record<string,typeof Camera>={Instagram:Camera,Youtube:PlaySquare,Music2,Ghost,AtSign,MapPin,MessageSquare,MessageCircle,X}
-export default function LivePreview({doc,kit,server,video,initialPage=0,onClose}:Props) {
+export default function LivePreview({doc,kit,server,video,initialPage=0,initialPageId,onClose}:Props) {
   const brief = doc?.context.workflow?.approvedBrief as Brief | undefined
   const initial = PLATFORMS.find(p=>p.key===(doc?.format.platformKey??video?.platformKey) || p.name===brief?.topic?.platform) ?? PLATFORMS[0]
   const kind:MediaKind=video?'video':(doc?.pages.length??0)>1?'carousel':'image'
@@ -78,7 +79,7 @@ export default function LivePreview({doc,kit,server,video,initialPage=0,onClose}
   const [cover,setCover]=useState(false)
   const [device, setDevice] = useState<Device>('mobile')
   const [mode, setMode] = useState<'manual' | 'auto'>('manual')
-  const [index, setIndex] = useState(initialPage)
+  const [position,setPosition]=useState(()=>previewPosition(doc,initialPage,initialPageId))
   const [playing, setPlaying] = useState(false)
   const [duration, setDuration] = useState(3)
   const [durationInput, setDurationInput] = useState('3')
@@ -95,8 +96,14 @@ export default function LivePreview({doc,kit,server,video,initialPage=0,onClose}
   const swipe = useRef<{ x: number; y: number } | null>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
   const length = doc?.pages.length ?? 1
-  const activeIndex = Math.min(index, length - 1)
-  const active = doc?.pages[activeIndex]
+  const resolvedPosition=previewPosition(doc,position.index,position.pageId)
+  const activeIndex=resolvedPosition.index
+  const active=doc?.pages[activeIndex]
+  // Resolve a deleted/reordered slide in the current document immediately. Keep
+  // the last actual page ID/index for the next edit; do not reset playback.
+  useEffect(()=>{
+    if(position.pageId!==resolvedPosition.pageId||position.index!==activeIndex)setPosition(resolvedPosition)
+  },[position.pageId,position.index,resolvedPosition.pageId,activeIndex])
   const message = doc?.context.message
   const briefMessage = brief?.topic?.socialCaption !== undefined || brief?.topic?.hashtags?.length
     ? {socialCaption:brief?.topic?.socialCaption,hashtags:brief?.topic?.hashtags}:undefined
@@ -105,7 +112,6 @@ export default function LivePreview({doc,kit,server,video,initialPage=0,onClose}
   const legacyId = (doc?.context.workflow?.strategyLink as {legacyCoverId?:string} | undefined)?.legacyCoverId
   const profileKit = kit ?? brief?.brandKit
   const brandName = video?.brandName || profileKit?.kit.brand_names[0]?.text || doc?.context.brand?.clientName || brief?.strategy?.brand || profileKit?.name
-  const profile = profileKit?.kit.assets.find(a => /profile (picture|photo|image)|avatar/i.test(a.label)) ?? profileKit?.kit.logos[0]
   const existingFeed=doc && !placementId && kind==='carousel' && ['Instagram','Facebook','LinkedIn'].includes(platform)
   const format = existingFeed ? feedFormat(doc, platform) : placement
   const unsupported=incompatibility(placement,kind,length,width,height,video?.duration)
@@ -120,7 +126,7 @@ export default function LivePreview({doc,kit,server,video,initialPage=0,onClose}
   const ratio=(!tikPhoto&&whole)||clean?sourceRatio:targetRatio
   const zones=safeZones(placement,view==='grid')
   const Icon=icons[def.icon]
-  const profileUrl=video?.profileUrl||profile?.url
+  const profileUrl=video?.profileUrl||previewProfileUrl(doc,active,profileKit)
   const slideSize = { position:'absolute' as const, left:'50%',top:'50%',transform:'translate(-50%, -50%)',width:(tikPhoto&&tikFit==='fit'?Math.min(100,renderRatio/ratio*100):Math.max(100,renderRatio/ratio*100))+'%',height:(tikPhoto&&tikFit==='fit'?Math.min(100,ratio/renderRatio*100):Math.max(100,ratio/renderRatio*100))+'%' }
 
   // Do not reconstruct a caption from a content objective. Read only the explicitly linked
@@ -155,14 +161,14 @@ export default function LivePreview({doc,kit,server,video,initialPage=0,onClose}
   useEffect(() => {
     if (mode !== 'auto' || !playing || length < 2) return
     const timer = window.setTimeout(() => {
-      if (activeIndex < length - 1) setIndex(activeIndex + 1)
-      else if (loop) setIndex(0)
+      if (activeIndex < length - 1) setPosition(previewPosition(doc,activeIndex + 1))
+      else if (loop) setPosition(previewPosition(doc,0))
       else setPlaying(false)
     }, duration * 1000)
     return () => window.clearTimeout(timer)
-  }, [mode, playing, activeIndex, length, duration, loop, clock])
+  }, [mode, playing, activeIndex, active?.id, length, duration, loop, clock, doc])
 
-  const jump = (n: number) => { setIndex(Math.max(0, Math.min(length - 1, n))); setClock(c => c + 1) }
+  const jump = (n: number) => { setPosition(previewPosition(doc,n)); setClock(c => c + 1) }
   const setSeconds = (value: number) => {
     if (!Number.isFinite(value)) return
     const seconds = clampDuration(value)
@@ -279,7 +285,7 @@ export default function LivePreview({doc,kit,server,video,initialPage=0,onClose}
               onTouchStart={e=>{const t=e.touches[0];swipe.current=t?{x:t.clientX,y:t.clientY}:null}}
               onTouchEnd={e=>{const a=swipe.current,t=e.changedTouches[0];swipe.current=null;if(!video&&a&&t){const x=t.clientX-a.x,y=t.clientY-a.y;if(Math.abs(x)>45&&Math.abs(x)>Math.abs(y)*1.25)jump(activeIndex+(x<0?1:-1))}}}
               onTouchCancel={()=>{swipe.current=null}}>
-              {video ? <><VideoSurface video={video} sourceRatio={sourceRatio} ratio={ratio}/>{!video.available&&<div className="sg-live-no-media">No playable media on the current timeline.</div>}</> : renderDoc&&active&&<SlideView doc={renderDoc} pageId={active.id} style={slideSize} testId="live-preview-slide"/>}
+              {video ? <><VideoSurface video={video} sourceRatio={sourceRatio} ratio={ratio}/>{!video.available&&<div className="sg-live-no-media">No playable media on the current timeline.</div>}</> : renderDoc&&active&&<SlideView key={active.id} doc={renderDoc} pageId={active.id} style={slideSize} testId="live-preview-slide"/>}
               {safe&&!clean&&<div className="sg-live-safe" aria-label="Approximate safe zone" style={{inset:`${zones.top}% ${zones.right}% ${zones.bottom}% ${zones.left}%`}}><span>Approximate safe zone</span></div>}
               {!clean&&placement.vertical&&view==='audience'&&(!tikPhoto||tikFit!=='fit')&&<div className="sg-live-vertical-actions" aria-hidden="true"><Heart/><MessageCircle/><Share2/></div>}
               {length>1&&<><button className="sg-live-arrow sg-live-prev" type="button" aria-label="Previous slide" disabled={activeIndex===0} onClick={()=>jump(activeIndex-1)}><ChevronLeft size={21}/></button>

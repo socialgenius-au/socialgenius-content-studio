@@ -39,7 +39,7 @@ import type {ImageElement,PostDocument,PostElement} from '../postDocument'
 import type {KitLogo} from './brandKit'
 export function approvedLogoPatch(element:ImageElement,logo:KitLogo):Partial<ImageElement>{
  const c=element.composition
- return {source:{kind:'asset',assetId:logo.asset_id,url:logo.url},frameFill:undefined,fit:'contain',...(c?.container?{composition:{...c,container:{...c.container,fillOpacity:0}}}:{})}
+ return {role:'brand_logo',source:{kind:'asset',assetId:logo.asset_id,url:logo.url},frameFill:undefined,fit:'contain',...(c?.container?{composition:{...c,container:{...c.container,fillOpacity:0}}}:{})}
 }
 export function applyMatchingLogo(doc:PostDocument,source:ImageElement,logo:KitLogo):PostDocument{
  const matches=(e:ImageElement)=>e.id===source.id||(e.source.kind==='asset'&&source.source.kind==='asset'&&((e.source.assetId!=null&&e.source.assetId===source.source.assetId)||e.source.url===source.source.url))

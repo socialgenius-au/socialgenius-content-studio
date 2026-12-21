@@ -268,7 +268,7 @@ function Editor({ opened, server, buffer, brandStore, templateStore, libraryStor
           {tab === 'file' && <ProjectPanel doc={state.doc} themeId={state.themeId} dispatch={dispatch} onSaveNow={saveNow} onCreateFrom={onCreateFrom} onGoTemplates={() => setTab('templates')} />}
         </aside>
       </div>
-      {previewOpen&&<LivePreview doc={state.doc} kit={kit} server={server} onClose={()=>setPreviewOpen(false)}/>}
+      {previewOpen&&<LivePreview doc={state.doc} kit={kit} server={server} initialPageId={page.id} initialPage={activeIndex} onClose={()=>setPreviewOpen(false)}/>}
       </BrandTokensContext.Provider>
     </div>
   )
