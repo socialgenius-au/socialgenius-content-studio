@@ -6,7 +6,7 @@ RUN npm ci
 ARG VITE_API_URL
 ENV VITE_API_URL=$VITE_API_URL
 COPY frontend/ ./
-COPY ui-v3/index.html /app/ui-v3/index.html
+COPY ui-v3/index.html ui-v3/productionStyles.js ui-v3/recordingStudio.js /app/ui-v3/
 RUN npm run build
 
 FROM node:20-alpine
