@@ -163,10 +163,31 @@ export function adaptPreview(doc:PostDocument,platform:string,tokens?:BrandToken
   return fitPlatformDocument(doc,previewFormat(platform),tokens)
 }
 
-/** Saved manual platform adjustments win for the same placement, but unsafe edges
- * are fitted on read rather than silently rewriting the saved snapshot. */
+/** Platform-only editing lives in a bounded in-memory session, keyed by the
+ * immutable master revision object. No server project or document snapshot is written.
+ * Existing legacy snapshots remain in old documents; new adaptations never reuse stale artwork. */
+type Snapshot=Pick<PostDocument,'format'|'pages'>
+type Entry={snapshot:Snapshot;timer:ReturnType<typeof setTimeout>}
+const sessions=new WeakMap<PostDocument,Map<string,Entry>>()
+const placementKey=(f:DocumentFormat)=>[f.platformKey,f.formatKey,f.width,f.height].join('/')
+const retention=20*60*1000
+export function keepTemporaryPlatform(master:PostDocument,snapshot:Snapshot){
+ const key=placementKey(snapshot.format),entries=sessions.get(master)??new Map<string,Entry>(),existing=entries.get(key)
+ if(existing)clearTimeout(existing.timer)
+ const timer=setTimeout(()=>entries.delete(key),retention)
+ // Node-based targeted tests should not wait for a browser retention timer.
+ if(typeof timer==='object'&&'unref' in timer)(timer as unknown as {unref:()=>void}).unref()
+ entries.set(key,{snapshot:structuredClone(snapshot),timer});sessions.set(master,entries)
+}
+export function hasTemporaryPlatform(master:PostDocument,format:DocumentFormat){return !!sessions.get(master)?.has(placementKey(format))}
+export function releaseTemporaryPlatform(master:PostDocument,format?:DocumentFormat){
+ const entries=sessions.get(master);if(!entries)return
+ if(format){const key=placementKey(format),entry=entries.get(key);if(entry)clearTimeout(entry.timer);entries.delete(key)}
+ else {entries.forEach(e=>clearTimeout(e.timer));entries.clear();sessions.delete(master)}
+}
 export function platformDocumentForFormat(doc:PostDocument,format:DocumentFormat,tokens?:BrandTokens):PostDocument {
-  const versions=(doc.context as PostDocument['context']&{platformVersions?:Record<string,Pick<PostDocument,'format'|'pages'>>}).platformVersions
-  const saved=Object.values(versions??{}).find(v=>v.format.platformKey===format.platformKey&&v.format.formatKey===format.formatKey&&v.format.width===format.width&&v.format.height===format.height)
-  return fitPlatformDocument(saved?{...doc,format:saved.format,pages:structuredClone(saved.pages)}:doc,format,tokens)
+ const saved=sessions.get(doc)?.get(placementKey(format))?.snapshot
+ // The original master stays exact if the requested placement is its original format.
+ if(!saved&&placementKey(doc.format)===placementKey(format))return doc
+ return fitPlatformDocument(saved?{...doc,format:saved.format,pages:structuredClone(saved.pages)}:doc,format,tokens)
 }

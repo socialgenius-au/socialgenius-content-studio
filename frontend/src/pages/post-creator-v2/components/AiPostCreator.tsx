@@ -1,3 +1,5 @@
+import {convertImageMode} from '../../../lib/carousel/composition'
+import type {ImageMode} from '../../../lib/postDocument'
 import {reviewNewComposition} from '../../../lib/carousel/compositionAnalysis'
 import {kitTokens} from '../../../lib/carousel/brandKit'
 import {themeById} from '../../../lib/carousel/layouts'
@@ -23,6 +25,7 @@ export default function AiPostCreator({format,kit,onCreate,onBusy,initial}:{init
   const [brand,setBrand]=useState((initial?.brand||kit?.kit.brand_names[0]?.text||kit?.name||'').slice(0,200))
   const [audience,setAudience]=useState((initial?.audience??''))
   const [layout,setLayout]=useState('auto')
+  const [imageMode,setImageMode]=useState<ImageMode|'auto'>('auto')
   const [mode,setMode]=useState<'generate'|'upload'|'placeholder'>(initial?.mode??'generate')
   const [file,setFile]=useState<File|null>(null)
   const [availability,setAvailability]=useState<Availability|null>(null)
@@ -51,7 +54,11 @@ export default function AiPostCreator({format,kit,onCreate,onBusy,initial}:{init
       setAvailability(v=>v?{...v,quota:result.quota}:v)
       if(result.asset){const url=storedUrlFor(result.asset);if(!url)throw Error('AI artwork could not be located in uploads.');source={kind:'asset',assetId:result.asset.id,url}}
       if(mode==='generate'&&!source&&!result.image_error)throw Error('No generated artwork was returned.')
-      const doc=await reviewNewComposition(buildAiPost(result.plan,format,source,brand,audience,kit,result.asset?"ai_generated":"manual"),kit?kitTokens(kit.kit,themeById('forest')):undefined)
+      let doc=await reviewNewComposition(buildAiPost(result.plan,format,source,brand,audience,kit,result.asset?"ai_generated":"manual"),kit?kitTokens(kit.kit,themeById('forest')):undefined)
+      if(imageMode!=='auto'){
+       const pages=doc.pages.map(p=>{const img=p.elements.find(e=>e.type==='image'&&e.role==='hero_image');return img?convertImageMode(p,img.id,imageMode):p})
+       doc={...doc,pages}
+      }
       setPreview(doc)
       if(result.image_error){setImageError(result.image_error);return}
       // Create a new project, never replace the active one. The preview is retained if saving fails.
@@ -69,6 +76,7 @@ export default function AiPostCreator({format,kit,onCreate,onBusy,initial}:{init
     <div className="sg-ai-post-fields"><label>Brand or business name<input value={brand} onChange={e=>setBrand(e.target.value)} maxLength={200} disabled={busy||!!preview} placeholder="Flourish Wellness"/></label><div className="sg-field-with-assistant"><label>Audience (optional)<input value={audience} onChange={e=>setAudience(e.target.value)} maxLength={5000} disabled={busy||!!preview} placeholder="Women aged 45+"/></label><FieldAssistant field="Target audience" value={audience} context={{brand,idea,identity:kit?.kit.identity}} maxChars={5000} onApply={setAudience} disabled={busy||!!preview} onUsage={()=>void load()}/></div></div>
     <label>Design<select disabled={busy||!!preview} value={layout} onChange={e=>setLayout(e.target.value)}><option value="auto">Let ChatGPT choose</option>{Object.entries(AI_LAYOUTS).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
     <label>Artwork<select disabled={busy||!!preview} value={mode} onChange={e=>setMode(e.target.value as typeof mode)}><option value="generate" disabled={availability?.image_enabled===false}>Generate new artwork</option><option value="upload">Use my own image</option><option value="placeholder">Add an image later (text only)</option></select></label>
+    {mode!=='placeholder'&&<label>Image composition<select aria-label="AI artwork insertion mode" disabled={busy||!!preview} value={imageMode} onChange={e=>setImageMode(e.target.value as typeof imageMode)}><option value="auto">Intelligent selection</option><option value="background">Full-background photo</option><option value="independent">Independent photo</option><option value="shape">Image with shape</option></select></label>}
     {mode==='upload'&&<label><UploadCloud size={16}/> Choose image<input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy||!!preview} onChange={e=>setFile(e.target.files?.[0]??null)}/></label>}
     {q&&<div className="sg-ai-post-usage">Today: {q.text_day.used}/{q.text_day.limit} text attempts · {q.image_day.used}/{q.image_day.limit} image attempts<br/>Shared monthly: {q.text_month.used}/{q.text_month.limit} text · {q.image_month.used}/{q.image_month.limit} images. Limits reset in UTC.</div>}
     {availability&&!availability.configured&&<p role="alert">The administrator has not enabled the dedicated AI connection.</p>}

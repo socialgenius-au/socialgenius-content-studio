@@ -29,18 +29,23 @@ export function inferredTextRole(el:TextElement):TextRole|undefined {
 /** More precise editorial meaning without changing the persisted prompt-code contract. */
 export type SemanticTextRole='hero'|'header'|'subheading'|'paragraph'|'supporting'|'cta'|'footer'|'brand'|'label'|'statistic'|'caption'|'other'
 export function semanticTextRole(el:TextElement):SemanticTextRole{
- const role=inferredTextRole(el),name=el.name.toLowerCase()
- if(role==='L'||role==='B')return 'brand'
- if(role==='HERO')return 'hero'
- if(role==='CTA')return 'cta'
- if(/footer|disclaimer|copyright|source note/.test(name))return 'footer'
+ const role=inferredTextRole(el),name=el.name.toLowerCase(),words=el.content.trim().split(/\s+/).length
+ // Explicit user role codes win; descriptive names and contents correct generic
+ // imported/template roles before falling back to the legacy classification.
+ if(el.textSlot){if(role==='L'||role==='B')return 'brand';if(role==='HERO')return 'hero';if(role==='CTA')return 'cta';if(role==='H')return 'header'}
+ if(/footer|disclaimer|copyright|source note|brand tagline/.test(name))return 'footer'
  if(/statistic|metric|number|percentage/.test(name)||/^\d+[.,]?\d*%?$/.test(el.content.trim()))return 'statistic'
  if(/subhead|subtitle|header 2/.test(name))return 'subheading'
- if(role==='H')return 'header'
+ if(/body|paragraph|description|explanation|supporting copy/.test(name))return 'paragraph'
+ if(/header 1|hero|headline|main title/.test(name)&&words<=22)return 'hero'
+ if(role==='L'||role==='B')return 'brand'
+ if(role==='CTA')return 'cta'
  if(/label|badge|tag/.test(name))return 'label'
  if(/caption/.test(name))return 'caption'
- if(/body|paragraph|description|explanation/.test(name)||role==='C'&&el.content.trim().split(/\s+/).length>=8)return 'paragraph'
- if(role==='C')return 'supporting'
+ if(role==='HERO'&&words<=22)return 'hero'
+ if(role==='H'&&words<=14)return 'header'
+ if(words>=8||role==='C'&&words>=5)return 'paragraph'
+ if(role==='C')return 'supporting' 
  return 'other'
 }
 function textEntries(page:PostPage) {

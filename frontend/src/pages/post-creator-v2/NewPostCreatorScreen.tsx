@@ -11,7 +11,7 @@ import { templateDocumentFrom } from '../../lib/carousel/templates'
 import { BrandTokensContext } from '../../lib/carousel/brandContext'
 import { discardUnsynced, planRecovery, type UnsyncedRecord } from '../../lib/carousel/syncEngine'
 import type { LibraryStore } from '../../lib/carousel/libraryStore'
-import { allFormatOptions, sameFormat } from '../../lib/carousel/formats'
+import { allFormatOptions } from '../../lib/carousel/formats'
 import { browserBackend, downloadBytes } from '../../lib/carousel/browserBackend'
 import { exportAllSlidesZip, exportSlide, exportPdf } from '../../lib/carousel/exporter'
 import { withMediaToken } from '../../api/mediaAccess'
@@ -23,7 +23,7 @@ import { createPostDocument, emptyBrief } from './workflow'
 import { illustratedPage, illustratedTemplates, postBrandMark, withIllustratedStarter } from './illustratedTemplates'
 import { PostSessionProvider, usePostSession, type OpenedPost } from './session'
 import PostWorkspace from './components/PostWorkspace'
-import { platformDocumentForFormat, previewPlatforms, previewFormat as strategyPreviewFormat } from './platformPreview'
+import { platformDocumentForFormat, releaseTemporaryPlatform, previewPlatforms, previewFormat as strategyPreviewFormat } from './platformPreview'
 import BrandKitWorkspace from './components/BrandKitWorkspace'
 import { productionLabel, canProduce, isCarouselProject } from '../carousel-creator/carouselProduction'
 import StrategyRoom, { type StrategyTab } from './components/StrategyRoom'
@@ -67,8 +67,9 @@ function ProjectList({ server, onCreate, onOpen, onDuplicate }: { server: Carous
     <button type="button" disabled={busy} onClick={() => void run(onCreate)}><Plus size={17}/> New post project</button>
     {error && <p role="alert">{error}</p>}
     {projects === null && !error && <p>Loading projects…</p>}
+    {projects?.some(p=>/^Untitled Post/i.test(p.title))&&<small>Untitled projects and older platform-specific names may be historical drafts. Inspect each before deleting; no automatic cleanup.</small>}
     {projects?.map(p => <div key={p.id} style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) auto',gap:6}}>
-      <button type="button" disabled={busy} onClick={() => void run(() => onOpen(p.id))}>{p.title} <small>{p.slideCount} {p.slideCount === 1 ? 'page' : 'pages'}</small></button>
+      <button type="button" disabled={busy} onClick={() => void run(() => onOpen(p.id))}>{p.title} <small>{p.platformKey} · {p.formatKey} · {p.slideCount} {p.slideCount === 1 ? 'page' : 'pages'} · Modified {new Date(p.updatedAt).toLocaleDateString()}</small></button>
       <button type="button" disabled={busy} aria-label={'Duplicate '+p.title} title="Duplicate project" onClick={()=>void run(()=>onDuplicate(p.id))}><Copy size={17}/></button>
     </div>)}
   </div>
@@ -151,23 +152,33 @@ function Editor({ server, brandStore, onCreate, onOpen }: { brandStore:BrandKitS
       setNotice('Print-ready PDF downloaded. Open it and choose Print.')
     } catch(e){setNotice(e instanceof Error?e.message:'Print preparation failed.')} finally{setBusy(false)}
   }
-  const saveVariants = async (action:'project'|'export') => {
-    setBusy(true);setNotice('')
+  const savingVariants=useRef(false)
+  const saveVariants = async (action:'project'|'export'|'saveAs') => {
+    if(savingVariants.current)return
+    savingVariants.current=true;setBusy(true);setNotice('')
     const completed:string[]=[]
     try {
+      if(action==='project'){
+        if(!await s.saveNow())throw Error('Master project could not be saved.')
+        setNotice('Master saved successfully in its original format. No platform copies created.');return
+      }
+      if(action==='saveAs'){
+        if(variants.length!==1)throw Error('Choose a single format for an independent Save As project.')
+        const v=variants[0],name=window.prompt('Name the independent project', (s.doc.title+' – '+v.label).slice(0,80))?.trim()
+        if(!name)return
+        const legacy=v.doc.context as PostDocument['context']&{platformVersions?:unknown}
+        const {platformVersions:_old,...context}=legacy
+        await server.create({...v.doc,context,id:crypto.randomUUID(),title:name.slice(0,80)},{themeId:s.state.themeId})
+        setNotice('Independent project saved as '+name+'. The original master was not changed.');return
+      }
       for(const v of variants){
-        if(action==='project'){
-          if(sameFormat(v.doc.format,s.doc.format)&&v.doc.pages.every((p,i)=>p===s.doc.pages[i])){if(!await s.saveNow())throw new Error('Current project not saved.')}
-          else await server.create({...v.doc,id:crypto.randomUUID(),title:(s.doc.title+' – '+v.label).slice(0,80)},{themeId:s.state.themeId})
-        }else{
-          const options={tokens:s.tokens,resolveUrl:withMediaToken,fileBase:(s.doc.title+'-'+v.label).replace(/[^a-z0-9_-]/gi,'-')}
-          const file=v.doc.pages.length===1?await exportSlide(v.doc,0,'png',browserBackend(),options):await exportAllSlidesZip(v.doc,'png',browserBackend(),options)
-          downloadBytes(file.name,file.mime,file.bytes)
-        }
+        const options={tokens:s.tokens,resolveUrl:withMediaToken,fileBase:(s.doc.title+'-'+v.label).replace(/[^a-z0-9_-]/gi,'-')}
+        const file=v.doc.pages.length===1?await exportSlide(v.doc,0,'png',browserBackend(),options):await exportAllSlidesZip(v.doc,'png',browserBackend(),options)
+        downloadBytes(file.name,file.mime,file.bytes);releaseTemporaryPlatform(s.doc,v.doc.format)
         completed.push(v.label)
       }
-      setNotice('Completed: '+completed.join(', '))
-    }catch(e){setNotice('Completed: '+(completed.join(', ')||'none')+'. '+(e instanceof Error?e.message:'Operation failed.'))}finally{setBusy(false)}
+      setNotice('Download prepared: '+completed.join(', ')+'. No permanent project copies created.')
+    }catch(e){setNotice('Completed: '+(completed.join(', ')||'none')+'. '+(e instanceof Error?e.message:'Operation failed.'))}finally{savingVariants.current=false;setBusy(false)}
   }
   useEffect(() => {
     if (!notice || dialog) return
@@ -320,11 +331,11 @@ function Editor({ server, brandStore, onCreate, onOpen }: { brandStore:BrandKitS
       <small>Saved with this project. Social publishing and scheduling are not connected yet.</small>
     </PostDialog>}
     {dialog === 'preview' && <BrandTokensContext.Provider value={s.tokens}><UniversalLivePreview doc={s.doc} kit={s.kit} server={server} initialPageId={s.state.activeSlideId} initialPage={Math.max(0,activeIndex)} onClose={()=>setDialog(null)}/></BrandTokensContext.Provider>}
-    {dialog === 'platforms' && <PostDialog title="Save or export platform versions" onClose={()=>setDialog(null)}>
-      <p>Select placements, or leave all unchecked to save the current format. Auto-fit preserves proportions and suggested safe margins; review each version before publishing.</p>
+    {dialog === 'platforms' && <PostDialog title="Save master or export platform adaptations" onClose={()=>setDialog(null)}>
+      <p>Save updates only the master. Select placements for temporary exports. Save As explicitly creates one independent project.</p>
       <div style={{maxHeight:300,overflow:'auto'}}>{recommended.map(f=><label key={formatKey(f)} style={{display:'flex',gap:8,alignItems:'center'}}><input type="checkbox" checked={targets.includes(formatKey(f))} onChange={e=>setTargets(old=>e.target.checked?[...old,formatKey(f)]:old.filter(k=>k!==formatKey(f)))}/>{f.platformLabel} · {f.label} · {f.width} × {f.height}</label>)}<details><summary>Advanced sizes</summary>{advancedFormats.map(f=><label key={formatKey(f)} style={{display:'flex',gap:8,alignItems:'center'}}><input type="checkbox" checked={targets.includes(formatKey(f))} onChange={e=>setTargets(old=>e.target.checked?[...old,formatKey(f)]:old.filter(k=>k!==formatKey(f)))}/>{f.platformLabel} · {f.label} · {f.width} × {f.height}</label>)}</details></div>
-      <button type="button" disabled={busy} onClick={()=>void saveVariants('project')}>Save editable project versions</button>
-      <button type="button" disabled={busy} onClick={()=>void saveVariants('export')}>Download ready-to-post versions</button>
+      <button type="button" disabled={busy} onClick={()=>void saveVariants('project')}>{busy?'Processing…':'Save master project'}</button>
+      <button type="button" disabled={busy} onClick={()=>void saveVariants('export')}>Download ready-to-post adaptations</button><button type="button" disabled={busy||variants.length!==1} onClick={()=>void saveVariants('saveAs')}>Save As independent project</button>
       {notice&&<p role="status">{notice}</p>}
     </PostDialog>}
     {dialog === 'export' && <PostDialog title="Export design" onClose={() => setDialog(null)}><BrandTokensContext.Provider value={s.tokens}><ExportPanel doc={s.doc} activeIndex={activeIndex}/></BrandTokensContext.Provider></PostDialog>}
@@ -360,7 +371,7 @@ function Editor({ server, brandStore, onCreate, onOpen }: { brandStore:BrandKitS
 export default function NewPostCreatorScreen({ server, storage, brandStore, libraryStore }: Props) {
   const { canvas } = usePostFormat()
   const {user}=useAuth()
-  const lastDraftKey=user?.role==='post_creator_client'?'sg-last-post-draft:'+user.id:'sg-last-post-draft'
+  const lastDraftKey='sg-last-post-draft:'+(user?.id??'anonymous')
   const [opened, setOpened] = useState<OpenedPost | null>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
@@ -421,6 +432,8 @@ export default function NewPostCreatorScreen({ server, storage, brandStore, libr
     started.current = true
     const q = new URLSearchParams(window.location.search)
     const id = q.get('draft') || (q.get('fromBrief') === '1' || q.has('template') ? null : sessionStorage.getItem(lastDraftKey))
+    const explicit=q.get('fromBrief')==='1'||q.has('template')
+    if(!id&&!explicit){setLoading(false);setProjects(true);return}
     void (id ? load(id) : create(true))
       .catch(e => setError(e instanceof Error ? e.message : 'Could not load project.'))
       .finally(() => setLoading(false))

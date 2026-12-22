@@ -8,7 +8,7 @@ const kit={primary:'#193b68',secondary:'#2b987c',accent:'#b6822f'}
 describe('CIQE-12 targeted refinements',()=>{
  it('offers all spectrum families and reflects saved brand colours rather than a legacy palette',()=>{
   expect(paletteSuggestions('freedom',kit,'food organic')[0].name).toBe('Natural / organic')
-  expect(paletteSuggestions('freedom',kit).length).toBe(13)
+  expect(paletteSuggestions('freedom',kit).length).toBe(20)
   expect(paletteSuggestions('respect',kit)[0].colors[0]).toBe(kit.primary)
   expect(paletteSuggestions('respect',{})).toEqual([])
   expect(paletteSuggestions('inspired',kit)).not.toEqual(paletteSuggestions('inspired',{...kit,primary:'#bc2541'}))

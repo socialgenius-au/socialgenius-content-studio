@@ -1,10 +1,14 @@
+import QuickColourPencils from '../../../components/common-design/QuickColourPencils'
+import {useBrandTokens} from '../../../lib/carousel/brandContext'
 import {useRef,useState,type PointerEvent} from 'react'
 import {hexToHsv,hsvToHex,wheelMarker,wheelPosition,type Hsv} from '../../../lib/carousel/colorWheel'
 
 /** An inline HSV wheel; sliders provide the equivalent keyboard controls.
  *  The parent owns the preview and confirms the edit, never the wheel itself. */
-export default function ColorWheel({value,onChange}:{value:string;onChange:(hex:string)=>void}){
+export default function ColorWheel({value,onChange,showPencils=true}:{value:string;onChange:(hex:string)=>void;showPencils?:boolean}){
   const [draft,setDraft]=useState<{hex:string;hsv:Hsv}|null>(null)
+  const tokens=useBrandTokens()
+  const original=useRef<string|null>(null)
   const activePointer=useRef<number|null>(null)
   const hsv=draft?.hex===value?draft.hsv:hexToHsv(value)
   const marker=wheelMarker(hsv)
@@ -18,6 +22,7 @@ export default function ColorWheel({value,onChange}:{value:string;onChange:(hex:
     if(radius>0)update(wheelPosition((e.clientX-r.left-r.width/2)/radius,(e.clientY-r.top-r.height/2)/radius,hsv))
   }
   return <div className="sg-color-wheel-editor" role="group" aria-label="Custom colour wheel">
+    {showPencils&&<QuickColourPencils tokens={tokens} onPreview={c=>{if(c){original.current??=value;onChange(c)}else if(original.current!==null){const old=original.current;original.current=null;onChange(old)}}} onApply={c=>{original.current=null;onChange(c)}}/>}
     <div className="sg-color-wheel" data-testid="custom-color-wheel" aria-label="Drag to choose hue and saturation" style={{'--wheel-dark':1-hsv.v} as React.CSSProperties}
       onPointerDown={e=>{if(e.button!==0)return;e.preventDefault();activePointer.current=e.pointerId;try{e.currentTarget.setPointerCapture(e.pointerId)}catch{/* pointer capture may be unavailable */}fromPointer(e)}}
       onPointerMove={e=>{if(activePointer.current===e.pointerId)fromPointer(e)}}

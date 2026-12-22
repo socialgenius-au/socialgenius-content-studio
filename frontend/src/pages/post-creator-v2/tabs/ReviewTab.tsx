@@ -7,6 +7,7 @@ import SlideView from '../../carousel-creator/components/SlideView'
 import ExportPanel from '../../carousel-creator/components/ExportPanel'
 import { SaveBadge } from '../../carousel-creator/components/SyncStatus'
 import { postCreatorPlatforms } from '../format/formatState'
+import {releaseTemporaryPlatform} from '../platformPreview'
 import { exportForPlatforms, platformExports } from '../postExport'
 import { usePostSession } from '../session'
 import { checkSummary, reviewChecks } from '../workflow'
@@ -36,7 +37,7 @@ export default function ReviewTab({ onBack, onGoCreate }: { onBack: () => void; 
     try {
       if (typeof document !== 'undefined' && document.fonts?.ready) await document.fonts.ready
       const f = await exportForPlatforms(doc, extra, browserBackend(), { resolveUrl: withMediaToken, tokens: s.tokens, signal: ctl.signal })
-      downloadBytes(f.name, f.mime, f.bytes)
+      downloadBytes(f.name, f.mime, f.bytes);platformExports(doc,extra).forEach(t=>releaseTemporaryPlatform(doc,t.format))
       setExportMsg({ tone: 'ok', text: `Downloaded ${f.name} (${(f.bytes.length / 1024 / 1024).toFixed(2)} MB): the post as designed plus ${targets.length} re-laid-out size${targets.length === 1 ? '' : 's'}. Check each one before posting.` })
     } catch (e) { setExportMsg({ tone: 'error', text: e instanceof Error ? e.message : 'The export failed.' }) } finally { setBusy(false); abort.current = null }
   }

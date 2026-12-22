@@ -131,12 +131,13 @@ export default function StartScreen(p: StartScreenProps) {
           {p.listState === 'loading' && <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status"><Loader2 className="h-4 w-4 animate-spin" />Loading your carousels…</p>}
           {p.listState === 'error' && <p className="text-sm text-destructive" role="alert" data-testid="list-error">{p.listError ?? 'Could not load your carousels.'} <button type="button" className="underline" onClick={p.onRetryList} data-testid="retry-list">Try again</button></p>}
           {p.listState === 'ready' && p.items.length === 0 && <p className="text-sm text-muted-foreground" data-testid="empty-list">Nothing saved yet. Carousels you create are saved to your account automatically.</p>}
+          {p.items.some(s=>/^Untitled Post/i.test(s.title))&&<small className="block text-muted-foreground">Some older records are named Untitled Post or platform variations. Names alone do not establish duplication; inspect before deleting.</small>}
           <ul className="space-y-2">
             {p.items.map(s => (
               <li key={s.id} className="flex items-center gap-1 rounded-md border border-border p-2" data-testid="saved-item" data-doc-id={s.id}>
                 <button type="button" onClick={() => p.onOpen(s.id)} className="min-w-0 flex-1 text-left" aria-label={`Open ${s.title}`}>
                   <span className="block truncate text-sm font-medium">{s.title}</span>
-                  <span className="block text-xs text-muted-foreground">{s.slideCount} slide{s.slideCount === 1 ? '' : 's'} · {when(s.updatedAt)}</span>
+                  <span className="block text-xs text-muted-foreground">{s.platformKey} · {s.formatKey} · {s.slideCount} slide{s.slideCount === 1 ? '' : 's'} · {when(s.updatedAt)}</span>
                 </button>
                 <button type="button" disabled={p.busy} className="rounded p-1.5 text-muted-foreground hover:bg-muted disabled:opacity-50" aria-label={`Duplicate ${s.title}`} title="Duplicate" onClick={() => p.onDuplicate(s.id)} data-testid="duplicate-item"><Copy className="h-4 w-4" /></button>
                 <button type="button" disabled={p.busy} className="rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-destructive disabled:opacity-50" aria-label={`Delete ${s.title}`} title="Delete" onClick={() => { if (window.confirm(`Delete "${s.title}"? This cannot be undone.`)) p.onDelete(s.id) }} data-testid="delete-item"><Trash2 className="h-4 w-4" /></button>

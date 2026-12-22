@@ -6,6 +6,8 @@ import {resolveColor,resolveFont,type BrandTokens} from '../postDocument'
 import { elementBox, type Box } from './geometry'
 import { normalizeGeometry, findElementDeep, makeImage } from './ops'
 import {semanticTextRole} from './textRoles'
+import {findPlacement} from '../platformFormats'
+import {contrastRatio} from './brandKit'
 import { buildLayout, type LayoutId, type CarouselTheme } from './layouts'
 
 export const ARTWORK_WHITE='#FFFFFF'
@@ -96,7 +98,8 @@ export function rearrangeLayout(page:PostPage,format:DocumentFormat,layout:Layou
  })
  return {...page,elements}
 }
-export interface DetailSample {x:number;y:number;detail:number;luminance:number}
+export interface DetailSample {x:number;y:number;detail:number;luminance:number;importance?:number;variation?:number}
+export type VisualSamples=DetailSample[]&{imageAspect?:number}
 export interface CompositionAlternative {id:string;label:string;page:PostPage;score:number}
 function overlap(a:Box,b:Box){return Math.max(0,Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x))*Math.max(0,Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y))}
 export function compositionAlternatives(page:PostPage,format:DocumentFormat,owner:string|null,samples:DetailSample[]=[]):CompositionAlternative[]{
@@ -135,11 +138,11 @@ export function analysePixels(data:Uint8ClampedArray,width:number,height:number,
  const l=(x:number,y:number)=>{const i=(y*width+x)*4;return (.2126*data[i]+.7152*data[i+1]+.0722*data[i+2])/255}
  const cells:DetailSample[]=[]
  for(let gy=0;gy<grid;gy++)for(let gx=0;gx<grid;gx++){
-  let sum=0,d=0,n=0
+  let sum=0,squares=0,d=0,n=0
   for(let y=Math.floor(gy*height/grid);y<Math.floor((gy+1)*height/grid);y++)for(let x=Math.floor(gx*width/grid);x<Math.floor((gx+1)*width/grid);x++){
-   const v=l(x,y);sum+=v;d+=Math.abs(v-l(Math.min(width-1,x+1),y))+Math.abs(v-l(x,Math.min(height-1,y+1)));n++
+   const v=l(x,y);sum+=v;squares+=v*v;d+=Math.abs(v-l(Math.min(width-1,x+1),y))+Math.abs(v-l(x,Math.min(height-1,y+1)));n++
   }
-  if(n)cells.push({x:(gx+.5)/grid,y:(gy+.5)/grid,detail:d/n,luminance:sum/n})
+  if(n){const variation=Math.sqrt(Math.max(0,squares/n-(sum/n)**2)),edge=d/n;cells.push({x:(gx+.5)/grid,y:(gy+.5)/grid,detail:edge,luminance:sum/n,variation,importance:clamp(edge*3+variation*1.8)})}
  }
  return cells
 }
@@ -263,7 +266,7 @@ export function subjectLayerIndex(page:PostPage,layer:SubjectLayer):number{
 
 /** Measure with the renderer's font/spacing/wrapping contract. Browser glyph
  * metrics are used when available; deterministic estimates are only a fallback. */
-export function compositionTextHeight(el:TextElement,width:number,format:DocumentFormat,tokens?:BrandTokens,ctx?:CanvasRenderingContext2D|null):number{
+export function compositionTextHeight(el:TextElement,width:number,format:DocumentFormat,tokens?:BrandTokens,ctx:CanvasRenderingContext2D|null=glyphContext()):number{
  const S=Math.min(format.width,format.height),style=el.style,px=style.fontSize*S,box=effectiveTextBox(el),padX=(box?.paddingX??0)*S,padY=(box?.paddingY??0)*S,spacing=(style.letterSpacing??0)*S
  if(ctx){ctx.font=`${style.italic?'italic ':''}${style.fontWeight} ${px}px ${resolveFont(style.fontFamily,tokens)}`;if('letterSpacing' in ctx)ctx.letterSpacing=`${spacing}px`}
  const measure=(v:string)=>ctx?ctx.measureText(v).width:Array.from(v).length*(px*(style.fontWeight>=700?.62:.56)+spacing)
@@ -276,73 +279,104 @@ const readingOrder:Record<ReturnType<typeof semanticTextRole>,number>={brand:0,h
  * remaining text region as a stack, rather than moving unchanged-sized boxes.
  * Explicit masks/overlap, styled groups, locked and rotated objects remain on the
  * existing placement path. No source image, copy, or explicit colour is changed. */
-export function proportionalCompositionAlternatives(page:PostPage,format:DocumentFormat,samples:DetailSample[]=[],tokens?:BrandTokens):CompositionAlternative[]{
+export function compositionSafeArea(format:DocumentFormat):Box{
+ const safe=findPlacement(format.platformKey,format.formatKey)?.safeArea
+ const x=Math.max(.065,(safe?.left??0)/100),y=Math.max(.065,(safe?.top??0)/100),r=Math.max(.065,(safe?.right??0)/100,format.platformKey==='tiktok'?.16:0),b=Math.max(.065,(safe?.bottom??0)/100)
+ return {x,y,w:Math.max(.2,1-x-r),h:Math.max(.2,1-y-b)}
+}
+export function displayedTextSize(el:TextElement,format:DocumentFormat,displayWidth:number):number{
+ const ratio=format.width/format.height
+ return el.style.fontSize*displayWidth*Math.min(1,1/ratio)
+}
+const minTextPx=(role:ReturnType<typeof semanticTextRole>)=>role==='hero'||role==='statistic'?16:role==='footer'||role==='caption'||role==='label'?9:12
+const isRule=(e:PostElement)=>e.type==='shape'&&e.visible&&!e.locked&&!e.dimensionsLocked&&!e.rotation&&!e.text&&(e.shape==='line'||e.shape==='rect'&&typeof e.height==='number'&&e.height<=.027&&e.width>=.045)
+export function proportionalCompositionAlternatives(page:PostPage,format:DocumentFormat,samples:VisualSamples=[],tokens?:BrandTokens):CompositionAlternative[]{
  const movable=(e:PostElement)=>e.visible&&!e.locked&&!e.dimensionsLocked&&!e.rotation
  const text=page.elements.filter((e):e is TextElement=>e.type==='text'&&movable(e)&&!e.dynamic&&!e.composition?.depthReveal&&e.role!=='brand_logo'&&e.role!=='decorative'&&e.role!=='background_graphic'&&!/brand tagline/i.test(e.name))
  const images=page.elements.filter((e):e is ImageElement=>e.type==='image'&&e.visible&&e.role!=='brand_logo'&&e.source.kind==='asset')
  if(!text.length||images.length>1||page.subjectMask||page.subjectLayers?.length||page.elements.some(e=>e.visible&&e.type==='text'&&e.composition?.depthReveal))return []
  const media=images[0],backgroundPhoto=page.background.kind==='image'?page.background:undefined
  if(media&&backgroundPhoto||media&&media.locked)return []
- const obstacles=page.elements.filter(e=>e.visible&&!text.includes(e as TextElement)&&e!==media).map(e=>elementBox(e,format))
- // Containing decorative elements may be intentional: don't detach text from them.
- if(text.some(t=>page.elements.some(e=>e.visible&&e.type==='shape'&&overlap(elementBox(t,format),elementBox(e,format))>=elementBox(t,format).w*elementBox(t,format).h*.85)))return []
+ // A nearby rule belongs with its heading. Move it as an editable element, not a flattened group.
+ const titles=text.filter(t=>['hero','header','subheading'].includes(semanticTextRole(t)))
+ const rules=new Map<string,PostElement[]>()
+ for(const line of page.elements.filter(isRule)){
+  const near=[...titles].sort((a,b)=>Math.abs(a.y+elementBox(a,format).h-line.y)-Math.abs(b.y+elementBox(b,format).h-line.y))[0]
+  if(near&&Math.abs(near.y+elementBox(near,format).h-line.y)<.20)rules.set(near.id,[...(rules.get(near.id)??[]),line])
+ }
+ const attached=new Set([...rules.values()].flat())
+ const obstacles=page.elements.filter(e=>e.visible&&!text.includes(e as TextElement)&&e!==media&&!attached.has(e)).map(e=>elementBox(e,format))
+ if(text.some(t=>page.elements.some(e=>e.visible&&e.type==='shape'&&!attached.has(e)&&overlap(elementBox(t,format),elementBox(e,format))>=elementBox(t,format).w*elementBox(t,format).h*.85)))return []
  const ctx=glyphContext(),ranked=[...text].sort((a,b)=>readingOrder[semanticTextRole(a)]-readingOrder[semanticTextRole(b)]||a.y-b.y||a.x-b.x)
- const m=.065,gap=.035,inner=1-2*m
- const layouts:{id:string;label:string;photo?:Box;area:Box;overlay?:boolean}[]=[
-  {id:'split-right',label:'Image right · editorial',photo:{x:.53,y:m,w:.405,h:inner},area:{x:m,y:m,w:.43,h:inner}},
-  {id:'split-left',label:'Image left · editorial',photo:{x:m,y:m,w:.405,h:inner},area:{x:.505,y:m,w:.43,h:inner}},
-  {id:'top-image',label:'Image above · story',photo:{x:m,y:m,w:inner,h:.38},area:{x:m,y:.48,w:inner,h:.455}},
-  {id:'bottom-image',label:'Image below · story',photo:{x:m,y:.555,w:inner,h:.38},area:{x:m,y:m,w:inner,h:.455}},
-  {id:'overlay',label:'Photo background · readable text',area:{x:m,y:m,w:.87,h:inner},overlay:true}
- ]
- const out:CompositionAlternative[]=[]
+ const safe=compositionSafeArea(format),gap=.035*Math.min(format.width,format.height)/format.height
+ const fRatio=format.width/format.height
+ const photoAspect=samples.imageAspect??(media&&typeof media.height==='number'?media.width*fRatio/Math.max(.01,media.height):fRatio)
+ const layouts:{id:string;label:string;photo?:Box;area:Box;overlay?:boolean;shape?:boolean}[]=[]
+ const sx=safe.x,sy=safe.y,sw=safe.w,sh=safe.h
+ for(const fraction of [.40,.48,.56,.64]){
+  const iw=(sw-.035)*fraction,tw=sw-.035-iw,ih=(sh-gap)*fraction,th=sh-gap-ih
+  layouts.push(
+   {id:'split-right',label:'Image right · editorial',photo:{x:sx+tw+.035,y:sy,w:iw,h:sh},area:{x:sx,y:sy,w:tw,h:sh}},
+   {id:'split-left',label:'Image left · editorial',photo:{x:sx,y:sy,w:iw,h:sh},area:{x:sx+iw+.035,y:sy,w:tw,h:sh}},
+   {id:'top-image',label:'Image above · story',photo:{x:sx,y:sy,w:sw,h:ih},area:{x:sx,y:sy+ih+gap,w:sw,h:th}},
+   {id:'bottom-image',label:'Image below · story',photo:{x:sx,y:sy+th+gap,w:sw,h:ih},area:{x:sx,y:sy,w:sw,h:th}},
+   {id:'shaped-image',label:'Shaped photo · editorial',photo:{x:sx,y:sy+th+gap,w:sw,h:ih},area:{x:sx,y:sy,w:sw,h:th},shape:true}
+  )
+ }
+ if(backgroundPhoto||media&&(!media.dimensionsLocked||imageMode(media)==='background')&&imageMode(media)!=='shape')layouts.push({id:'overlay',label:'Photo background · readable text',area:safe,overlay:true})
+ if(!media&&!backgroundPhoto)layouts.push({id:'text-only',label:'Editorial text · readable hierarchy',area:safe})
+ const out=new Map<string,CompositionAlternative>()
  for(const option of layouts){
-  if(!media&&!backgroundPhoto&&option.photo)continue
-  if(option.photo&&media&&(!movable(media)&&imageMode(media)!=='background'||media.frameFill&&media.composition?.mode==='shape'))continue
-  if(option.overlay&&media&&imageMode(media)!=='background')continue
-  // Reserve a dedicated background colour for text when the photograph is a separate panel.
+  if(option.photo&&!media&&!backgroundPhoto)continue
+  if(option.photo&&media&&(!movable(media)&&imageMode(media)!=='background'||media.frameFill&&imageMode(media)==='shape'))continue
+  if(option.photo&&backgroundPhoto?.overlay)continue
+  // A photo background becomes an independent asset only on explicit approval.
   const workingBg=option.photo&&backgroundPhoto?{kind:'solid' as const,color:{token:'brand.background',fallback:resolveColor(ranked[0].style.color,tokens).toLowerCase()==='#ffffff'?'#171717':'#ffffff'}}:page.background
   let image:ImageElement|undefined=media
-  if(option.photo&&backgroundPhoto?.overlay)continue
   if(option.photo&&backgroundPhoto){
-    const id=page.id+'-composition-photo'
-    if(page.elements.some(e=>e.id===id))continue
-    image=makeImage({id,name:'Original photograph',source:backgroundPhoto.source,fit:backgroundPhoto.fit,focal:backgroundPhoto.focal,adjust:backgroundPhoto.adjust})
+   const id=page.id+'-composition-photo';if(page.elements.some(e=>e.id===id))continue
+   image=makeImage({id,name:'Original photograph',source:backgroundPhoto.source,fit:backgroundPhoto.fit,focal:backgroundPhoto.focal,adjust:backgroundPhoto.adjust})
   }
-  const a=option.area
-  const targets=new Map<string,TextElement>()
-  let best:{elements:TextElement[];score:number}|undefined
-  for(const widthFactor of [1,.88,.74]){
+  const a=option.area,targets=new Map<string,PostElement>()
+  let best:{elements:TextElement[];decoration:PostElement[];score:number}|undefined
+  for(const widthFactor of [1,.87,.73]){
+   if(!option.overlay&&widthFactor<.87)continue
    const w=a.w*widthFactor
-   const gapPx=gap*Math.min(format.width,format.height)/format.height
-   for(const scale of [1,.92,.84,.76,.68,.6]){
+   for(const scale of [1.15,1.05,.96,.87,.78,.69]){
     const local=ranked.map(el=>{
-     const role=semanticTextRole(el),floor=role==='footer'||role==='caption'||role==='label'?.023:role==='hero'?.044:.028
-     const desired=Math.max(floor,Math.min(Math.max(el.style.fontSize,targetSize[role]),targetSize[role]*1.3)*scale)
+     const role=semanticTextRole(el),floor=Math.min(.07,minTextPx(role)/(390*Math.min(1,1/fRatio)))
+     const desired=Math.max(floor,Math.min(Math.max(el.style.fontSize,targetSize[role]),targetSize[role]*1.45)*scale)
+     // Preserve approved font family, weight and explicit typographic treatment.
      const next:TextElement={...el,width:w,height:'auto',autoSize:'auto-height',maxLines:undefined,style:{...el.style,fontSize:desired},composition:{...(el.composition??{mode:'independent'}),fit:'reflow'}}
      const h=compositionTextHeight(next,w,format,tokens,ctx)
      return {...next,height:h,autoSize:'fixed' as const,composition:{...next.composition!,fit:'fixed' as const}}
     })
-    const total=local.reduce((n,e)=>n+(e.height as number),0)+gapPx*(local.length-1)
+    const extra=(id:string)=>(rules.get(id)??[]).reduce((n,r)=>n+Math.max(.004,elementBox(r,format).h)+gap*.35,0)
+    const total=local.reduce((n,e)=>n+(e.height as number)+extra(e.id),0)+gap*(local.length-1)
     if(total>a.h)continue
     for(const fx of [0,.5,1])for(const fy of [0,.5,1]){
      let y=a.y+(a.h-total)*fy
-     const x=a.x+(a.w-w)*fx
-     const placed=local.map(e=>{const n={...e,x,y};y+=(e.height as number)+gapPx;return n})
-     const overlapCost=placed.reduce((n,e)=>n+obstacles.reduce((sum,o)=>sum+overlap(elementBox(e,format),o),0),0)
-     if(overlapCost>.0005)continue
-     if(option.photo&&obstacles.some(o=>overlap(option.photo!,o)>.003))continue
+     const x=a.x+(a.w-w)*fx,decoration:PostElement[]=[]
+     const placed=local.map(e=>{const n={...e,x,y};y+=(e.height as number)
+      for(const r of rules.get(e.id)??[]){const h=Math.max(.004,elementBox(r,format).h);y+=gap*.35;decoration.push({...r,x,y,width:Math.min(w*.55,Math.max(w*.22,r.width)),height:h});y+=h}
+      y+=gap;return n})
+     const overlapCost=[...placed,...decoration].reduce((n,e)=>n+obstacles.reduce((sum,o)=>sum+overlap(elementBox(e,format),o),0),0)
+     if(overlapCost>.0005||option.photo&&obstacles.some(o=>overlap(option.photo!,o)>.003))continue
      const detail=option.overlay?placed.reduce((n,e)=>{
       const b=elementBox(e,format),at=samples.filter(s=>s.x>=b.x&&s.x<=b.x+b.w&&s.y>=b.y&&s.y<=b.y+b.h)
-      return n+(at.length?at.reduce((z,s)=>z+s.detail,0)/at.length:0)
+      return n+(at.length?at.reduce((z,s)=>z+(s.importance??s.detail),0)/at.length:0)
      },0)/placed.length:0
-     const score=(1-scale)*2+(1-widthFactor)*.35+detail*2+(option.overlay?.25:0)+Math.abs(fy-.5)*.04+(option.photo&&image?Math.abs((option.photo.w*format.width)/(option.photo.h*format.height)-(image.width*format.width)/(Math.max(.01,typeof image.height==='number'?image.height:.4)*format.height))*.025:0)
-     if(!best||score<best.score)best={elements:placed,score}
+     const frame=option.photo,frameAspect=frame?frame.w*fRatio/frame.h:photoAspect
+     const filled=frame?frame.w*frame.h*Math.min(frameAspect/photoAspect,photoAspect/frameAspect):0
+     const textArea=total*w,unused=(frame?frame.w*frame.h-filled:0)+Math.max(0,a.w*a.h-textArea)
+     const idealImage=frame?Math.min(.48,Math.max(.24,.48-ranked.reduce((n,e)=>n+e.content.length,0)/1800)):0
+     const score=(1.15-scale)*1.2+(1-widthFactor)*.35+detail*2.4+(option.overlay?.15:0)+unused*.8+Math.abs(fy-.5)*.045+(frame?Math.abs(idealImage-filled)*1.6+(frame.w*frame.h-filled)*2:0)+(option.shape?.13:0)
+     if(!best||score<best.score)best={elements:placed,decoration,score}
     }
-    if(best&&scale===1)break
    }
   }
   if(!best)continue
+  best.decoration.forEach(e=>targets.set(e.id,e))
   best.elements.forEach(e=>{
    if(e.composition?.readability||!option.overlay||!samples.length){targets.set(e.id,e);return}
    const r=recommendAdaptiveContrast(e,format,samples,resolveColor(e.style.color,tokens))
@@ -350,31 +384,55 @@ export function proportionalCompositionAlternatives(page:PostPage,format:Documen
   })
   let elements=page.elements.map(e=>targets.get(e.id)??e)
   if(option.photo&&image){
-   const mode=imageMode(image)==='shape'?'shape':'independent'
+   const mode=option.shape||imageMode(image)==='shape'?'shape':'independent'
    const converted=convertImageMode({...page,elements:[image]},image.id,mode).elements[0] as ImageElement
    const photo={...converted,x:option.photo.x,y:option.photo.y,width:option.photo.w,height:option.photo.h,dimensionsLocked:false,fit:'contain' as const,zoom:1}
    elements=media?elements.map(e=>e.id===media.id?photo:e):[photo,...elements]
   }
-  out.push({id:'proportion-'+option.id,label:option.label,page:{...page,background:workingBg,elements},score:best.score})
+  if(option.overlay&&media&&imageMode(media)!=='background'){
+   const converted=convertImageMode({...page,elements},media.id,'background')
+   elements=converted.elements
+  }
+  const candidate={id:'proportion-'+option.id,label:option.label,page:{...page,background:workingBg,elements},score:best.score}
+  const previous=out.get(option.id)
+  if(!previous||candidate.score<previous.score)out.set(option.id,candidate)
  }
- return out.sort((a,b)=>a.score-b.score)
+ return [...out.values()].sort((a,b)=>a.score-b.score).slice(0,5)
 }
 /** Actionable local quality findings, never a claim of semantic AI recognition. */
 export function compositionQuality(page:PostPage,format:DocumentFormat,tokens?:BrandTokens):string[]{
- const ctx=glyphContext(),issues:string[]=[]
- for(const el of page.elements){
-  if(!el.visible||el.type!=='text')continue
-  const b=elementBox(el,format),height=compositionTextHeight(el,b.w,format,tokens,ctx)
-  if(b.x<.035||b.y<.035||b.x+b.w>.965||b.y+Math.max(b.h,height)>.965)issues.push(el.name+': close to or beyond artwork edge')
+ const ctx=glyphContext(),issues:string[]=[],safe=compositionSafeArea(format)
+ const visible=page.elements.filter(e=>e.visible)
+ const texts=visible.filter((e):e is TextElement=>e.type==='text'&&e.role!=='decorative'&&e.role!=='brand_logo')
+ for(const el of texts){
+  const b=elementBox(el,format),height=compositionTextHeight(el,b.w,format,tokens,ctx),role=semanticTextRole(el)
+  if(b.x<safe.x-.01||b.y<safe.y-.01||b.x+b.w>safe.x+safe.w+.01||b.y+Math.max(b.h,height)>safe.y+safe.h+.01)issues.push(el.name+': outside recommended safe margins')
   if(height>b.h+.01&&el.height!=='auto'&&el.composition?.fit!=='auto-fit')issues.push(el.name+': text may overflow its frame')
-  if(el.style.fontSize<.024)issues.push(el.name+': small on a mobile feed')
+  if(displayedTextSize(el,format,390)<minTextPx(role))issues.push(el.name+': small at typical mobile width (390px)')
+  else if(displayedTextSize(el,format,320)<minTextPx(role))issues.push(el.name+': check small mobile readability (320px)')
+  if(page.background.kind==='solid'&&!el.box?.fill&&!el.composition?.readability){
+   const fg=resolveColor(el.style.color,tokens),bg=resolveColor(page.background.color,tokens)
+   if(contrastRatio(fg,bg)<(role==='hero'?3:4.5))issues.push(el.name+': weak contrast against the base paint')
+  }
+  for(const other of visible){
+   if(other===el||other.type==='group'||other.type==='shape'||other.type==='image'&&imageMode(other)==='background'||el.composition?.depthReveal)continue
+   const ob=elementBox(other,format),hit=overlap(b,ob)
+   if(hit>Math.min(b.w*b.h,ob.w*ob.h)*.11&&(other.type==='text'||page.elements.indexOf(other)>page.elements.indexOf(el)))issues.push(el.name+': possible unintended overlap with '+other.name)
+  }
  }
- return issues
+ const headline=texts.find(e=>semanticTextRole(e)==='hero')
+ if(headline){
+  const hb=elementBox(headline,format)
+  for(const el of texts.filter(e=>['paragraph','supporting','cta'].includes(semanticTextRole(e))))if(el.y<hb.y-.045&&el.x>=hb.x-.12)issues.push(el.name+': supporting message precedes the headline')
+ }
+ const independent=visible.filter(e=>e.type==='image'&&imageMode(e)!=='background'&&e.role!=='brand_logo')
+ if(independent.length===1&&texts.length&&independent[0].width*elementBox(independent[0],format).h<.10)issues.push('Photo occupies a very small portion of the artwork; review visual balance.')
+ return [...new Set(issues)]
 }
 /** Whole-slide alternatives keep all artwork and brand properties. Overlapping
  * objects are treated as connected clusters so intentional compositions stay together.
  * Locked objects, logos, explicit depth text and source photos stay anchored. */
-export function wholeCompositionAlternatives(page:PostPage,format:DocumentFormat,samples:DetailSample[]=[],tokens?:BrandTokens):CompositionAlternative[]{
+export function wholeCompositionAlternatives(page:PostPage,format:DocumentFormat,samples:VisualSamples=[],tokens?:BrandTokens):CompositionAlternative[]{
  const proportion=proportionalCompositionAlternatives(page,format,samples,tokens)
  if(proportion.length>=3)return proportion
  const fixed=(el:PostElement)=>el.locked||el.dimensionsLocked||!el.visible||el.role==='brand_logo'||el.type==='image'&&imageMode(el)==='background'||el.type==='text'&&!!el.composition?.depthReveal

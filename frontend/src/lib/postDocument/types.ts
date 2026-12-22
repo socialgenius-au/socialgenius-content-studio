@@ -276,6 +276,8 @@ export interface TextElement extends ElementBase {
   type: 'text'
   /** Editor-only semantic replacement code; never painted on the finished post. */
   textSlot?: TextSlotCode
+  /** Original copy retained when the user accepts a CIQE shortening. */
+  originalContent?: string
   /** Plain text; "\n" is a line break. (Rich-text runs are deferred.) */
   content: string
   style: TextStyle

@@ -34,7 +34,7 @@ import { usePostSession } from '../session'
 import {TextRoleEditor,FontCombinationPicker} from './TextRoleEditor'
 import PostImageProperties, { type ImagePanel } from './PostImageProperties'
 import './PostWorkspace.css'
-import { adaptPreview, fitPlatformDocument, platformSafeArea, previewPlatforms, previewFormat, platformDocumentForFormat } from '../platformPreview'
+import { adaptPreview, fitPlatformDocument, platformSafeArea, previewPlatforms, previewFormat, platformDocumentForFormat,keepTemporaryPlatform,hasTemporaryPlatform,releaseTemporaryPlatform } from '../platformPreview'
 
 const tools = [
   { label: 'Design', Icon: LayoutTemplate }, { label: 'Elements', Icon: Shapes }, { label: 'Text', Icon: Type },
@@ -81,15 +81,8 @@ const creativeTechniques = ['Typography','Colour','Shapes','Composition','Scale'
 
 type PlatformSnapshot = Pick<PostDocument,'format'|'pages'>
 type PlatformSnapshots = Record<string,PlatformSnapshot>
-function savedVersions(doc:PostDocument):PlatformSnapshots {
-  return (doc.context as PostDocument['context'] & {platformVersions?:PlatformSnapshots}).platformVersions??{}
-}
 function previewVersion(doc:PostDocument,platform:string,tokens?:BrandTokens):PostDocument {
   return platformDocumentForFormat(doc,previewFormat(platform),tokens)
-}
-function saveVersions(doc:PostDocument,versions:PlatformSnapshots):PostDocument {
-  const context={...doc.context,platformVersions:{...savedVersions(doc),...versions}}
-  return touch({...doc,context})
 }
 
 type PreviewState=ReturnType<typeof initialState>
@@ -118,11 +111,11 @@ function ExpandedPreview({doc,master,pageId,platform:initialPlatform,onClose,onS
  const save=()=>{const all:PlatformSnapshots={};for(const [p,v] of Object.entries(versions.current))if(p!==platform&&v.dirty)all[p]={format:v.doc.format,pages:fitPlatformDocument(v.doc,v.doc.format,tokens).pages};all[platform]={format:draft.doc.format,pages:fitPlatformDocument(draft.doc,draft.doc.format,tokens).pages};onSave(all,platform)}
  const close=()=>{if(draft.dirty||Object.entries(versions.current).some(([p,v])=>p!==platform&&v.dirty))setConfirm(true);else onClose()}
  const reset=()=>{if(window.confirm('Reset this platform from the current master? Other platform drafts stay unchanged. You can undo this reset.')){dispatch({type:'commitDoc',doc:touch(adaptPreview(master,platform,tokens)),activeSlideId:pageId});setCreative(null)}}
- const applyMaster=()=>{if(window.confirm('Replace the master composition with this platform design, fitted to the original master size? Other saved platform versions stay unchanged. You can undo this in the main editor.'))onApplyMaster(touch(fitPlatformDocument({...master,format:draft.doc.format,pages:structuredClone(draft.doc.pages)},master.format,tokens)))}
+ const applyMaster=()=>{if(window.confirm('Replace the master composition with this platform design, fitted to the original master size? Other temporary platform drafts stay unchanged. You can undo this in the main editor.'))onApplyMaster(touch(fitPlatformDocument({...master,format:draft.doc.format,pages:structuredClone(draft.doc.pages)},master.format,tokens)))}
  return createPortal(<div className="sg-expanded-preview-overlay" onClick={e=>{if(e.target===e.currentTarget)close()}}>
   <section role="dialog" aria-modal="true" aria-label="Expanded editable preview" className="sg-expanded-preview">
    <header className="sg-expanded-preview-header"><strong>Expanded editable preview</strong><label>Platform <select aria-label="Preview platform" value={platform} onChange={e=>switchPlatform(e.target.value)}>{previewPlatforms.map(p=><option key={p}>{p}</option>)}</select></label><small>{draft.doc.format.width} × {draft.doc.format.height}</small><label><input type="checkbox" checked={showGuides} onChange={e=>setShowGuides(e.target.checked)}/> Safe area</label>
-   <button type="button" onClick={()=>dispatch({type:'commitDoc',doc:touch(fitPlatformDocument(draft.doc,draft.doc.format,tokens)),selectIds:draft.selectedIds})}>Fit to safe area</button><button type="button" aria-pressed={properties} onClick={()=>setProperties(v=>!v)}>Properties</button><button type="button" onClick={()=>dispatch({type:'undo'})} disabled={!draft.past.length}>Undo</button><button type="button" onClick={()=>dispatch({type:'redo'})} disabled={!draft.future.length}>Redo</button><button type="button" className="sg-preview-primary" onClick={save}>Save Platform Version</button><button type="button" onClick={applyMaster}>Apply Changes to Master</button><button type="button" onClick={reset}>Reset from Master</button><button type="button" onClick={close}>Close ×</button></header>
+   <button type="button" onClick={()=>dispatch({type:'commitDoc',doc:touch(fitPlatformDocument(draft.doc,draft.doc.format,tokens)),selectIds:draft.selectedIds})}>Fit to safe area</button><button type="button" aria-pressed={properties} onClick={()=>setProperties(v=>!v)}>Properties</button><button type="button" onClick={()=>dispatch({type:'undo'})} disabled={!draft.past.length}>Undo</button><button type="button" onClick={()=>dispatch({type:'redo'})} disabled={!draft.future.length}>Redo</button><button type="button" className="sg-preview-primary" onClick={save}>Keep for this session / export</button><button type="button" onClick={applyMaster}>Apply Changes to Master</button><button type="button" onClick={reset}>Reset from Master</button><button type="button" onClick={close}>Close ×</button></header>
    <div className="sg-expanded-preview-tools"><CommonDesignToolbar active={creative} onChange={setCreative}/><button type="button" onClick={selectSlide}>Slide properties</button>{(['text','shape','image'] as const).map(k=><button key={k} type="button" onClick={()=>{dispatch({type:'addElement',kind:k});setProperties(true)}}>Add {k}</button>)}<small>Platform edits stay separate from the master.</small></div>
    <div className="sg-expanded-preview-body">
     <div className="sg-post-stage"><StageCanvas key={platform} {...COMMON_STAGE_SETTINGS} slideSelected={slideSelected} onSelectSlide={selectSlide} onSelectObject={()=>setProperties(true)} onMeasure={v=>{measured.current=v;const b=draft.selectedElementId?v[draft.selectedElementId]:undefined;setBounds(old=>JSON.stringify(old)===JSON.stringify(b)?old:b)}} doc={draft.doc} pageId={page.id} selectedId={draft.selectedElementId} selectedIds={draft.selectedIds} snapOptions={snapOptions} aspectLocked={aspectLocked} dimensionsLocked={dimensionsLocked} fitHeight activeDesignTool={creative} onOpenDesignTool={setCreative} onCloseDesignTool={()=>setCreative(null)} safeArea={showGuides?platformSafeArea(draft.doc.format):undefined} dispatch={dispatch}/></div>
@@ -135,7 +128,7 @@ function ExpandedPreview({doc,master,pageId,platform:initialPlatform,onClose,onS
       {tab==='Animate'?<AnimatePanel pageOnly doc={draft.doc} page={page} pageIndex={pageIndex} selected={selected} dispatch={dispatch}/>:picture?<><div className="sg-post-property-actions">{(['image','crop','position','effects'] as const).map(p=><button type="button" key={p} aria-pressed={imagePanel===p} onClick={()=>setImagePanel(p)}>{p==='image'?'Image':p==='crop'?'Crop & flip':p==='position'?'Position':'Effects'}</button>)}</div><PostImageProperties brandKitId={kitIdOf(draft.doc)} aspectLocked={aspectLocked} dimensionsLocked={dimensionsLocked} key={picture.id} image={picture} panel={imagePanel} update={patchImage} replace={replacePicture} addText={()=>dispatch({type:'addElement',kind:'text'})} remove={()=>dispatch({type:'deleteSelected'})} order={move=>dispatch({type:'layer',id:picture.id,move})}/></>:<><h3>{slideSelected?'Slide Properties':selection.length>1?'Multiple objects':selected?.name??'Properties'}</h3><Inspector professional editableBounds={bounds} themeId={draft.themeId} slideSelected={slideSelected} aspectLocked={aspectLocked} dimensionsLocked={dimensionsLocked} onBackgroundTool={setCreative} doc={draft.doc} page={page} selected={selected} selectedIds={draft.selectedIds} swatches={session.swatches} kitFonts={session.kitFonts} dispatch={dispatch}/></>}
      </div></aside>}
    </div>
-   {draft.notice&&<small role="status" style={{padding:8}}>{draft.notice}</small>}{confirm&&<div className="sg-expanded-preview-tools"><strong>Save your preview changes?</strong><button type="button" onClick={save}>Save Platform Version</button><button type="button" onClick={onClose}>Discard changes</button><button type="button" onClick={()=>setConfirm(false)}>Continue editing</button></div>}
+   {draft.notice&&<small role="status" style={{padding:8}}>{draft.notice}</small>}{confirm&&<div className="sg-expanded-preview-tools"><strong>Save your preview changes?</strong><button type="button" onClick={save}>Keep for this session / export</button><button type="button" onClick={onClose}>Discard changes</button><button type="button" onClick={()=>setConfirm(false)}>Continue editing</button></div>}
   </section></div>,document.body)
 }
 
@@ -181,18 +174,19 @@ function ProfessionalPreview({doc,page,onApply,onAdapt}:{doc:PostDocument;page:P
   },[page,doc.format.width,doc.format.height,finish,scrim])
   const [safe,setSafe]=useState(true)
   const [regenerate,setRegenerate]=useState(false)
-  const adapted=useMemo(()=>regenerate?adaptPreview(doc,platform,tokens):previewVersion(doc,platform,tokens),[doc,platform,regenerate,tokens,fontEpoch])
+  const [sessionEpoch,setSessionEpoch]=useState(0)
+  const adapted=useMemo(()=>regenerate?adaptPreview(doc,platform,tokens):previewVersion(doc,platform,tokens),[doc,platform,regenerate,tokens,fontEpoch,sessionEpoch])
   const area=platformSafeArea(adapted.format)
   return <div style={{display:'grid',gap:10}}>
-    <strong>Mobile platform preview</strong><button type="button" onClick={()=>setExpanded(true)}>Expand &amp; Edit</button>{expanded&&<ExpandedPreview doc={adapted} master={doc} pageId={page.id} platform={platform} onClose={()=>setExpanded(false)} onApplyMaster={d=>{onAdapt(d);setRegenerate(true)}} onSave={(d,p)=>{onAdapt(saveVersions(doc,d));setRegenerate(false);setPlatform(p);setExpanded(false)}}/>}
+    <strong>Mobile platform preview</strong><button type="button" onClick={()=>setExpanded(true)}>Expand &amp; Edit</button>{expanded&&<ExpandedPreview doc={adapted} master={doc} pageId={page.id} platform={platform} onClose={()=>setExpanded(false)} onApplyMaster={d=>{onAdapt(d);setRegenerate(true)}} onSave={(d,p)=>{Object.values(d).forEach(v=>keepTemporaryPlatform(doc,v));setSessionEpoch(v=>v+1);setRegenerate(false);setPlatform(p);setExpanded(false)}}/>}
     <select value={platform} onChange={e=>{setRegenerate(false);setPlatform(e.target.value)}}>{previewPlatforms.map(p=><option key={p}>{p}</option>)}</select>
-    <small>Adapted format {adapted.format.ratio} · {adapted.format.width} × {adapted.format.height}. Master canvas remains unchanged. {savedVersions(doc)[platform]&&!regenerate?'Saved version · auto-fitted':'Unsaved preview'}.</small>
+    <small>Adapted format {adapted.format.ratio} · {adapted.format.width} × {adapted.format.height}. Master canvas remains unchanged. {hasTemporaryPlatform(doc,previewFormat(platform))&&!regenerate?'Temporary session version':'Temporary preview'}.</small>
     <div style={{maxWidth:480,width:'100%',margin:'auto',background:platform==='TikTok'?'#111':'#fff',color:platform==='TikTok'?'#fff':'#222',border:'5px solid #555',borderRadius:18,overflow:'hidden'}}>
       <div style={{padding:10,fontWeight:700}}>{platform} · Business profile</div>
       <div style={{position:'relative'}}><SlideView doc={adapted} pageId={page.id} style={{width:'100%'}}/>{safe&&<div style={{position:'absolute',top:area.top*100+'%',bottom:area.bottom*100+'%',left:area.left*100+'%',right:area.right*100+'%',border:'1px dashed #E5B96B',pointerEvents:'none'}}/>}</div>
       <div style={{padding:10}}>{platform==='Instagram'?'♡  ◯  ➤':platform==='TikTok'?'♡  Comment  Share':'Like · Comment · Share'}</div>
     </div>
-    <label><input type="checkbox" checked={safe} onChange={e=>setSafe(e.target.checked)}/> Show suggested safe area</label><button type="button" onClick={()=>{onAdapt(saveVersions(doc,{[platform]:{format:adapted.format,pages:adapted.pages}}));setRegenerate(false)}} >Save platform version</button><button type="button" onClick={()=>setRegenerate(true)}>Re-adapt from master</button><small>Auto-fit keeps the composition together within suggested safe margins. The background fills unused space. Expand & Edit to refine; saved versions are not overwritten until you save.</small>
+    <label><input type="checkbox" checked={safe} onChange={e=>setSafe(e.target.checked)}/> Show suggested safe area</label><button type="button" onClick={()=>{keepTemporaryPlatform(doc,{format:adapted.format,pages:adapted.pages});setSessionEpoch(v=>v+1);setRegenerate(false)}}>Keep for session export</button><button type="button" onClick={()=>{releaseTemporaryPlatform(doc,previewFormat(platform));setRegenerate(true);setSessionEpoch(v=>v+1)}}>Re-adapt from master</button><small>Auto-fit keeps the composition together within suggested safe margins. The background fills unused space. Expand & Edit to refine; temporary edits expire after 20 minutes, or are released after download. Only explicit Save As creates another project.</small>
     <strong>Professional Finish · local design intelligence</strong>
     <p>{small.length} text layer(s) below suggested mobile readability size (3.5% of shorter canvas side).</p>
     <small>Review contrast over busy artwork, actual font loading, headline hierarchy, logo, safe margins, CTA and visual journey. These require visual judgment.</small>

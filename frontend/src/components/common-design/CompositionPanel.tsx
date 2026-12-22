@@ -1,7 +1,10 @@
+import {generateApi} from '../../api/client'
+import {localCompression,compressionPrompt,parseCompression,acceptCompression,restoreCompression,textNeedsSpace} from '../../lib/carousel/contentCompression'
+import {ensureCreativeFonts} from '../../lib/carousel/loadCreativeFonts'
 import {useEffect,useMemo,useRef,useState} from 'react'
 import type {ImageComposition,ImageElement,ImageMode,Point,PostElement,PostPage,TextComposition,TextElement,TextFitMode,TextMode,SubjectLayer,SubjectBlend} from '../../lib/postDocument'
 import {resolveColor} from '../../lib/postDocument'
-import {ARTWORK_BLACK,ARTWORK_WHITE,compositionAlternatives,convertImageMode,convertTextMode,DEFAULT_SUBJECT_OPACITY,imageMode,insertImageMode,setTextFit,subjectPhoto,recommendAdaptiveContrast,type DetailSample,validSubjectPolygon,wholeCompositionAlternatives,compositionQuality,proportionalCompositionAlternatives} from '../../lib/carousel/composition'
+import {ARTWORK_BLACK,ARTWORK_WHITE,compositionAlternatives,convertImageMode,convertTextMode,DEFAULT_SUBJECT_OPACITY,imageMode,insertImageMode,setTextFit,subjectPhoto,recommendAdaptiveContrast,type DetailSample,type VisualSamples,validSubjectPolygon,wholeCompositionAlternatives,compositionQuality,proportionalCompositionAlternatives} from '../../lib/carousel/composition'
 import {segmentSubjects} from '../../lib/carousel/subjectSegmentation'
 import {makeImage,makeText,findElementDeep} from '../../lib/carousel/ops'
 import {IMAGE_MASKS} from '../../lib/carousel/masks'
@@ -53,7 +56,7 @@ export default function CompositionPanel({page,format,owner,onClose,onPreview,on
  const [outlineInput,setOutlineInput]=useState('')
  useEffect(()=>setOutlineInput(points.map(p=>`${p.x.toFixed(3)},${p.y.toFixed(3)}`).join('\n')),[points])
  const [natural,setNatural]=useState<{width:number;height:number}|null>(null)
- const [samples,setSamples]=useState<DetailSample[]>([])
+ const [samples,setSamples]=useState<VisualSamples>([])
  const [analysisStatus,setAnalysisStatus]=useState('Geometry-only suggestions')
  const [previewId,setPreviewId]=useState<string|null>(null)
  useEffect(()=>{setDraft(null);setPreviewId(null);onPreview(null)},[page,owner])
@@ -108,7 +111,7 @@ export default function CompositionPanel({page,format,owner,onClose,onPreview,on
    const pages=await Promise.all(doc.pages.map(async p=>{
     if(!wanted.has(p.id))return p
     if(p.id===page.id&&draft)return draft
-    let sample:DetailSample[]=[]
+    let sample:VisualSamples=[]
     try{sample=await analyseComposition(p,format,tokens)}catch{/* geometry fallback */}
     const a=proportionalCompositionAlternatives(p,format,sample,tokens)[0]
     if(!a){skipped++;return p}
@@ -126,6 +129,33 @@ export default function CompositionPanel({page,format,owner,onClose,onPreview,on
   try{
    const result=await analyseComposition(current,format,tokens,whole?undefined:el?.type==='text'?owner??undefined:undefined);if(currentRef.current!==current){setAnalysisStatus('Artwork changed; analyse again.');return}setSamples(result);setAnalysisStatus('Photo detail and brightness analysed on this device. Includes editable background paint and texture. Not automatic subject segmentation.')
   }catch{setSamples([]);setAnalysisStatus('Composition pixels unavailable; geometry-only recommendations remain available.')}
+ }
+ const [rewriteId,setRewriteId]=useState<string|null>(null),[rewrite,setRewrite]=useState<{id:string;original:string;text:string}|null>(null),[rewriteBusy,setRewriteBusy]=useState(false),[rewriteStatus,setRewriteStatus]=useState('')
+ const longText=current.elements.filter((e):e is TextElement=>e.type==='text'&&!e.locked&&!e.dynamic&&e.visible&&(textNeedsSpace(e,format,tokens)||!!e.originalContent))
+ const rewriteEl=longText.find(e=>e.id===rewriteId)??longText.find(e=>e.id===owner)??longText[0]
+ async function proposeCompression(ai=false){
+  if(!rewriteEl||rewriteBusy)return
+  const source=rewriteEl;setRewrite(null);setRewriteStatus('');setRewriteBusy(true)
+  try{
+   const local=localCompression(source)
+   const text=ai?parseCompression(source,(await generateApi.geminiEnhance(compressionPrompt(source,format))).data.content):local
+   if(!text){setRewriteStatus('No safe deterministic shortening found. Use the approved Gemini proposal or allocate more space.');return}
+   if(currentRef.current!==current){setRewriteStatus('Artwork changed. Prepare a fresh proposal.');return}
+   setRewrite({id:source.id,original:source.content,text})
+   setRewriteStatus(ai?'Review the meaning, facts and qualifications before accepting.':'Local concise wording proposal. Review before accepting.')
+  }catch(e){setRewriteStatus(e instanceof Error?e.message:'No safe proposal available. Original wording retained.')}finally{setRewriteBusy(false)}
+ }
+ async function autoCompose(){
+  if(scopeBusy)return
+  setScopeBusy(true);setScopeMessage('Analysing measurements and photo regions…');try{
+   await ensureCreativeFonts([current],tokens)
+   let visual:VisualSamples=[];try{visual=await analyseComposition(current,format,tokens)}catch{/* geometry alternative */}
+   if(currentRef.current!==current){setScopeMessage('Artwork changed. Prepare a fresh proposal.');return}
+   setSamples(visual)
+   const candidates=wholeCompositionAlternatives(current,format,visual,tokens)
+   if(!candidates.length){setScopeMessage('No safe automatic arrangement for this protected composition. Use manual controls.');return}
+   setWhole(true);change(candidates[0].page);setScopeMessage('Recommended editable arrangement previewed. Apply composition to confirm; original remains unchanged until then.')
+  }catch{setScopeMessage('Font measurements unavailable. No changes applied.')}finally{setScopeBusy(false)}
  }
  const recommendedReadability=el?.type==='text'&&samples.length?recommendAdaptiveContrast(el,format,samples,resolveColor(el.style.color,tokens)):null
 
@@ -233,12 +263,14 @@ export default function CompositionPanel({page,format,owner,onClose,onPreview,on
    <button type="button" onClick={()=>void analyse()}>Analyse photo locally</button>
    <small role="status">{analysisStatus}</small>
    <strong>Intelligent Design Assistant</strong>
+   <button type="button" disabled={scopeBusy} onClick={()=>void autoCompose()}>Auto Compose · preview recommendation</button>
+   {rewriteEl&&<details><summary>Long text · wording and readability</summary><label>Text<select value={rewriteEl.id} onChange={e=>{setRewriteId(e.target.value);setRewrite(null)}}>{longText.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select></label><small>Visual wrapping does not change wording. Compression requires your approval.</small><button type="button" disabled={rewriteBusy} onClick={()=>void proposeCompression()}>Suggest shorter wording locally</button><button type="button" disabled={rewriteBusy} onClick={()=>void proposeCompression(true)}>{rewriteBusy?'Preparing…':'Ask approved Gemini for concise wording'}</button>{rewriteStatus&&<small role="status">{rewriteStatus}</small>}{rewrite&&rewrite.id===rewriteEl.id&&rewrite.original===rewriteEl.content&&<><p>{rewrite.text}</p><button type="button" onClick={()=>{change(applyElement(current,acceptCompression(rewriteEl,rewrite.text)));setRewrite(null)}}>Preview shortened wording</button></>}{rewriteEl.originalContent&&<button type="button" onClick={()=>change(applyElement(current,restoreCompression(rewriteEl)))}>Restore original wording</button>}</details>}
    <label><input type="checkbox" checked={whole} onChange={e=>setWhole(e.target.checked)}/> Optimise whole composition</label>
    <small>{whole?'Editable proportion and placement alternatives, including dedicated text and image regions where safe. Glyph wrapping, spacing and visual detail inform the ranking; protected artwork stays intact.':'Four editable placement or background crop alternatives, ranked by collision, protected outline and image detail. Text and assets are preserved.'}</small>
    {alternatives.map((a,i)=><div key={a.id} className="sg-gradient-styles"><button type="button" aria-pressed={previewId===a.id} onMouseEnter={()=>{setPreviewId(a.id);onPreview(a.page)}} onMouseLeave={reset} onFocus={()=>{setPreviewId(a.id);onPreview(a.page)}} onBlur={reset} onClick={()=>{change(a.page);setPreviewId(a.id)}}>{a.label}{i===0?' · Recommended':''}</button></div>)}
    {!alternatives.length&&<small>Select an unlocked top-level object or group.</small>}
    <strong>Composition quality review</strong>
-   {quality.length?<ul className="text-xs list-disc pl-4">{quality.slice(0,8).map((q,i)=><li key={i}>{q}</li>)}</ul>:<small>No margin, overflow or small-type warnings detected for top-level text. Review actual platform preview for final readability.</small>}
+   {quality.length?<ul className="text-xs list-disc pl-4">{quality.slice(0,8).map((q,i)=><li key={i}>{q}</li>)}</ul>:<small>No local geometry, hierarchy or mobile-size warnings detected. This is not a guarantee of visual quality; review rendered artwork and platform previews.</small>}
    {whole&&doc&&doc.pages.length>1&&<><label>Composition scope<select value={scope} onChange={e=>setScope(e.target.value as typeof scope)}><option value="current">Current slide</option><option value="selected">Selected slides</option><option value="all">All slides</option></select></label>{scope==='selected'&&doc.pages.filter(p=>p.id!==page.id).map(p=><label key={p.id}><input type="checkbox" checked={slideIds.includes(p.id)} onChange={e=>setSlideIds(old=>e.target.checked?[...old,p.id]:old.filter(id=>id!==p.id))}/> {p.name||('Slide '+(doc.pages.indexOf(p)+1))}</label>)}{scope!=='current'&&<small>Each selected slide is analysed separately. Applying this scope accepts the recommended proportions for those slides; layouts with protected or complex artwork are skipped.</small>}</>}
    {scopeMessage&&<small role="status">{scopeMessage}</small>}
   </div>

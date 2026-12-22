@@ -1,0 +1,116 @@
+// Actual editor UI, isolated mock account and projects; all remote requests blocked.
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core')
+const assert=require('node:assert/strict'),fs=require('node:fs')
+const base=process.env.CDE_TEST_URL||'http://127.0.0.1:5198'
+const date='2026-12-20T00:00:00Z'
+const image={id:'photo',type:'image',role:'hero_image',name:'Isolated smartwatch',x:.02,y:.02,width:.94,height:.85,rotation:0,opacity:1,visible:true,locked:false,fit:'cover',lockAspect:false,source:{kind:'asset',url:'/studio-showcase/product.jpg'}}
+const text={id:'title',type:'text',role:'primary_headline',name:'Photographic fixture title',x:.04,y:.12,width:.9,height:.22,rotation:0,opacity:1,visible:true,locked:false,content:'How a paper bag is made',autoSize:'fixed',style:{fontFamily:'Arial',fontSize:.1,fontWeight:700,lineHeight:1.1,align:'left',color:'#FFFFFF'}}
+const doc=(id)=>({kind:'post',schemaVersion:1,id,title:'CDE isolated fixture '+id,revision:0,format:{platformKey:'instagram',formatKey:'square',width:1080,height:1080,ratio:'1:1'},pages:[{id:id+'_page',name:'Cover',background:{kind:'solid',color:'#232323'},elements:[image,text,{...text,id:'body',name:'Paragraph',role:'supporting_text',x:.05,y:.48,width:.28,height:.09,content:'Paper fibres are processed into sheets, folded and finished with handles.',style:{...text.style,fontSize:.035,fontWeight:400}}]}],context:{workflow:{}},provenance:{origin:'manual'},createdAt:date,updatedAt:date})
+const wire=(d,version=1)=>({doc_id:d.id,title:d.title,slide_count:d.pages.length,platform_key:d.format.platformKey,format_key:d.format.formatKey,version,origin:'server',theme_id:'forest',created_at:date,updated_at:date,active_slide_id:d.pages[0].id,document:d})
+const records=new Map(['cde_car','cde_post'].map(id=>[id,wire(doc(id))]))
+let writes=0,ai=0,creates=0
+;(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox']})
+ try{
+ const p=await browser.newPage({viewport:{width:1500,height:1100},acceptDownloads:true})
+ p.setDefaultTimeout(12000)
+ p.on('pageerror',e=>console.error('PAGE ERROR',e.message));p.on('dialog',d=>d.accept())
+ await p.addInitScript(()=>localStorage.setItem('token','fixture-only'))
+ await p.route('**/*',async r=>{
+ const req=r.request(),u=new URL(req.url()),path=u.pathname.replace(/\/$/,'')
+ const send=(data,status=200)=>r.fulfill({status,contentType:'application/json',body:JSON.stringify(data)})
+ if(u.origin!==base)return r.abort()
+ if(path==='/auth/me')return send({id:1,username:'fixture',role:'admin',email:'fixture@example.test'})
+ if(path==='/media/token')return send({token:'fixture',expires_in:3600})
+ if(path==='/assets')return send([{id:17,original_filename:'Fixture photo.jpg',file_type:'image/jpeg',file_path:'uploads/1/fixture.jpg'}])
+ if(path==='/uploads/1/fixture.jpg')return r.fulfill({path:require('node:path').resolve(__dirname,'../frontend/public/studio-showcase/product.jpg')})
+ if(['/brand-kits','/library-items','/carousel-templates','/virtual-assets/collections'].includes(path))return send([])
+ if(path.startsWith('/generate/')){ai++;return send({detail:'AI disabled in QA'},403)}
+ if(path==='/carousels'){if(req.method()==='POST'){creates++;return send({detail:'Unexpected permanent project'},400)}return send([...records.values()])}
+ if(path.startsWith('/carousels/')){
+ const id=path.split('/')[2],rec=records.get(id)
+ if(!rec)return send({detail:'Fixture only'},404)
+ if(req.method()==='PUT'){const b=req.postDataJSON();assert.equal(b.expected_version,rec.version);const next=wire(b.document,rec.version+1);records.set(id,next);writes++;return send({version:next.version,updated_at:date})}
+ return send(rec)
+ }
+ return r.continue()
+ })
+
+ await p.goto(base+'/carousel-creator?doc=cde_car')
+ const stage=p.getByTestId('stage-canvas')
+ await stage.waitFor({timeout:20000})
+ await p.waitForFunction(()=>document.querySelector('[data-testid="stage-canvas"] [data-element-id="photo"] img')?.naturalWidth>0)
+ const saved=()=>records.get('cde_car').document.pages[0]
+ const title=stage.locator('[data-element-id="title"]')
+ const getColour=()=>title.evaluate(el=>getComputedStyle(el.querySelector('[style*="color:"]')||el).color)
+ if(!process.env.RESUME){
+ await p.locator('[data-common-capability="palette-intelligence"]').first().click()
+ const palette=p.getByRole('region',{name:'Colour Palette Explorer'})
+ await palette.waitFor()
+ assert.equal(await palette.getByTestId('recommended-palette').count(),4)
+ assert.equal(await palette.getByTestId('exploration-palette').count(),16)
+ await palette.getByLabel('Lock Primary').check()
+ await palette.getByLabel('Lock Secondary').check()
+ const options=palette.getByTestId('exploration-palette')
+ assert.equal(await options.count(),16)
+ const swatches=await options.evaluateAll(bs=>bs.map(b=>Array.from(b.querySelectorAll('span[style]')).map(s=>s.style.background)))
+ assert.equal(new Set(swatches.map(s=>s[0])).size,1)
+ assert.equal(new Set(swatches.map(s=>s[1])).size,1)
+ await palette.getByLabel('Lock Primary').uncheck()
+ await palette.getByLabel('Lock Secondary').uncheck()
+ const before=JSON.stringify(saved()),originalColour=await getColour()
+ await options.nth(5).hover()
+ await p.waitForTimeout(100)
+ const previewColour=await getColour()
+ await palette.getByRole('button',{name:'Close',exact:true}).hover()
+ await p.waitForTimeout(100)
+ assert.equal(await getColour(),originalColour)
+ assert.equal(JSON.stringify(saved()),before)
+ await options.nth(5).click()
+ await p.waitForTimeout(1200)
+ assert.notEqual(JSON.stringify(saved()),before)
+ assert.notEqual(previewColour,originalColour)
+ console.log('Carousel palette: 4+16 options, exact locks, hover restoration and applied document',originalColour,previewColour)
+ await palette.getByRole('button',{name:'Close',exact:true}).click()
+ }
+ const slide=p.getByRole('button',{name:'Select slide',exact:true}).first()
+ if(await slide.isVisible())await slide.click();else await stage.click({position:{x:3,y:3}})
+ await p.locator('[data-common-capability="colour"]').first().click()
+ const pencils=p.getByTestId('quick-colour-pencils').first()
+ await pencils.waitFor()
+ assert.ok(await pencils.getByRole('button',{name:/Apply #/}).count()>8)
+ console.log('Shared colour pencils visible on first opening')
+ await p.locator('[data-common-capability="composition"]').first().click()
+ const panel=p.getByTestId('common-composition')
+ await panel.getByRole('button',{name:'Auto Compose · preview recommendation'}).click()
+ await panel.getByText(/Recommended editable arrangement previewed/).waitFor()
+ await panel.getByRole('button',{name:'Apply composition',exact:true}).click()
+ await p.waitForTimeout(1300)
+ assert.equal(saved().elements.find(e=>e.id==='photo').source.url,image.source.url)
+ assert.equal(saved().elements.find(e=>e.id==='body').content,doc('cde_car').pages[0].elements[2].content)
+ console.log('Auto Compose: local recommendation applied with source image and wording retained')
+ await p.goto(base+'/post-creator-v2?draft=cde_post')
+ await stage.waitFor({timeout:20000})
+ await p.getByRole('button',{name:'Save Project',exact:true}).click()
+ await p.getByText('Save master or export platform adaptations',{exact:true}).waitFor()
+ const placement=p.getByRole('checkbox',{name:/Facebook/}).first()
+ await placement.check()
+ await p.getByRole('button',{name:'Save master project'}).click()
+ await p.waitForTimeout(1000)
+ assert.equal(creates,0)
+ assert.equal(records.get('cde_post').document.format.platformKey,'instagram')
+ if(!await p.getByRole('button',{name:'Download ready-to-post adaptations'}).isVisible()){
+   await p.getByRole('button',{name:'Save Project',exact:true}).click()
+   await placement.check()
+ }
+ if(!await placement.isChecked())await placement.check()
+ const downloading=p.waitForEvent('download',{timeout:30000})
+ await p.getByRole('button',{name:'Download ready-to-post adaptations'}).click()
+ const download=await downloading
+ assert.match(download.suggestedFilename(),/\.(png|zip)$/i)
+ assert.equal(creates,0)
+ assert.equal(ai,0)
+ console.log('Post master save and temporary export: no additional projects created, '+download.suggestedFilename())
+ console.log('PASS; isolated writes '+writes+', project creations '+creates+', AI requests '+ai)
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exit(1)})
