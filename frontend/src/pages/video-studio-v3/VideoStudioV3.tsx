@@ -6,6 +6,10 @@ import UniversalLivePreview, { type VideoPreviewTransport } from '../../componen
 import universalCss from '../../components/common-design/UniversalLivePreview.css?inline'
 import { referenceVideosApi, assetsApi, brandKitsApi, generateApi, videoStudioDraftsApi, videoExportApi, uploadApi } from '../../api/client'
 import editorHtml from '../../../../ui-v3/index.html?raw'
+import productionStyles from '../../../../ui-v3/productionStyles.js?raw'
+import recordingStudio from '../../../../ui-v3/recordingStudio.js?raw'
+// Keep V3's approved DOM timeline as the single editor. Extensions execute after its initialization.
+const extendedEditorHtml = editorHtml.replace('</body></html>', () => '<script>' + productionStyles + '</script><script>' + recordingStudio + '</script></body></html>')
 type ExportMedia = {
  asset_id: number
  start_time: number
@@ -120,6 +124,23 @@ export default function VideoStudioV3() {
      const assets = (Array.isArray(rows) ? rows : []).slice(0,100).map((a: any)=>({id:a.id,name:a.original_filename || a.filename || a.file_name || String(a.file_path || '').split('/').pop(),kind:String(a.file_type || '').split('/')[0]})).filter((a: any)=>Number.isSafeInteger(a.id)&&['video','image','audio'].includes(a.kind))
      target?.postMessage({type:'sg-v3-library-result',assets},window.location.origin)
     } catch {target?.postMessage({type:'sg-v3-library-result',error:true},window.location.origin)}
+    return
+   }
+   if (event.data?.type === 'sg-v3-recorded-upload') {
+    const { request, file } = event.data
+    if (typeof request !== 'string' || request.length > 100) return
+    try {
+     if (!(file instanceof File) || !['video/webm','video/mp4','audio/webm','audio/mp4'].includes(file.type)
+         || !file.size || file.size > 100 * 1024 * 1024 || !/^Take-[a-f0-9]{8}-(screen|camera|mic|system)\.(webm|mp4|m4a)$/.test(file.name)) {
+      throw Error('Unsupported recording or recording size limit exceeded')
+     }
+     const { data } = await uploadApi.upload(file)
+     if (!disposed) target?.postMessage({type:'sg-v3-recorded-result',request,asset:{
+      id:data.id, name:data.original_filename, kind:file.type.split('/')[0],
+     }},window.location.origin)
+    } catch(error) {
+     if (!disposed) target?.postMessage({type:'sg-v3-recorded-result',request,error:error instanceof Error?error.message:'Unable to save recording'},window.location.origin)
+    }
     return
    }
    if (event.data?.type === 'sg-v3-upload') {
@@ -358,6 +379,7 @@ export default function VideoStudioV3() {
    }, window.location.origin)
   }} />
   {bridge&&transport&&frame.current?.contentDocument?.body&&createPortal(<UniversalLivePreview video={transport} onClose={()=>{setTransport(null);setBridge(null);bridge.close()}}/>,frame.current.contentDocument.body)}
-  <iframe ref={frame} title="Video Studio V3" allowFullScreen srcDoc={editorHtml} style={{border:0,width:'100%',height:'calc(100dvh - 38px)',display:'block'}} />
+  <iframe ref={frame} title="Video Studio V3" allowFullScreen allow="camera; microphone; display-capture" srcDoc={extendedEditorHtml} style={{border:0,width:'100%',height:'calc(100dvh - 38px)',display:'block'}} />
  </div>
 }
+
