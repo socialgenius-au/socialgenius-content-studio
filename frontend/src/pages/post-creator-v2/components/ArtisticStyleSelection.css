@@ -89,3 +89,7 @@
 .sg-aicd-compose-fields textarea,.sg-aicd-compose-fields input{width:100%;box-sizing:border-box}
 .sg-aicd-compose fieldset>label{display:block;margin:12px 0}
 .sg-aicd-compose fieldset>button{margin:4px}
+.sg-aicd-conversation{max-height:260px;overflow:auto;margin:10px 0}
+.sg-aicd-conversation>div{padding:10px 12px;border:1px solid #c9b88b66;border-radius:8px;margin-bottom:8px}
+.sg-aicd-conversation p{margin:5px 0 10px}
+.sg-aicd-dialog form>textarea{width:100%;box-sizing:border-box;display:block;margin:6px 0 10px}

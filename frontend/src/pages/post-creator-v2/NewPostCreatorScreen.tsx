@@ -29,6 +29,7 @@ import { productionLabel, canProduce, isCarouselProject } from '../carousel-crea
 import StrategyRoom, { type StrategyTab } from './components/StrategyRoom'
 import { useStrategyRoom, dueEntries, dateKey, plannedProjectId, postIdea, type Entry } from './strategyRoom'
 import AiPostCreator from './components/AiPostCreator'
+import CreativeRefinement from './components/CreativeRefinement'
 import ArtisticStyleSelection, { type DirectorContext } from './components/ArtisticStyleSelection'
 import { emptyDirectorSession, type DirectorSession } from './directorSession'
 import { touch } from '../../lib/carousel/ops'
@@ -89,6 +90,7 @@ function Editor({ server, brandStore, onCreate, onOpen, onCreativeDirector }: { 
   const [oldPassword,setOldPassword]=useState(''),[newPassword,setNewPassword]=useState(''),[passwordMessage,setPasswordMessage]=useState(''),[passwordBusy,setPasswordBusy]=useState(false)
   const changePassword=async()=>{setPasswordBusy(true);setPasswordMessage('');try{if(!await s.saveNow()||(strategy.ready&&!await strategy.save()))throw Error('Save your work before changing your password.');await authApi.changePassword(oldPassword,newPassword);logout()}catch(e){const detail=(e as {response?:{data?:{detail?:unknown}}})?.response?.data?.detail;setPasswordMessage(typeof detail==='string'?detail:e instanceof Error?e.message:'Password could not be changed.')}finally{setPasswordBusy(false)}}
   const [dialog, setDialog] = useState<Dialog | null>(null)
+  const [refinementOpen,setRefinementOpen]=useState(false)
   const [aiBusy,setAiBusy]=useState(false)
   const strategy=useStrategyRoom(server)
   const directorStrategy = strategy.ready && (strategy.data.brandKitId ?? null)===(s.kit?.id ?? null) ? strategy.data.decisions : undefined
@@ -299,17 +301,19 @@ function Editor({ server, brandStore, onCreate, onOpen, onCreativeDirector }: { 
     <nav className="sg-strategy-nav" aria-label="Content workflow">
       {([['brand','Brand Kit'],['strategy','Content Strategy'],['plan','Content Plan'],['calendar','Content Calendar'],['editor','Post Creator']] as const).map(([key,label])=><button key={key} type="button" aria-pressed={strategyTab===key} onClick={()=>setStrategyTab(key)}>{label}</button>)}
       <button type="button" onClick={()=>void ensureSaved(async()=>onCreativeDirector({
-        kit:s.kit, brief:s.workflow.brief, references:s.workflow.references, brandName:strategy.data.brand||undefined, visualDirection:directorStrategy?.visual,
+        kit:s.kit, brief:s.workflow.brief, references:s.workflow.references, brandName:directorStrategy?strategy.data.brand||undefined:undefined, visualDirection:directorStrategy?.visual,
         businessContext:[s.workflow.brief.product,s.workflow.brief.keyMessage].filter(Boolean).join(' · '),
         instructions:s.workflow.brief.instructions, objective:[s.workflow.brief.goal,directorStrategy?.objective].filter(Boolean).join(' · '),
         audience:[s.workflow.brief.audience,s.workflow.insights.audience,directorStrategy?.audience].filter(Boolean).join(' · '),
         contentStrategy:directorStrategy?[directorStrategy.positioning,directorStrategy.message,directorStrategy.pillars].filter(Boolean).join(' · '):'',
       })).catch(e=>setNotice(e instanceof Error?e.message:'Could not save current project.'))}><Sparkles size={16}/> AI Creative Director</button>
+      {strategyTab==='editor'&&<button type="button" onClick={()=>setRefinementOpen(true)}><Sparkles size={16}/> Creative Assistant</button>}
       {due.length>0&&<button type="button" onClick={()=>setDialog('strategy-reminder')}>Due today / overdue · {due.length}</button>}
     </nav>
     <div className="sg-new-post-main" style={strategyTab==='editor'?undefined:{paddingTop:0}}>
       {strategyTab==='editor'?<PostWorkspace onLivePreview={()=>setDialog('preview')} onProjects={() => setDialog('projects')} templateRevision={templateRevision} onTemplateSelected={setSelectedTemplate} selectedTemplateId={selectedTemplate?.id ?? null}/>:strategyTab==='brand'?<BrandKitWorkspace store={brandStore} selected={strategy.data.brandKitId??s.kit?.id} onSaved={async kit=>{setActiveBrand(kit);setBrandList(await brandStore.list());strategy.change(d=>({...d,brandKitId:kit.id,brand:kit.kit.brand_names[0]?.text||kit.name}));await s.chooseKit(kit.id);if(!await strategy.save())throw Error('Brand Kit saved, but strategy selection could not be saved.');}} onContinue={()=>setStrategyTab('strategy')}/>:<StrategyRoom brandStore={brandStore} store={strategy} tab={strategyTab} onTab={setStrategyTab} kits={brandList} onCreate={entry=>void launchPlanned(entry)} onOpen={id=>void openStrategyProject(id)}/>}
     </div>
+    <CreativeRefinement open={refinementOpen} onClose={()=>setRefinementOpen(false)}/>
     {dialog==='strategy-reminder'&&<PostDialog title={'Your content creation reminders'} onClose={()=>setDialog(null)}>
       <p>{due.length?('You have '+due.length+' approved content task'+(due.length===1?'':'s')+' due today or overdue.'):'No content creation tasks are due.'}</p>
       {due.map(entry=><div className="sg-strategy-reminder" key={entry.id}><div><strong>{entry.title}</strong><p>{entry.createDate} · {entry.platform} · {entry.format}</p><small>{entry.objective}</small></div><button disabled={launchBusy} type="button" onClick={()=>void launchPlanned(entry)}>{productionLabel(entry)}</button><button type="button" disabled={launchBusy} onClick={()=>{strategy.change(d=>({...d,snoozed:{...d.snoozed,[entry.id]:dateKey()}}));void strategy.save()}}>Remind me tomorrow</button></div>)}
