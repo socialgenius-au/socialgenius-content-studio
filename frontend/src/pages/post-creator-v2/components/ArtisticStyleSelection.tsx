@@ -6,14 +6,15 @@ import { createHttpTemplateStore, summaryFrom, type BrandKitStore, type WireTemp
 import type { BrandKit, BrandKitSummary } from '../../../lib/carousel/brandKit'
 import type { PostDocument } from '../../../lib/postDocument'
 import {
-  availableStyles, classifyPublishedDesigns, matchingDesigns, recommendStyles, reconcileDirectorSession,
-  sameDesign, selectStyles, type ArtisticDesign, type ArtisticStyle, type DirectorSession, type RecommendationContext,
+  availableStyles, classifyPublishedDesigns, matchingDesigns, recommendStyles,
+  sameDesign, type ArtisticDesign, type ArtisticStyle, type RecommendationContext,
 } from '../artisticStyles'
+import { advanceDirectorSession, reconcileDirectorSession, selectPurpose, selectStyles, type DirectorSession } from '../directorSession'
+import { MATCH_LABELS, PURPOSE_PAGE_SIZE, purposeKind, purposeName, purposeOptions, recommendPurposes, visiblePurposeResults, type DirectorContext, type PurposeId } from '../communicationPurposes'
 import './ArtisticStyleSelection.css'
 
-export interface DirectorContext { kit: BrandKit | null; visualDirection?: string; businessContext?: string; instructions?: string }
+export type { DirectorContext } from '../communicationPurposes'
 interface Props {
-  context: DirectorContext
   brandStore: BrandKitStore
   session: DirectorSession
   setSession: Dispatch<SetStateAction<DirectorSession>>
@@ -22,78 +23,105 @@ interface Props {
 
 const templates = createHttpTemplateStore(carouselTemplatesApi)
 const PAGE_SIZE = 12
-function Thumbnail({ design }: { design: ArtisticDesign }) {
-  const source = design.summary.professional?.thumbnail_url
+function Thumbnail({ design }: { design?: ArtisticDesign }) {
+  const source = design?.summary.professional?.thumbnail_url
   const [failed, setFailed] = useState(false)
   useEffect(() => setFailed(false), [source])
   return <div className="sg-aicd-thumbnail">
-    {source && !failed ? <img src={withMediaToken(source)} alt={design.summary.name} loading="lazy" onError={() => setFailed(true)}/> : <span>Artwork thumbnail unavailable</span>}
+    {source && !failed ? <img src={withMediaToken(source)} alt={design?.summary.name ?? ""} loading="lazy" onError={() => setFailed(true)}/> : <span>{design ? "Artwork thumbnail unavailable" : "No suitable published example"}</span>}
   </div>
 }
 
 function contextFrom(kit: BrandKit | null, context: DirectorContext): RecommendationContext {
   const identity = kit?.kit.identity
   return {
-    profession: identity?.industry || context.businessContext || '',
-    personality: [identity?.personality, identity?.tone].filter(Boolean).join(' · '),
-    visualDirection: [identity?.imagery, identity?.guidelines, context.visualDirection, context.instructions].filter(Boolean).join(' · '),
+    profession: context.profession || identity?.industry || context.businessContext || '',
+    personality: context.personality || [identity?.personality, identity?.tone].filter(Boolean).join(' · '),
+    visualDirection: [context.visualDirection,identity?.imagery,identity?.guidelines,context.instructions].filter(Boolean).join(' · '),
+  }
+}
+function formContext(context: DirectorContext): DirectorContext {
+  const identity = context.kit?.kit.identity
+  return {...context,
+    profession:context.profession||identity?.industry||'',
+    personality:context.personality||[identity?.personality,identity?.tone].filter(Boolean).join(' · '),
+    visualDirection:context.visualDirection||[identity?.imagery,identity?.guidelines].filter(Boolean).join(' · '),
   }
 }
 
-function StyleHelp({ context, brandStore, designs, onAccept, onDismiss }: {
-  context: DirectorContext; brandStore: BrandKitStore; designs: ArtisticDesign[];
-  onAccept: (styles: ArtisticStyle[]) => void; onDismiss: () => void
+function DirectorHelp({ mode, context, brandStore, designs, onAcceptStyles, onAcceptPurpose, onSaveContext, onDismiss }: {
+  mode: 'styles' | 'purpose'; context: DirectorContext; brandStore: BrandKitStore; designs: ArtisticDesign[];
+  onAcceptStyles: (styles: ArtisticStyle[], context: DirectorContext) => void;
+  onAcceptPurpose: (purpose: PurposeId, context: DirectorContext) => void;
+  onSaveContext: (context: DirectorContext) => void; onDismiss: () => void
 }) {
-  const [kitId, setKitId] = useState(context.kit?.id ?? 0)
-  const [kits, setKits] = useState<BrandKitSummary[]>([])
-  const [input, setInput] = useState(() => contextFrom(context.kit, context))
-  const [kitError, setKitError] = useState('')
-  const [loadingKit, setLoadingKit] = useState(false)
+  const [kitId,setKitId] = useState(context.kit?.id ?? 0)
+  const [kits,setKits] = useState<BrandKitSummary[]>([])
+  const [input,setInput] = useState(() => formContext(context))
+  const [kitError,setKitError] = useState('')
+  const [loadingKit,setLoadingKit] = useState(false)
   useEffect(() => {
     let active = true
     brandStore.list().then(rows => { if (active) setKits(rows) }).catch(() => { if (active) setKitError('Brand Kits could not be loaded. You can enter your preferences below.') })
     return () => { active = false }
-  }, [brandStore])
+  },[brandStore])
   useEffect(() => {
     let active = true
     setKitError('')
-    if (!kitId || kitId === context.kit?.id) {
+    if (kitId === (context.kit?.id ?? 0)) {
       setLoadingKit(false)
-      setInput(contextFrom(kitId ? context.kit : null, context))
+      setInput(formContext(context))
     } else {
-      setLoadingKit(true)
-      setInput(contextFrom(null, { kit: null }))
-      brandStore.get(kitId).then(kit => { if (active) setInput(contextFrom(kit, { kit })) })
-        .catch(() => { if (active) setKitError('This Brand Kit could not be loaded. Enter your preferences below.') })
-        .finally(() => { if (active) setLoadingKit(false) })
+      // Keep the brief, but do not carry another Brand Kit's visual identity or strategy.
+      const base = {...context,kit:null,profession:'',personality:'',visualDirection:'',contentStrategy:''}
+      setInput(formContext(base))
+      if (!kitId) setLoadingKit(false)
+      else {
+        setLoadingKit(true)
+        brandStore.get(kitId).then(kit => { if (active) setInput(formContext({...base,kit})) })
+          .catch(() => { if (active) setKitError('This Brand Kit could not be loaded. Enter your preferences below.') })
+          .finally(() => { if (active) setLoadingKit(false) })
+      }
     }
     return () => { active = false }
-  }, [kitId, brandStore, context])
-  const suggestions = useMemo(() => recommendStyles(designs, input), [designs, input])
-  return <section className="sg-aicd-help" aria-label="Style recommendations">
-    <h3>Help me choose a style</h3>
-    <p>Get suggestions from your Brand Kit or describe the look you want. Your selection stays yours.</p>
+  },[kitId,brandStore,context])
+  const suggestions = useMemo(() => recommendStyles(designs,contextFrom(input.kit,input)),[designs,input])
+  const purposes = useMemo(() => recommendPurposes(input),[input])
+  const update = (field: 'profession'|'personality'|'visualDirection'|'objective'|'audience'|'businessContext'|'contentStrategy', value: string) =>
+    setInput(p => ({...p,[field]:value}))
+  return <section className="sg-aicd-help" aria-label={mode==='styles'?'Style recommendations':'Communication purpose recommendations'}>
+    <h3>{mode==='styles'?'Help me choose a style':'Help me choose what to communicate'}</h3>
+    <p>{mode==='styles'?'Get suggestions from your Brand Kit or describe the look you want.':'Get suggestions from your business objective, content strategy and Brand Kit.'} Your selection stays yours.</p>
     <div className="sg-aicd-fields">
-      <label>Brand Kit<select value={kitId} onChange={e => setKitId(Number(e.target.value))}><option value={0}>No Brand Kit</option>
-        {context.kit && !kits.some(k => k.id === context.kit?.id) && <option value={context.kit.id}>{context.kit.name}</option>}
-        {kits.map(kit => <option key={kit.id} value={kit.id}>{kit.name}</option>)}
+      <label>Brand Kit<select value={kitId} onChange={e=>setKitId(Number(e.target.value))}><option value={0}>No Brand Kit</option>
+        {context.kit && !kits.some(k=>k.id===context.kit?.id) && <option value={context.kit.id}>{context.kit.name}</option>}
+        {kits.map(kit=><option key={kit.id} value={kit.id}>{kit.name}</option>)}
       </select></label>
-      <label>Business profession<input value={input.profession} disabled={loadingKit} onChange={e => setInput(p => ({ ...p, profession: e.target.value }))}/></label>
-      <label>Brand personality<input value={input.personality} disabled={loadingKit} onChange={e => setInput(p => ({ ...p, personality: e.target.value }))}/></label>
-      <label>Visual direction<textarea rows={2} value={input.visualDirection} disabled={loadingKit} onChange={e => setInput(p => ({ ...p, visualDirection: e.target.value }))}/></label>
+      <label>Business profession<input value={input.profession??''} disabled={loadingKit} onChange={e=>update('profession',e.target.value)}/></label>
+      <label>Brand personality<input value={input.personality??''} disabled={loadingKit} onChange={e=>update('personality',e.target.value)}/></label>
+      <label>Visual direction<textarea rows={2} value={input.visualDirection??''} disabled={loadingKit} onChange={e=>update('visualDirection',e.target.value)}/></label>
+      {mode==='purpose'&&<>
+        <label>Business objective<input value={input.objective??''} disabled={loadingKit} onChange={e=>update('objective',e.target.value)}/></label>
+        <label>Target audience<input value={input.audience??''} disabled={loadingKit} onChange={e=>update('audience',e.target.value)}/></label>
+        <label>Business context<textarea rows={2} value={input.businessContext??''} disabled={loadingKit} onChange={e=>update('businessContext',e.target.value)}/></label>
+        <label>Content strategy<textarea rows={2} value={input.contentStrategy??''} disabled={loadingKit} onChange={e=>update('contentStrategy',e.target.value)}/></label>
+      </>}
     </div>
-    {kitError && <p role="status">{kitError}</p>}
-    {loadingKit ? <p role="status">Loading Brand Kit…</p> : suggestions.length ? <ul className="sg-aicd-suggestions">
-      {suggestions.map(s => <li key={s.name}><strong>{s.name}</strong><span>{s.reason}</span></li>)}
-    </ul> : <p>Enter a profession, personality or visual direction to find suitable published styles.</p>}
+    {kitError&&<p role="status">{kitError}</p>}
+    {loadingKit?<p role="status">Loading Brand Kit…</p>:mode==='styles'?(suggestions.length?<ul className="sg-aicd-suggestions">
+      {suggestions.map(s=><li key={s.name}><strong>{s.name}</strong><span>{s.reason}</span></li>)}
+    </ul>:<p>Enter a profession, personality or visual direction to find suitable published styles.</p>):(purposes.length?<ul className="sg-aicd-suggestions">
+      {purposes.map(p=><li key={p.id}><strong>{p.name}</strong><span>{p.reason}</span><button type="button" onClick={()=>onAcceptPurpose(p.id,input)}>Choose {p.name}</button></li>)}
+    </ul>:<p>Describe your objective or audience to receive a communication purpose suggestion.</p>)}
     <div className="sg-aicd-actions">
-      <button type="button" className="sg-aicd-primary" disabled={loadingKit || !suggestions.length} onClick={() => onAccept(suggestions.map(s => s.name))}>Add suggested styles</button>
+      {mode==='styles'&&<button type="button" className="sg-aicd-primary" disabled={loadingKit||!suggestions.length} onClick={()=>onAcceptStyles(suggestions.map(s=>s.name),input)}>Add suggested styles</button>}
+      <button type="button" disabled={loadingKit} onClick={()=>onSaveContext(input)}>Use context only</button>
       <button type="button" onClick={onDismiss}>Dismiss</button>
     </div>
   </section>
 }
 
-export default function ArtisticStyleSelection({ context, brandStore, session, setSession, onPreview }: Props) {
+export default function ArtisticStyleSelection({ brandStore, session, setSession, onPreview }: Props) {
   const [designs, setDesigns] = useState<ArtisticDesign[] | null>(null)
   const [error, setError] = useState('')
   const [refresh, setRefresh] = useState(0)
@@ -116,12 +144,12 @@ export default function ArtisticStyleSelection({ context, brandStore, session, s
       try {
         const response = await carouselTemplatesApi.list({ library: 'professional', single_page: true })
         if (!Array.isArray(response.data)) throw Error('Invalid library response')
-        const rows = classifyPublishedDesigns((response.data as WireTemplate[]).map(summaryFrom))
+        const rows = classifyPublishedDesigns((response.data as WireTemplate[]).map(summaryFrom),true)
         if (active) { setDesigns(rows); setSession(prev => reconcileDirectorSession(prev, rows)) }
       } catch {
         if (active) {
           setDesigns(null)
-          setSession(prev => ({ ...prev, matchingDesignRefs: [], stage: 'styles' }))
+          setSession(prev => reconcileDirectorSession(prev,[]))
           setError('The published Professional Creative Library could not be loaded.')
         }
       } finally { pending = false }
@@ -134,11 +162,17 @@ export default function ArtisticStyleSelection({ context, brandStore, session, s
     return () => { active = false; window.clearInterval(interval); window.removeEventListener('focus', refocus); document.removeEventListener('visibilitychange', refocus) }
   }, [refresh, setSession])
 
+  const root = useRef<HTMLDivElement>(null)
+  const latestSession = useRef(session)
+  latestSession.current = session
+  useEffect(() => { setHelp(false); root.current?.closest('dialog')?.scrollTo({top:0}) },[session.stage])
   const options = useMemo(() => availableStyles(designs ?? []), [designs])
-  const matches = useMemo(() => matchingDesigns(designs ?? [], session.selectedStyles), [designs, session.selectedStyles])
+  const matches = useMemo(() => matchingDesigns((designs ?? []).filter(d=>d.styles.length>0), session.selectedStyles), [designs, session.selectedStyles])
+  const purposeCards = useMemo(() => session.stage!=='purpose' ? [] : purposeOptions(designs??[],session.selectedStyles,session.context),[designs,session.selectedStyles,session.context,session.stage])
+  const chosenPurpose = purposeCards.find(p=>p.id===session.selectedPurpose)
   const selected = session.selectedStyles
   const changeSelection = (next: ArtisticStyle[]) => {
-    setSession(selectStyles(next, designs ?? []))
+    setSession(prev=>selectStyles(next,designs??[],prev))
     setLimit(PAGE_SIZE)
   }
   const toggle = (style: ArtisticStyle) => changeSelection(selected.includes(style) ? selected.filter(s => s !== style) : [...selected, style])
@@ -149,8 +183,15 @@ export default function ArtisticStyleSelection({ context, brandStore, session, s
     setPreviewError('')
     try {
       const template = await templates.get(design.ref.libraryTemplateId)
-      const [current] = classifyPublishedDesigns([template])
-      if (!current || !sameDesign(current.ref, design.ref) || !current.styles.some(s => !selected.length || selected.includes(s))) throw Error('Design no longer matches the selected styles.')
+      const [current] = classifyPublishedDesigns([template],true)
+      const latest = latestSession.current
+      if (!current || !sameDesign(current.ref,design.ref)) throw Error('Design no longer available.')
+      if (latest.stage==='styles') {
+        if (!current.styles.length || !matchingDesigns([current],latest.selectedStyles).length) throw Error('Design no longer matches the selected styles.')
+      } else if (latest.stage==='purpose' && latest.selectedPurpose) {
+        const kind = purposeKind(current,latest.selectedStyles,latest.selectedPurpose)
+        if (!kind || (!latest.exploreAlternatives && kind!=='exact' && kind!=='supporting')) throw Error('Design no longer matches the selected purpose.')
+      } else return
       if (alive.current) onPreview(template.document)
     } catch {
       if (alive.current) {
@@ -162,18 +203,77 @@ export default function ArtisticStyleSelection({ context, brandStore, session, s
 
   if (error) return <div role="alert"><p>{error}</p><button type="button" onClick={() => setRefresh(n => n + 1)}>Retry</button></div>
   if (designs === null) return <p role="status">Loading published creative designs…</p>
-  if (session.stage === 'complete') return <div className="sg-aicd-complete">
-    <Check size={30}/><h3>Artistic style selection saved</h3>
-    <p>{selected.join(' · ')} — {session.matchingDesignRefs.length} matching editable {session.matchingDesignRefs.length === 1 ? 'design' : 'designs'}.</p>
-    <p>The AICD-02 pilot ends here. Your selections and native design references are retained for this session. Visual Communication Purpose Selection (AICD-03) is not yet available.</p>
-    <button type="button" onClick={() => setSession(s => ({ ...s, stage: 'styles' }))}><ChevronLeft size={16}/> Back to style selection</button>
+  const goBack = (stage: 'styles'|'purpose') => setSession(prev=>({...prev,stage}))
+  const choosePurpose = (purpose: PurposeId, input = session.context) =>
+    setSession(prev=>prev.selectedPurpose===purpose ? reconcileDirectorSession({...prev,context:input,stage:'purpose'},designs) : selectPurpose({...prev,context:input},purpose,designs))
+  const storeContext = (input: DirectorContext) => {
+    setSession(prev=>reconcileDirectorSession({...prev,context:input},designs))
+    setHelp(false)
+  }
+  const helpPanel = help&&<DirectorHelp mode={session.stage==='styles'?'styles':'purpose'} context={session.context} brandStore={brandStore} designs={designs}
+    onAcceptStyles={(styles,input)=>{setSession(prev=>selectStyles([...new Set([...prev.selectedStyles,...styles])],designs,{...prev,context:input}));setLimit(PAGE_SIZE);setHelp(false)}}
+    onAcceptPurpose={(purpose,input)=>{choosePurpose(purpose,input);setHelp(false)}} onSaveContext={storeContext} onDismiss={()=>setHelp(false)}/>
+  if (session.stage==='complete' && session.selectedPurpose) return <div className="sg-aicd-complete" ref={root}>
+    <Check size={30}/><h3>Communication purpose selection saved</h3>
+    <p>Artistic styles: {selected.join(' · ')}</p>
+    <p>Communication purpose: <strong>{purposeName(session.selectedPurpose)}</strong></p>
+    <p>{session.matchingDesignRefs.length} matching editable designs · {session.shortlistedDesignRefs.length} shortlisted designs.</p>
+    {!session.shortlistedDesignRefs.length&&<p>No suitable design is shortlisted. Your choices are retained; you can go back and explore available alternatives.</p>}
+    <p>The AICD-03 pilot ends here. Your choices, business context and native design references are saved for this session. AICD-04 Mix &amp; Match is not yet available.</p>
+    <div className="sg-aicd-actions"><button type="button" onClick={()=>goBack('purpose')}><ChevronLeft size={16}/> Change communication purpose</button>
+      <button type="button" onClick={()=>goBack('styles')}>Change artistic styles</button></div>
   </div>
 
-  return <div className="sg-aicd">
+  if (session.stage==='purpose') {
+    const shown = chosenPurpose ? visiblePurposeResults(chosenPurpose,session.exploreAlternatives,session.shortlistLimit) : []
+    const total = chosenPurpose ? chosenPurpose.matches.length+(session.exploreAlternatives?chosenPurpose.alternatives.length:0) : 0
+    return <div className="sg-aicd" ref={root}>
+      <div className="sg-aicd-intro"><div><h3>What do you want to communicate?</h3><p>Choose one primary communication purpose for your post.</p></div>
+        <button type="button" aria-expanded={help} onClick={()=>setHelp(v=>!v)}><Sparkles size={17}/> Help me choose what to communicate</button>
+      </div>
+      <div className="sg-aicd-selection-summary"><strong>Selected artistic styles:</strong> {selected.join(' · ')} <button type="button" onClick={()=>goBack('styles')}>Change artistic styles</button></div>
+      {helpPanel}
+      <div className="sg-aicd-style-grid sg-aicd-purpose-grid" role="group" aria-label="Communication purposes">
+        {purposeCards.map(p=><button type="button" className="sg-aicd-style" key={p.id} aria-pressed={p.id===session.selectedPurpose} onClick={()=>choosePurpose(p.id)}>
+          <Thumbnail design={p.representative?.design}/>
+          <span className="sg-aicd-style-info"><span className="sg-aicd-style-heading"><strong>{p.name}</strong><span className="sg-aicd-check" aria-hidden="true">{p.id===session.selectedPurpose&&<Check size={15}/>}</span></span>
+            <span>{p.description}</span><small>{p.matches.length} matching {p.matches.length===1?'design':'designs'} ({p.exactCount} exact · {p.supportingCount} supporting)</small>
+            {p.alternatives.length>0&&<span className="sg-aicd-match-label">{p.alternatives.length} suggested alternatives</span>}
+            {p.representative&&<span className="sg-aicd-match-label">Example: {MATCH_LABELS[p.representative.kind]}</span>}
+          </span>
+        </button>)}
+      </div>
+      <section className="sg-aicd-results" aria-label="Communication purpose shortlist">
+        <div className="sg-aicd-result-heading"><div><h3>{chosenPurpose?purposeName(chosenPurpose.id):'Creative shortlist'}</h3>
+          {chosenPurpose?<p role="status">{chosenPurpose.exactCount} exact · {chosenPurpose.supportingCount} supporting · {chosenPurpose.alternatives.length} suggested alternatives</p>:<p>Select a communication purpose to see matching designs.</p>}</div>
+          <button type="button" onClick={()=>setRefresh(n=>n+1)}>Refresh library</button>
+        </div>
+        {chosenPurpose&&<>
+          {!chosenPurpose.matches.length&&<p>No published design matches both your selected artistic styles and this purpose. Your choices remain unchanged.</p>}
+          {chosenPurpose.alternatives.length>0&&<div className="sg-aicd-alternatives"><p>Explore related or other artistic styles with the same primary communication purpose. Your selected styles will not change.</p>
+            <button type="button" aria-pressed={session.exploreAlternatives} onClick={()=>setSession(prev=>reconcileDirectorSession({...prev,exploreAlternatives:!prev.exploreAlternatives,shortlistLimit:PURPOSE_PAGE_SIZE},designs))}>{session.exploreAlternatives?'Hide suggested alternatives':'Explore suggested alternatives'}</button>
+          </div>}
+          {!chosenPurpose.matches.length&&!chosenPurpose.alternatives.length&&<p>There are currently no suitable published designs for this purpose. You can retain your choice and continue, or choose another purpose.</p>}
+          {previewError&&<p role="alert">{previewError}</p>}
+          <div className="sg-aicd-design-grid">{shown.map(({design:d,kind})=><button type="button" className="sg-aicd-design" key={d.ref.libraryTemplateId} disabled={previewId!==null} onClick={()=>void preview(d)} aria-label={'Preview '+d.summary.name}>
+            <Thumbnail design={d}/><strong>{d.summary.name}</strong><small className={'sg-aicd-match-label sg-aicd-match-'+kind}>{MATCH_LABELS[kind]}</small><small>{d.styles.join(' · ')||'Unclassified style'}</small>
+            <span>{previewId===d.ref.libraryTemplateId?'Opening…':'Preview original artwork'}</span>
+          </button>)}</div>
+          {total>session.shortlistLimit&&<button type="button" className="sg-aicd-more" onClick={()=>setSession(prev=>reconcileDirectorSession({...prev,shortlistLimit:prev.shortlistLimit+PURPOSE_PAGE_SIZE},designs))}>Show More ({total-session.shortlistLimit} remaining)</button>}
+        </>}
+      </section>
+      <footer className="sg-aicd-footer"><button type="button" onClick={()=>goBack('styles')}><ChevronLeft size={16}/> Back</button>
+        <span>{chosenPurpose?shown.length+' shortlisted designs':'No purpose selected'}</span>
+        <button type="button" className="sg-aicd-primary" disabled={!session.selectedPurpose} onClick={()=>setSession(prev=>advanceDirectorSession(prev,designs))}>Continue</button>
+      </footer>
+    </div>
+  }
+
+  return <div className="sg-aicd" ref={root}>
     <div className="sg-aicd-intro"><div><h3>What artistic styles appeal to you?</h3><p>Choose one or more styles to explore published creative designs.</p></div>
       <button type="button" aria-expanded={help} onClick={() => setHelp(v => !v)}><Sparkles size={17}/> Help me choose a style</button>
     </div>
-    {help && <StyleHelp context={context} brandStore={brandStore} designs={designs} onAccept={styles => { changeSelection([...new Set([...selected, ...styles])]); setHelp(false) }} onDismiss={() => setHelp(false)}/>}
+    {helpPanel}
     {!options.length && <p>No published, classified post designs are currently available.</p>}
     <div className="sg-aicd-style-grid">
       {options.map(style => <button type="button" className="sg-aicd-style" key={style.name} aria-pressed={selected.includes(style.name)} onClick={() => toggle(style.name)}>
@@ -197,7 +297,7 @@ export default function ArtisticStyleSelection({ context, brandStore, session, s
       {matches.length > limit && <button type="button" className="sg-aicd-more" onClick={() => setLimit(n => n + PAGE_SIZE)}>Show More ({matches.length - limit} remaining)</button>}
     </section>
     <footer className="sg-aicd-footer"><span>{selected.length} {selected.length === 1 ? 'style' : 'styles'} selected · {selected.length ? matches.length : 0} matching designs</span>
-      <button type="button" className="sg-aicd-primary" disabled={!selected.length || !matches.length} onClick={() => setSession(s => reconcileDirectorSession({ ...s, stage: 'complete' }, designs))}>Continue</button>
+      <button type="button" className="sg-aicd-primary" disabled={!selected.length} onClick={()=>setSession(prev=>advanceDirectorSession(prev,designs))}>Continue</button>
     </footer>
   </div>
 }

@@ -48,7 +48,7 @@ const nativeKey = (r: DesignRef) => JSON.stringify([r.collectionId, r.collection
 export const sameDesign = (a: DesignRef, b: DesignRef) => a.libraryTemplateId === b.libraryTemplateId && nativeKey(a) === nativeKey(b)
 
 /** Only accept the authenticated, publication-filtered single-page library response. */
-export function classifyPublishedDesigns(summaries: TemplateSummary[]): ArtisticDesign[] {
+export function classifyPublishedDesigns(summaries: TemplateSummary[], includeUnclassified = false): ArtisticDesign[] {
   const seen = new Set<string>(), ids = new Set<number>()
   const designs: ArtisticDesign[] = []
   for (const summary of summaries) {
@@ -58,7 +58,7 @@ export function classifyPublishedDesigns(summaries: TemplateSummary[]): Artistic
     const tags = new Set((m.tags || []).map(normalise))
     const primaryStyles = ARTISTIC_STYLES.filter(s => names(s).some(n => includesPhrase(primary, n))).map(s => s.name)
     const styles = ARTISTIC_STYLES.filter(s => primaryStyles.includes(s.name) || names(s).some(n => tags.has(n))).map(s => s.name)
-    if (!styles.length) continue
+    if (!styles.length && !includeUnclassified) continue
     const ref: DesignRef = { libraryTemplateId: summary.id, collectionId: m.collection_id, collectionVersion: m.collection_version, templateId: m.template_id }
     const key = nativeKey(ref)
     if (seen.has(key) || ids.has(summary.id)) continue
@@ -81,22 +81,6 @@ export function availableStyles(designs: ArtisticDesign[]) {
     return [{ ...style, count: matches.length, representative }]
   })
 }
-
-export interface DirectorSession {
-  selectedStyles: ArtisticStyle[]
-  matchingDesignRefs: DesignRef[]
-  stage: 'styles' | 'complete'
-}
-export const emptyDirectorSession = (): DirectorSession => ({ selectedStyles: [], matchingDesignRefs: [], stage: 'styles' })
-
-export function reconcileDirectorSession(session: DirectorSession, designs: ArtisticDesign[]): DirectorSession {
-  const selectedStyles = availableStyles(designs).map(s => s.name).filter(s => session.selectedStyles.includes(s))
-  const matchingDesignRefs = selectedStyles.length ? matchingDesigns(designs, selectedStyles).map(d => d.ref) : []
-  return { selectedStyles, matchingDesignRefs, stage: matchingDesignRefs.length ? session.stage : 'styles' }
-}
-
-export const selectStyles = (styles: ArtisticStyle[], designs: ArtisticDesign[]): DirectorSession =>
-  reconcileDirectorSession({ ...emptyDirectorSession(), selectedStyles: styles }, designs)
 
 export interface RecommendationContext { profession: string; personality: string; visualDirection: string }
 

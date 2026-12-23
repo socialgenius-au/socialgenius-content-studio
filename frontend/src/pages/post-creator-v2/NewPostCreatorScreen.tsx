@@ -30,7 +30,7 @@ import StrategyRoom, { type StrategyTab } from './components/StrategyRoom'
 import { useStrategyRoom, dueEntries, dateKey, plannedProjectId, postIdea, type Entry } from './strategyRoom'
 import AiPostCreator from './components/AiPostCreator'
 import ArtisticStyleSelection, { type DirectorContext } from './components/ArtisticStyleSelection'
-import { emptyDirectorSession, type DirectorSession } from './artisticStyles'
+import { emptyDirectorSession, type DirectorSession } from './directorSession'
 import { touch } from '../../lib/carousel/ops'
 import type { PostDocument } from '../../lib/postDocument'
 import './NewPostCreatorScreen.css'
@@ -91,6 +91,7 @@ function Editor({ server, brandStore, onCreate, onOpen, onCreativeDirector }: { 
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [aiBusy,setAiBusy]=useState(false)
   const strategy=useStrategyRoom(server)
+  const directorStrategy = strategy.ready && (strategy.data.brandKitId ?? null)===(s.kit?.id ?? null) ? strategy.data.decisions : undefined
   const [strategyTab,setStrategyTab]=useState<StrategyTab|'editor'|'brand'>(()=>new URLSearchParams(window.location.search).get('strategyTab')==='calendar'?'calendar':'editor')
   const [activeBrand,setActiveBrand]=useState<BrandKit|null>(null)
   const [brandList,setBrandList]=useState(s.kits)
@@ -297,7 +298,13 @@ function Editor({ server, brandStore, onCreate, onOpen, onCreativeDirector }: { 
     </div>}
     <nav className="sg-strategy-nav" aria-label="Content workflow">
       {([['brand','Brand Kit'],['strategy','Content Strategy'],['plan','Content Plan'],['calendar','Content Calendar'],['editor','Post Creator']] as const).map(([key,label])=><button key={key} type="button" aria-pressed={strategyTab===key} onClick={()=>setStrategyTab(key)}>{label}</button>)}
-      <button type="button" onClick={() => onCreativeDirector({ kit:s.kit, visualDirection:s.kit && strategy.data.brandKitId===s.kit.id ? strategy.data.decisions.visual : '', businessContext:s.workflow.brief.product, instructions:s.workflow.brief.instructions })}><Sparkles size={16}/> AI Creative Director</button>
+      <button type="button" onClick={() => onCreativeDirector({
+        kit:s.kit, visualDirection:directorStrategy?.visual,
+        businessContext:[s.workflow.brief.product,s.workflow.brief.keyMessage].filter(Boolean).join(' · '),
+        instructions:s.workflow.brief.instructions, objective:[s.workflow.brief.goal,directorStrategy?.objective].filter(Boolean).join(' · '),
+        audience:[s.workflow.brief.audience,s.workflow.insights.audience,directorStrategy?.audience].filter(Boolean).join(' · '),
+        contentStrategy:directorStrategy?[directorStrategy.positioning,directorStrategy.message,directorStrategy.pillars].filter(Boolean).join(' · '):'',
+      })}><Sparkles size={16}/> AI Creative Director</button>
       {due.length>0&&<button type="button" onClick={()=>setDialog('strategy-reminder')}>Due today / overdue · {due.length}</button>}
     </nav>
     <div className="sg-new-post-main" style={strategyTab==='editor'?undefined:{paddingTop:0}}>
@@ -389,6 +396,7 @@ export default function NewPostCreatorScreen({ server, storage, brandStore, libr
     if (!user) return
     setProjects(false)
     setDirector({ owner: user.id, context })
+    setDirectorSession(previous=>previous?.owner===user.id?previous:{owner:user.id,value:emptyDirectorSession(context)})
   }
   const updateDirectorSession = useCallback((update: SetStateAction<DirectorSession>) => {
     setDirectorSession(previous => {
@@ -470,7 +478,7 @@ export default function NewPostCreatorScreen({ server, storage, brandStore, libr
     {projects && <PostDialog title="Projects" onClose={() => setProjects(false)}><button type="button" className="sg-post-dialog-primary" onClick={() => openDirector({kit:null})}>AI Creative Director</button><ProjectList server={server} onCreate={() => create()} onOpen={load} onDuplicate={async id=>load((await server.duplicate(id)).id)}/></PostDialog>}
     {director && director.owner === user?.id && <>
       <PostDialog title="AI Creative Director" className="sg-aicd-dialog" onClose={() => { setDirectorPreview(null); setDirector(null) }}>
-        <ArtisticStyleSelection context={director.context} brandStore={brandStore} session={directorSession?.owner === user.id ? directorSession.value : emptyDirectorSession()} setSession={updateDirectorSession} onPreview={setDirectorPreview}/>
+        <ArtisticStyleSelection brandStore={brandStore} session={directorSession?.owner === user.id ? directorSession.value : emptyDirectorSession(director.context)} setSession={updateDirectorSession} onPreview={setDirectorPreview}/>
       </PostDialog>
       {directorPreview && <UniversalLivePreview doc={directorPreview} onClose={() => setDirectorPreview(null)}/>}
     </>}

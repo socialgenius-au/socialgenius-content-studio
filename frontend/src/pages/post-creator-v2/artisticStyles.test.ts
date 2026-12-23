@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { ProfessionalMetadata, TemplateSummary } from '../../lib/carousel/templates'
 import {
-  ARTISTIC_STYLES, availableStyles, classifyPublishedDesigns, emptyDirectorSession, matchingDesigns,
-  recommendStyles, reconcileDirectorSession, sameDesign, selectStyles,
+  ARTISTIC_STYLES, availableStyles, classifyPublishedDesigns, matchingDesigns,
+  recommendStyles, sameDesign,
 } from './artisticStyles'
+import { advanceDirectorSession, emptyDirectorSession, reconcileDirectorSession, selectStyles } from './directorSession'
 
 function design(id: number, style: string, tags: string[] = [], patch: Partial<TemplateSummary> = {}): TemplateSummary {
   const professional: ProfessionalMetadata = {
@@ -64,13 +65,13 @@ describe('AICD-02 artistic style selection', () => {
   it('retains stable native references on continue/back, removes deselected styles, and clears the filter', () => {
     const selected = selectStyles(['Corporate','Luxury'],published)
     expect(selected.matchingDesignRefs).toHaveLength(6)
-    const complete = reconcileDirectorSession({...selected,stage:'complete'},published)
-    expect(complete.stage).toBe('complete')
-    expect(complete.matchingDesignRefs).toEqual(selected.matchingDesignRefs)
-    expect(reconcileDirectorSession({...complete,stage:'styles'},published)).toEqual(selected)
+    const next = advanceDirectorSession(selected,published)
+    expect(next.stage).toBe('purpose')
+    expect(next.matchingDesignRefs).toEqual(selected.matchingDesignRefs)
+    expect(reconcileDirectorSession({...next,stage:'styles'},published)).toEqual(selected)
     expect(selectStyles(['Luxury'],published).matchingDesignRefs).toHaveLength(3)
     expect(selectStyles([],published)).toEqual(emptyDirectorSession())
-    expect(reconcileDirectorSession(complete,[])).toEqual(emptyDirectorSession())
+    expect(reconcileDirectorSession(next,[])).toMatchObject({selectedStyles:selected.selectedStyles,matchingDesignRefs:[],stage:'purpose'})
   })
   it('recommends only populated styles using brand direction or matching profession, without changing the session', () => {
     const session = selectStyles(['Bold'],published)

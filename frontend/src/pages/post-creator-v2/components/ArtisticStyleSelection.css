@@ -53,3 +53,13 @@
 .sg-aicd-complete > svg { color: #edcb73; margin-bottom: 10px; }
 @media (max-width: 760px) { .sg-aicd-style-grid, .sg-aicd-design-grid { grid-template-columns: repeat(2, minmax(0,1fr)); } }
 @media (max-width: 440px) { .sg-aicd-fields { grid-template-columns: 1fr; } .sg-aicd-dialog .sg-aicd-style-info { padding: 8px; } .sg-aicd-footer { position: static; } }
+.sg-aicd-selection-summary { display:flex; flex-wrap:wrap; align-items:center; gap:8px; color:#edcb73; margin:8px 0 14px; }
+.sg-aicd-purpose-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.sg-aicd-purpose-grid .sg-aicd-thumbnail { aspect-ratio: 7 / 4; }
+.sg-aicd-match-label { font-size:.79rem; color:#d5c29c; }
+.sg-aicd-design .sg-aicd-match-exact { color:#edcb73; font-weight:700; }
+.sg-aicd-design .sg-aicd-match-supporting { color:#e3d7b7; }
+.sg-aicd-design .sg-aicd-match-related-style, .sg-aicd-design .sg-aicd-match-other-style { color:#e5bd94; }
+.sg-aicd-alternatives { border:1px solid #66563d; border-radius:9px; padding:12px; margin:12px 0; }
+.sg-aicd-suggestions li > button { justify-self:start; }
+@media(max-width:760px) { .sg-aicd-purpose-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
