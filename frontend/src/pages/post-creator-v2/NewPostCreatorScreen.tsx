@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode, type SetStateAction } from 'react'
 import { Bell, Check, ChevronDown, Cloud, Copy, Download, FolderOpen, Image, Layers, Play, Plus, Redo2, Star, Undo2, Sparkles } from 'lucide-react'
 import { authApi, carouselTemplatesApi } from '../../api/client'
 import { useAuth } from '../../contexts/AuthContext'
@@ -29,6 +29,8 @@ import { productionLabel, canProduce, isCarouselProject } from '../carousel-crea
 import StrategyRoom, { type StrategyTab } from './components/StrategyRoom'
 import { useStrategyRoom, dueEntries, dateKey, plannedProjectId, postIdea, type Entry } from './strategyRoom'
 import AiPostCreator from './components/AiPostCreator'
+import ArtisticStyleSelection, { type DirectorContext } from './components/ArtisticStyleSelection'
+import { emptyDirectorSession, type DirectorSession } from './artisticStyles'
 import { touch } from '../../lib/carousel/ops'
 import type { PostDocument } from '../../lib/postDocument'
 import './NewPostCreatorScreen.css'
@@ -36,10 +38,10 @@ import './NewPostCreatorScreen.css'
 interface Props { server: CarouselServer; storage: KeyValueStorage | null; brandStore: BrandKitStore; libraryStore: LibraryStore }
 type Dialog = 'platforms' | 'preview' | 'export' | 'projects' | 'template' | 'notifications' | 'account' | 'ai' | 'social-caption' | 'strategy-reminder'
 
-function PostDialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+function PostDialog({ title, onClose, children, className = '' }: { title: string; onClose: () => void; children: ReactNode; className?: string }) {
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => { dialog.current?.showModal() }, [])
-  return <dialog className="sg-post-dialog" ref={dialog} aria-label={title} onCancel={e => { e.preventDefault(); onClose() }} onClick={e => { if (e.target === dialog.current) onClose() }}>
+  return <dialog className={`sg-post-dialog ${className}`} ref={dialog} aria-label={title} onCancel={e => { e.preventDefault(); onClose() }} onClick={e => { if (e.target === dialog.current) onClose() }}>
     <section>
       <button type="button" className="sg-new-post-close" onClick={onClose} aria-label="Close dialog">×</button>
       <h2>{title}</h2>{children}
@@ -80,7 +82,7 @@ function Wordmark() {
   return <a className="sg-new-post-brand" href={user?.role==='post_creator_client'?'/post-creator-v2':'/dashboard'}><img src={postBrandMark} alt=""/><span><strong>Social Genius</strong><small>The Positioning People</small></span></a>
 }
 
-function Editor({ server, brandStore, onCreate, onOpen }: { brandStore:BrandKitStore;server: CarouselServer; onCreate: () => Promise<void>; onOpen: (id: string) => Promise<void> }) {
+function Editor({ server, brandStore, onCreate, onOpen, onCreativeDirector }: { brandStore:BrandKitStore;server: CarouselServer; onCreate: () => Promise<void>; onOpen: (id: string) => Promise<void>; onCreativeDirector: (context: DirectorContext) => void }) {
   const s = usePostSession()
   const { user, logout } = useAuth()
   const restricted=user?.role==='post_creator_client'
@@ -295,6 +297,7 @@ function Editor({ server, brandStore, onCreate, onOpen }: { brandStore:BrandKitS
     </div>}
     <nav className="sg-strategy-nav" aria-label="Content workflow">
       {([['brand','Brand Kit'],['strategy','Content Strategy'],['plan','Content Plan'],['calendar','Content Calendar'],['editor','Post Creator']] as const).map(([key,label])=><button key={key} type="button" aria-pressed={strategyTab===key} onClick={()=>setStrategyTab(key)}>{label}</button>)}
+      <button type="button" onClick={() => onCreativeDirector({ kit:s.kit, visualDirection:s.kit && strategy.data.brandKitId===s.kit.id ? strategy.data.decisions.visual : '', businessContext:s.workflow.brief.product, instructions:s.workflow.brief.instructions })}><Sparkles size={16}/> AI Creative Director</button>
       {due.length>0&&<button type="button" onClick={()=>setDialog('strategy-reminder')}>Due today / overdue · {due.length}</button>}
     </nav>
     <div className="sg-new-post-main" style={strategyTab==='editor'?undefined:{paddingTop:0}}>
@@ -376,6 +379,24 @@ export default function NewPostCreatorScreen({ server, storage, brandStore, libr
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [projects, setProjects] = useState(false)
+  const [director, setDirector] = useState<{ owner: number; context: DirectorContext } | null>(null)
+  const [directorSession, setDirectorSession] = useState<{ owner: number; value: DirectorSession } | null>(null)
+  const [directorPreview, setDirectorPreview] = useState<PostDocument | null>(null)
+  useEffect(() => {
+    setDirector(null); setDirectorSession(null); setDirectorPreview(null)
+  }, [user?.id])
+  const openDirector = (context: DirectorContext) => {
+    if (!user) return
+    setProjects(false)
+    setDirector({ owner: user.id, context })
+  }
+  const updateDirectorSession = useCallback((update: SetStateAction<DirectorSession>) => {
+    setDirectorSession(previous => {
+      if (!user) return null
+      const value = previous && previous.owner === user.id ? previous.value : emptyDirectorSession()
+      return { owner: user.id, value: typeof update === 'function' ? update(value) : update }
+    })
+  }, [user?.id])
   const [recovery, setRecovery] = useState<{ carousel: ServerCarousel; record: UnsyncedRecord; serverNewer: boolean } | null>(null)
   const started = useRef(false)
   const nonce = useRef(0)
@@ -440,13 +461,19 @@ export default function NewPostCreatorScreen({ server, storage, brandStore, libr
   }, [load, create])
 
   return <>
-    {opened ? <PostSessionProvider key={opened.id + ':' + opened.nonce} opened={opened} server={server} buffer={storage} brandStore={brandStore} libraryStore={libraryStore} onReload={c => { discardUnsynced(storage, c.id); open(c) }}><Editor server={server} brandStore={brandStore} onCreate={() => create()} onOpen={load}/></PostSessionProvider>
+    {opened ? <PostSessionProvider key={opened.id + ':' + opened.nonce} opened={opened} server={server} buffer={storage} brandStore={brandStore} libraryStore={libraryStore} onReload={c => { discardUnsynced(storage, c.id); open(c) }}><Editor server={server} brandStore={brandStore} onCreate={() => create()} onOpen={load} onCreativeDirector={openDirector}/></PostSessionProvider>
       : <div className="sg-new-post sg-new-post-start"><header className="sg-new-post-header"><Wordmark/><strong className="sg-new-post-studio">Content Studio</strong></header>
         <main><h1>{loading ? 'Opening Post Creator' : 'Post Creator'}</h1>{error && <p role="alert">{error}</p>}
-          {!loading && <button type="button" onClick={() => setProjects(true)}>Open or create a project</button>}
+          {!loading && <><button type="button" onClick={() => setProjects(true)}>Open or create a project</button><button type="button" onClick={() => openDirector({kit:null})}>AI Creative Director</button></>}
         </main>
       </div>}
-    {projects && <PostDialog title="Projects" onClose={() => setProjects(false)}><ProjectList server={server} onCreate={() => create()} onOpen={load} onDuplicate={async id=>load((await server.duplicate(id)).id)}/></PostDialog>}
+    {projects && <PostDialog title="Projects" onClose={() => setProjects(false)}><button type="button" className="sg-post-dialog-primary" onClick={() => openDirector({kit:null})}>AI Creative Director</button><ProjectList server={server} onCreate={() => create()} onOpen={load} onDuplicate={async id=>load((await server.duplicate(id)).id)}/></PostDialog>}
+    {director && director.owner === user?.id && <>
+      <PostDialog title="AI Creative Director" className="sg-aicd-dialog" onClose={() => { setDirectorPreview(null); setDirector(null) }}>
+        <ArtisticStyleSelection context={director.context} brandStore={brandStore} session={directorSession?.owner === user.id ? directorSession.value : emptyDirectorSession()} setSession={updateDirectorSession} onPreview={setDirectorPreview}/>
+      </PostDialog>
+      {directorPreview && <UniversalLivePreview doc={directorPreview} onClose={() => setDirectorPreview(null)}/>}
+    </>}
     {recovery && <PostDialog title="Recover project" onClose={() => setRecovery(null)}><RecoveryPrompt title={recovery.carousel.title} serverNewer={recovery.serverNewer}
       onRestore={() => open(recovery.carousel, recovery.record)}
       onDiscard={() => { discardUnsynced(storage, recovery.carousel.id); open(recovery.carousel) }}/></PostDialog>}
