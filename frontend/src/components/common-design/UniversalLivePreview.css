@@ -80,3 +80,26 @@
 .sg-live-device[data-view=grid][data-platform=youtube] .sg-live-grid-placeholders span { aspect-ratio:16/9; }
 .sg-live-device[data-view=grid][data-platform=pinterest] .sg-live-grid-placeholders span { aspect-ratio:2/3; }
 .sg-live-feed-context { margin:0 0 8px;padding:8px;background:#e8e8e5;border-radius:6px;color:#686868;font-size:11px; }
+
+/* ULP-FIX-03: fit artwork inside the real stage after the surrounding platform UI.
+   Only the platform card is scrollable when its chrome cannot fit on a short viewport. */
+.sg-live-stage { display:flex;flex-direction:column;gap:10px;overflow:hidden; }
+.sg-live-notices { flex-shrink:0;max-height:26%;overflow:auto; }
+.sg-live-notices .sg-live-warning:last-child { margin-bottom:0; }
+.sg-live-viewport { display:flex;flex-direction:column;flex:1;min-width:0;min-height:0;overflow:auto; }
+.sg-live-device { box-sizing:border-box;flex-shrink:0;min-width:0; }
+.sg-live-artwork { margin-inline:auto;max-width:100%; }
+.sg-live-caption { max-height:min(100px,20vh);overflow:auto;box-sizing:border-box; }
+.sg-live-format { margin:0 auto;flex-shrink:0; }
+.sg-live-slide-nav { display:flex;justify-content:center;align-items:center;gap:10px;padding:5px 8px; }
+.sg-live-slide-nav .sg-live-arrow,.sg-live-slide-nav .sg-live-count { position:static;transform:none; }
+.sg-live-slide-nav .sg-live-count { order:-1; }
+.sg-live-device[data-view=grid] .sg-live-slide-nav { grid-column:1/-1; }
+@media(max-height:520px) {
+ .sg-live-surface { overflow:auto; }
+ .sg-live-stage { min-height:180px; }
+}
+.sg-live-slide-nav .sg-live-prev { order:0; }
+.sg-live-slide-nav .sg-live-count { order:1; }
+.sg-live-slide-nav .sg-live-next { order:2; }
+.sg-live-device[data-view=grid] .sg-live-artwork { align-self:start; }

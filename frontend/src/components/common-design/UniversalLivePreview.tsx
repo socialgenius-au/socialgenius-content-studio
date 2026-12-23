@@ -6,11 +6,11 @@ import type { CarouselServer } from '../../lib/carousel/serverStore'
 import type { PostDocument } from '../../lib/postDocument'
 import { withMediaToken } from '../../api/mediaAccess'
 import { previewFormat, fitPlatformDocument } from '../../pages/post-creator-v2/platformPreview'
-import { findPlacement } from '../../lib/platformFormats'
 import SlideView from '../../pages/carousel-creator/components/SlideView'
 import './UniversalLivePreview.css'
 import {previewPosition,previewProfileUrl} from './previewDocument'
-import { PLATFORMS, defaultPlacement, incompatibility, safeZones, type MediaKind } from './previewPlatforms'
+import { PLATFORMS, previewPlatformFor, previewPlacements, matchingPreviewPlacement, incompatibility, safeZones, type MediaKind } from './previewPlatforms'
+import {previewScale,previewBox,previewPresentation,previewAvailableHeight} from './previewLayout'
 import { Camera, PlaySquare, Music2, Ghost, AtSign, MapPin, MessageSquare, Volume2, VolumeX, Eye, Shield, LayoutGrid } from 'lucide-react'
 
 type Platform = string
@@ -19,16 +19,6 @@ type Message = NonNullable<PostDocument['context']['message']>
 type Brief = { topic?: { platform?: string; socialCaption?: string; hashtags?: string[] }; strategy?: { brand?: string }; brandKit?: BrandKit | null }
 const durationMin = 1, durationMax = 30
 const clampDuration = (value: number) => Math.max(durationMin, Math.min(durationMax, Math.round(value * 2) / 2))
-
-/** Audience preview is deliberately read-only. Keep the actual master artwork, and simulate
- * the target feed's viewing aperture instead of rearranging elements or saving an adapted version. */
-function feedFormat(doc: PostDocument, platform: Platform) {
-  const current = doc.format
-  const placement = findPlacement(current.platformKey, current.formatKey)
-  if (current.platformKey === platform.toLowerCase() && placement?.mediaTypes.includes('image') &&
-    ['square', 'feed_portrait', 'carousel', 'landscape', 'portrait_video', 'landscape_video'].includes(current.formatKey)) return current
-  return previewFormat(platform)
-}
 
 function displayMessage(msg?: Message) {
   return [msg?.socialCaption?.trim(), msg?.hashtags?.filter(Boolean).join(' ')].filter(Boolean).join('\n\n')
@@ -40,10 +30,10 @@ export type VideoPreviewTransport = {
   seek:(time:number)=>void; muted:boolean; setMuted:(muted:boolean)=>void;
   volume:number; setVolume:(volume:number)=>void; speed:number; setSpeed:(speed:number)=>void;
   loop:boolean; setLoop:(loop:boolean)=>void; available:boolean;
-  platformKey?:string; brandName?:string; profileUrl?:string; caption?:string; username?:string;
+  platformKey?:string; formatKey?:string; brandName?:string; profileUrl?:string; caption?:string; username?:string;
 }
 type Props = {doc?:PostDocument; kit?:BrandKit|null; server?:CarouselServer; video?:VideoPreviewTransport; initialPage?:number; initialPageId?:string; onClose:()=>void}
-function VideoSurface({video,sourceRatio,ratio}:{video:VideoPreviewTransport;sourceRatio:number;ratio:number}) {
+function VideoSurface({video,crop}:{video:VideoPreviewTransport;crop:boolean}) {
   const mount=useRef<HTMLDivElement>(null), [scale,setScale]=useState(1)
   useLayoutEffect(()=>{
     const target=mount.current
@@ -55,25 +45,29 @@ function VideoSurface({video,sourceRatio,ratio}:{video:VideoPreviewTransport;sou
   useLayoutEffect(()=>{
     const el=mount.current?.parentElement
     if(!el)return
-    const size=()=>setScale(Math.max(el.clientWidth/video.renderWidth,el.clientHeight/video.renderHeight))
+    const size=()=>setScale(previewScale(video.renderWidth,video.renderHeight,el.clientWidth,el.clientHeight,crop))
     const Observer=el.ownerDocument.defaultView?.ResizeObserver
     const observer=Observer?new Observer(size):null
     observer?.observe(el);size()
     return ()=>observer?.disconnect()
-  },[video.renderWidth,video.renderHeight,sourceRatio,ratio])
+  },[video.renderWidth,video.renderHeight,crop])
   return <div className="sg-live-video-mount" ref={mount} style={{width:video.renderWidth,height:video.renderHeight,transform:`translate(-50%,-50%) scale(${scale})`}}/>
 }
 const fmtTime=(s:number)=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')
 const icons:Record<string,typeof Camera>={Instagram:Camera,Youtube:PlaySquare,Music2,Ghost,AtSign,MapPin,MessageSquare,MessageCircle,X}
 export default function LivePreview({doc,kit,server,video,initialPage=0,initialPageId,onClose}:Props) {
   const brief = doc?.context.workflow?.approvedBrief as Brief | undefined
-  const initial = PLATFORMS.find(p=>p.key===(doc?.format.platformKey??video?.platformKey) || p.name===brief?.topic?.platform) ?? PLATFORMS[0]
+  const sourcePlatform=doc?.format.platformKey??video?.platformKey
+  const initial=previewPlatformFor(sourcePlatform,brief?.topic?.platform)
   const kind:MediaKind=video?'video':(doc?.pages.length??0)>1?'carousel':'image'
-  const [platform, setPlatform] = useState<Platform>(initial.name)
-  const def=PLATFORMS.find(p=>p.name===platform)??initial
+  const [platformOverride,setPlatform]=useState<Platform>()
+  const def=PLATFORMS.find(p=>p.name===platformOverride)??initial
+  const platform=def.name
   const width=doc?.format.width??video?.width??1080, height=doc?.format.height??video?.height??1920
+  const formatKey=doc?.format.formatKey??video?.formatKey
   const [placementId,setPlacementId]=useState('')
-  const placement=def.placements.find(p=>p.id===placementId)??defaultPlacement(def,kind,height>=width)
+  const placements=useMemo(()=>previewPlacements(def,kind),[def,kind])
+  const placement=placements.find(p=>p.id===placementId)??matchingPreviewPlacement(def,kind,{platformKey:sourcePlatform,formatKey,width,height},placements)
   const [view,setView]=useState<'audience'|'feed'|'clean'|'grid'>('audience')
   const [safe,setSafe]=useState(false)
   const [cover,setCover]=useState(false)
@@ -84,7 +78,10 @@ export default function LivePreview({doc,kit,server,video,initialPage=0,initialP
   const [duration, setDuration] = useState(3)
   const [durationInput, setDurationInput] = useState('3')
   const [loop, setLoop] = useState(false)
-  const [whole, setWhole] = useState(false)
+  const [cropKey,setCropKey]=useState<string|null>(null)
+  const currentCropKey=[sourcePlatform,formatKey,width,height,platform,placement.id,view].join(':')
+  const whole=cropKey!==currentCropKey
+  const setWhole=(value:boolean)=>setCropKey(value?null:currentCropKey)
   const [tikFit,setTikFit]=useState<'fit'|'fill'|'adapt'>('fit')
   const tokens=useBrandTokens()
   const [full, setFull] = useState(false)
@@ -93,6 +90,10 @@ export default function LivePreview({doc,kit,server,video,initialPage=0,initialP
   const [captionLoading, setCaptionLoading] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
   const surface = useRef<HTMLDivElement>(null)
+  const viewportRef=useRef<HTMLDivElement>(null)
+  const deviceRef=useRef<HTMLDivElement>(null)
+  const artworkRef=useRef<HTMLDivElement>(null)
+  const [artworkBox,setArtworkBox]=useState<{width:number;height:number}>()
   const swipe = useRef<{ x: number; y: number } | null>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
   const length = doc?.pages.length ?? 1
@@ -112,22 +113,61 @@ export default function LivePreview({doc,kit,server,video,initialPage=0,initialP
   const legacyId = (doc?.context.workflow?.strategyLink as {legacyCoverId?:string} | undefined)?.legacyCoverId
   const profileKit = kit ?? brief?.brandKit
   const brandName = video?.brandName || profileKit?.kit.brand_names[0]?.text || doc?.context.brand?.clientName || brief?.strategy?.brand || profileKit?.name
-  const existingFeed=doc && !placementId && kind==='carousel' && ['Instagram','Facebook','LinkedIn'].includes(platform)
-  const format = existingFeed ? feedFormat(doc, platform) : placement
   const unsupported=incompatibility(placement,kind,length,width,height,video?.duration)
   const clean=view==='clean'||!!unsupported
   const sourceRatio=width/height
-  const targetRatio=view==='grid' ? (platform==='YouTube'?16/9:platform==='Pinterest'?2/3:3/4) : format.width/format.height
+  const targetRatio=view==='grid' ? (platform==='YouTube'?16/9:platform==='Pinterest'?2/3:3/4) : placement.width/placement.height
   const tikPhoto=platform==='TikTok'&&!video&&kind==='carousel'&&!clean&&view!=='grid'
   const adapted=useMemo(()=>tikPhoto&&tikFit==='adapt'&&doc?fitPlatformDocument(doc,previewFormat('TikTok'),tokens):null,[tikPhoto,tikFit,doc,tokens])
   const renderDoc=adapted??doc
   const renderRatio=adapted?adapted.format.width/adapted.format.height:sourceRatio
-  const cropped=Math.abs(sourceRatio-targetRatio)>.001&&!whole&&!clean&&(!tikPhoto||tikFit==='fill')
-  const ratio=(!tikPhoto&&whole)||clean?sourceRatio:targetRatio
+  const presentation=previewPresentation(sourceRatio,targetRatio,tikPhoto?tikFit!=='fill':whole,clean,tikPhoto||view==='grid')
+  const cropped=presentation.crop&&(!tikPhoto||tikFit==='fill')
+  const ratio=presentation.ratio
+  const originalShown=clean||(tikPhoto?tikFit==='fit':whole)
+  const dimensionsLabel=originalShown?`${width} × ${height}`:view==='grid'?'Profile grid aperture':`${placement.width} × ${placement.height}`
   const zones=safeZones(placement,view==='grid')
   const Icon=icons[def.icon]
   const profileUrl=video?.profileUrl||previewProfileUrl(doc,active,profileKit)
-  const slideSize = { position:'absolute' as const, left:'50%',top:'50%',transform:'translate(-50%, -50%)',width:(tikPhoto&&tikFit==='fit'?Math.min(100,renderRatio/ratio*100):Math.max(100,renderRatio/ratio*100))+'%',height:(tikPhoto&&tikFit==='fit'?Math.min(100,ratio/renderRatio*100):Math.max(100,ratio/renderRatio*100))+'%' }
+  const mediaBox=previewBox(renderRatio,1,ratio,1,cropped)
+  const slideSize = {position:'absolute' as const,left:'50%',top:'50%',transform:'translate(-50%, -50%)',width:mediaBox.width/ratio*100+'%',height:mediaBox.height*100+'%'}
+
+  // Observe the actual available panel and platform chrome, not the window alone.
+  // The device keeps its responsive width; only the artwork box is fitted, so
+  // caption wrapping cannot oscillate as artwork size changes.
+  useLayoutEffect(()=>{
+    const viewport=viewportRef.current,deviceEl=deviceRef.current,art=artworkRef.current
+    if(!viewport||!deviceEl||!art)return
+    const card=art.parentElement
+    if(!card)return
+    const win=viewport.ownerDocument.defaultView
+    const measure=()=>{
+      const grid=view==='grid'&&!clean
+      const cardStyle=win?.getComputedStyle(card)
+      const padding=(Number.parseFloat(cardStyle?.paddingLeft??'0')||0)+(Number.parseFloat(cardStyle?.paddingRight??'0')||0)
+      const gap=Number.parseFloat(cardStyle?.columnGap??'0')||0
+      const maxWidth=Math.max(1,grid?(card.clientWidth-padding-2*gap)/3:card.clientWidth-padding)
+      const deviceHeight=deviceEl.getBoundingClientRect().height
+      // Grid placeholders are contextual tiles, not part of the active artwork.
+      // They may scroll, but the selected tile is fitted to the available viewport.
+      const verticalBox=(el:HTMLElement)=>{
+        const style=win?.getComputedStyle(el)
+        return ['paddingTop','paddingBottom','borderTopWidth','borderBottomWidth'].reduce((sum,k)=>sum+(Number.parseFloat(style?.[k as 'paddingTop']??'0')||0),0)
+      }
+      const gridChrome=Array.from(deviceEl.querySelectorAll<HTMLElement>('.sg-live-platform,.sg-live-profile,.sg-live-indicators,.sg-live-slide-nav'))
+        .reduce((sum,el)=>sum+el.getBoundingClientRect().height,verticalBox(deviceEl)+verticalBox(card)+2*gap)
+      const chrome=grid?gridChrome:Math.max(0,deviceHeight-art.getBoundingClientRect().height)
+      const maxHeight=previewAvailableHeight(viewport.clientHeight,chrome)
+      const next=previewBox(ratio,1,maxWidth,maxHeight)
+      setArtworkBox(previous=>previous&&Math.abs(previous.width-next.width)<.1&&Math.abs(previous.height-next.height)<.1?previous:next)
+    }
+    const Observer=win?.ResizeObserver
+    const observer=Observer?new Observer(measure):null
+    observer?.observe(viewport);observer?.observe(deviceEl);observer?.observe(card)
+    win?.addEventListener('resize',measure)
+    measure()
+    return ()=>{observer?.disconnect();win?.removeEventListener('resize',measure)}
+  },[ratio,view,clean,device,placement.id,platform,length,active?.id,full])
 
   // Do not reconstruct a caption from a content objective. Read only the explicitly linked
   // previous cover if it actually has prepared caption content and the current project has none.
@@ -226,7 +266,7 @@ export default function LivePreview({doc,kit,server,video,initialPage=0,initialP
       </header>
       <div className="sg-live-options">
         <div className="sg-live-segment" role="group" aria-label="Preview platform">
-          {PLATFORMS.map(p => {const Symbol=icons[p.icon];return <button key={p.key} type="button" aria-label={p.name} aria-pressed={platform === p.name} onClick={()=>{setPlatform(p.name);setPlacementId('');setWhole(false);setTikFit('fit');if(view==='grid'&&!p.grid)setView('audience')}}>{Symbol?<Symbol size={14}/>:<b>{p.icon==='Facebook'?'f':p.icon==='Linkedin'?'in':p.icon}</b>}{p.name}</button>})}
+          {PLATFORMS.map(p => {const Symbol=icons[p.icon];return <button key={p.key} type="button" aria-label={p.name} aria-pressed={platform === p.name} onClick={()=>{setPlatform(p.name);setPlacementId('');setWhole(true);setTikFit('fit');if(view==='grid'&&!p.grid)setView('audience')}}>{Symbol?<Symbol size={14}/>:<b>{p.icon==='Facebook'?'f':p.icon==='Linkedin'?'in':p.icon}</b>}{p.name}</button>})}
         </div>
         <div className="sg-live-segment" role="group" aria-label="Preview device">
           <button type="button" aria-pressed={device === 'mobile'} onClick={()=>setDevice('mobile')}><Smartphone size={16}/> Mobile</button>
@@ -234,8 +274,8 @@ export default function LivePreview({doc,kit,server,video,initialPage=0,initialP
         </div>
       </div>
       <div className="sg-live-options sg-live-view-options">
-        <label>Placement <select aria-label="Preview placement" value={placement.id} onChange={e=>{setPlacementId(e.target.value);setWhole(false)}}>
-          {def.placements.map(p=><option key={p.id} value={p.id}>{p.label} · {p.kind==='carousel'?'multiple images':p.kind==='image'?'image':'video'}</option>)}
+        <label>Placement <select aria-label="Preview placement" value={placement.id} onChange={e=>{setPlacementId(e.target.value);setWhole(true);setTikFit('fit')}}>
+          {placements.map(p=><option key={p.id} value={p.id}>{p.label} · {p.width} × {p.height} · {p.kind==='carousel'?'multiple images':p.kind==='image'?'image':'video'}</option>)}
         </select></label>
         <div className="sg-live-segment" role="group" aria-label="Viewing mode">
           <button type="button" aria-pressed={view==='audience'} onClick={()=>setView('audience')}><Eye size={15}/> Audience</button>
@@ -267,12 +307,16 @@ export default function LivePreview({doc,kit,server,video,initialPage=0,initialP
         </label><label className="sg-live-loop"><input type="checkbox" checked={loop} onChange={e=>setLoop(e.target.checked)}/> Loop</label></>}
       </div>}
       <main className="sg-live-stage">
+        {(unsupported||tikPhoto||placement.note||cropped)&&<div className="sg-live-notices">
         {unsupported&&<div className="sg-live-warning" role="status">{unsupported} Showing original artwork instead.</div>}
         {tikPhoto&&<div className="sg-live-segment" role="group" aria-label="TikTok photo sizing">{(['fit','fill','adapt'] as const).map(m=><button key={m} type="button" aria-pressed={tikFit===m} onClick={()=>setTikFit(m)}>{m==='fit'?'Fit':m==='fill'?'Fill':'Intelligent Adaptation'}</button>)}</div>}
         {tikPhoto&&tikFit==='fill'&&cropped&&<div className="sg-live-warning" role="status">Fill crops the original artwork horizontally. Headlines and logos may be cut off.</div>}
         {tikPhoto&&tikFit==='adapt'&&<div className="sg-live-warning">Proposed editable 9:16 layout · read-only preview. Use the editor's platform adaptation controls to approve layout changes.</div>}
         {placement.note&&!unsupported&&<div className="sg-live-warning">{placement.note}</div>}
-        <div className={`sg-live-device ${clean?'sg-live-clean':''}`} data-device={device} data-platform={platform.toLowerCase()} data-view={view} style={{'--platform-accent':def.color} as React.CSSProperties}>
+        {!tikPhoto&&cropped&&<div className="sg-live-warning" role="status">Placement simulation · center crop. The original design is unchanged.</div>}
+        </div>}
+        <div className="sg-live-viewport" ref={viewportRef}>
+        <div ref={deviceRef} className={`sg-live-device ${clean?'sg-live-clean':''}`} data-device={device} data-platform={platform.toLowerCase()} data-view={view} style={{'--platform-accent':def.color} as React.CSSProperties}>
           {!clean&&<div className="sg-live-platform"><span>{Icon&&<Icon size={18}/>} {platform}</span><span>{view==='grid'?'Profile grid simulation':view==='feed'?'Feed preview':placement.label}</span></div>}
           {!clean&&view==='feed'&&<div className="sg-live-feed-context">Feed · surrounding posts not available</div>}
           <article className="sg-live-card" aria-label={platform+' feed preview'}>
@@ -281,26 +325,27 @@ export default function LivePreview({doc,kit,server,video,initialPage=0,initialP
               <div><strong>{brandName || 'No brand selected'}</strong><small>{video?.username||'Username not saved'} · {placement.label}</small></div>
             </div>}
             {!clean&&view!=='grid'&&platform!=='Instagram'&&(!placement.vertical||view==='feed')&&caption}
-            <div className="sg-live-artwork" data-testid="live-preview-artwork" data-slide-id={active?.id} style={{aspectRatio:String(ratio),...(tikPhoto?{background:'#101010'}:{})}}
+            <div ref={artworkRef} className="sg-live-artwork" data-testid="live-preview-artwork" data-slide-id={active?.id} style={{aspectRatio:String(ratio),...(artworkBox?{width:artworkBox.width}:{}),...(tikPhoto?{background:'#101010'}:{})}}
               onTouchStart={e=>{const t=e.touches[0];swipe.current=t?{x:t.clientX,y:t.clientY}:null}}
               onTouchEnd={e=>{const a=swipe.current,t=e.changedTouches[0];swipe.current=null;if(!video&&a&&t){const x=t.clientX-a.x,y=t.clientY-a.y;if(Math.abs(x)>45&&Math.abs(x)>Math.abs(y)*1.25)jump(activeIndex+(x<0?1:-1))}}}
               onTouchCancel={()=>{swipe.current=null}}>
-              {video ? <><VideoSurface video={video} sourceRatio={sourceRatio} ratio={ratio}/>{!video.available&&<div className="sg-live-no-media">No playable media on the current timeline.</div>}</> : renderDoc&&active&&<SlideView key={active.id} doc={renderDoc} pageId={active.id} style={slideSize} testId="live-preview-slide"/>}
+              {video ? <><VideoSurface video={video} crop={cropped}/>{!video.available&&<div className="sg-live-no-media">No playable media on the current timeline.</div>}</> : renderDoc&&active&&<SlideView key={active.id} doc={renderDoc} pageId={active.id} style={slideSize} testId="live-preview-slide"/>}
               {safe&&!clean&&<div className="sg-live-safe" aria-label="Approximate safe zone" style={{inset:`${zones.top}% ${zones.right}% ${zones.bottom}% ${zones.left}%`}}><span>Approximate safe zone</span></div>}
-              {!clean&&placement.vertical&&view==='audience'&&(!tikPhoto||tikFit!=='fit')&&<div className="sg-live-vertical-actions" aria-hidden="true"><Heart/><MessageCircle/><Share2/></div>}
-              {length>1&&<><button className="sg-live-arrow sg-live-prev" type="button" aria-label="Previous slide" disabled={activeIndex===0} onClick={()=>jump(activeIndex-1)}><ChevronLeft size={21}/></button>
-              <button className="sg-live-arrow sg-live-next" type="button" aria-label="Next slide" disabled={activeIndex===length-1} onClick={()=>jump(activeIndex+1)}><ChevronRight size={21}/></button>
-              <span className="sg-live-count" aria-live="polite" data-testid="live-preview-slide-counter">{activeIndex+1} / {length}</span></>}
+              {!clean&&placement.vertical&&view==='audience'&&(tikPhoto?tikFit!=='fit':!whole)&&<div className="sg-live-vertical-actions" aria-hidden="true"><Heart/><MessageCircle/><Share2/></div>}
               {cover&&video&&<span className="sg-live-count">First-frame cover preview</span>}
             </div>
+            {length>1&&<div className="sg-live-slide-nav" role="group" aria-label="Slide navigation"><button className="sg-live-arrow sg-live-prev" type="button" aria-label="Previous slide" disabled={activeIndex===0} onClick={()=>jump(activeIndex-1)}><ChevronLeft size={21}/></button>
+              <button className="sg-live-arrow sg-live-next" type="button" aria-label="Next slide" disabled={activeIndex===length-1} onClick={()=>jump(activeIndex+1)}><ChevronRight size={21}/></button>
+              <span className="sg-live-count" aria-live="polite" data-testid="live-preview-slide-counter">{activeIndex+1} / {length}</span></div>}
             {length>1&&<div className="sg-live-indicators" role="group" aria-label="Slide indicators">{doc?.pages.map((page,i)=><button key={page.id} type="button" aria-label={`Go to slide ${i+1}`} aria-current={i===activeIndex?'true':undefined} onClick={()=>jump(i)}><span/></button>)}</div>}
             {!clean&&view!=='grid'&&<><div className="sg-live-engagement" aria-label="Illustrative engagement controls">{actions}</div>
             {(platform==='Instagram'||(placement.vertical&&view==='audience'))&&caption}</>}
             {!clean&&view==='grid'&&<div className="sg-live-grid-placeholders" aria-label="Other profile tiles not available"><span/><span/><span/><span/><span/><span/></div>}
           </article>
         </div>
-        <div className="sg-live-format"><span>{tikPhoto&&tikFit==='fit'?'Fit · complete original artwork':tikPhoto&&tikFit==='adapt'?'Proposed 9:16 composition':whole||clean?'Original artwork':'Simulated placement'} · {whole||clean||(tikPhoto&&tikFit==='fit')?width:format.width} × {whole||clean||(tikPhoto&&tikFit==='fit')?height:format.height} {cropped?'· Center crop':''}</span>
-          {!tikPhoto&&!clean&&Math.abs(sourceRatio-targetRatio)>.001&&<label><input type="checkbox" checked={whole} onChange={e=>setWhole(e.target.checked)}/> Show whole {video?'video':'slide'}</label>}
+        </div>
+        <div className="sg-live-format"><span>{tikPhoto&&tikFit==='adapt'?'Proposed 9:16 composition':originalShown?'Fit · complete original artwork':'Simulated placement'} · {dimensionsLabel} {cropped?'· Center crop':''}</span>
+          {!tikPhoto&&!clean&&(Math.abs(sourceRatio-targetRatio)>.001||placement.vertical)&&<label><input type="checkbox" checked={whole} onChange={e=>setWhole(e.target.checked)}/> Show whole {video?'video':'slide'} (uncheck for placement simulation)</label>}
           {safe&&<span>Guides are approximate and never exported.</span>}
         </div>
       </main>

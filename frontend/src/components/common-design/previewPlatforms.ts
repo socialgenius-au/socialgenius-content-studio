@@ -1,5 +1,6 @@
+import { findPlatform, postLabel } from '../../lib/platformFormats'
 export type MediaKind = 'image' | 'carousel' | 'video'
-export type Placement = { id:string; label:string; kind:MediaKind; width:number; height:number; vertical?:boolean; maxSlides?:number; maxSeconds?:number; note?:string }
+export type Placement = { id:string; label:string; kind:MediaKind; width:number; height:number; vertical?:boolean; maxSlides?:number; maxSeconds?:number; note?:string; nativeFormatKey?:string }
 export type PreviewPlatform = { name:string; key:string; icon:string; color:string; grid:boolean; docs:string; placements:Placement[] }
 const p = (id:string,label:string,kind:MediaKind,width:number,height:number,extra:Partial<Placement>={}):Placement => ({id,label,kind,width,height,...extra})
 const v = (id:string,label:string,maxSeconds?:number)=>p(id,label,'video',1080,1920,{vertical:true,maxSeconds})
@@ -20,6 +21,57 @@ export const PLATFORMS:PreviewPlatform[] = [
 ]
 export function defaultPlacement(platform:PreviewPlatform,kind:MediaKind,portrait=false) {
  return (kind==='video'&&portrait?platform.placements.find(f=>f.kind===kind&&f.vertical):undefined) ?? platform.placements.find(f=>f.kind===kind) ?? platform.placements[0]
+}
+/** The editor's shared format registry is the source of native canvas formats.
+ * Keep all ULP-specific placements (including their compatibility limits), and
+ * expose supported native ratios missing from the original audience presets. */
+export function previewPlatformFor(platformKey?:string, fallbackName?:string) {
+ const key=platformKey?.toLowerCase().replace(/_/g,'-')
+ return PLATFORMS.find(p=>p.key===key) ?? PLATFORMS.find(p=>p.name===fallbackName) ?? PLATFORMS[0]
+}
+export type PreviewSource = {platformKey?:string;formatKey?:string;width:number;height:number}
+const sameRatio=(a:{width:number;height:number},b:{width:number;height:number})=>Math.abs(a.width/a.height-b.width/b.height)<.001
+const isStory=(p:Placement)=>p.id.startsWith('story-')||p.id==='reel'
+export function previewPlacements(platform:PreviewPlatform,kind:MediaKind):Placement[] {
+ const registry=findPlatform(platform.key==='google-business'?'google_business':platform.key)
+ const base=platform.placements
+ const supportsCarousel=base.some(p=>p.kind==='carousel')
+ const formats=registry?.placements.filter(f=>f.ratio!=='CUSTOM'&&(f.mediaTypes.includes(kind)||
+  (kind==='carousel'&&supportsCarousel&&f.mediaTypes.includes('image')&&['post','carousel','link_post'].includes(f.kind))))??[]
+ const native=formats.flatMap(f=>{
+  const story=f.kind==='story'||f.kind==='reel'
+  const match=base.find(p=>p.kind===kind&&sameRatio(p,f)&&(story?isStory(p):!isStory(p)))
+  // Use the real existing placement for equal ratios, keeping its publishing constraints.
+  // Native formats with other ratios are selectable alongside the existing simulations.
+  if(match)return []
+  const similar=base.find(p=>p.kind===kind&&!isStory(p))
+  return [p('native:'+f.key,postLabel(f),kind,f.width,f.height,{
+   nativeFormatKey:f.key,vertical:f.width/f.height<=9/16,
+   ...(kind==='carousel'&&similar?{maxSlides:similar.maxSlides,note:similar.note}:{}),
+  })]
+ })
+ return [...base,...native]
+}
+export function matchingPreviewPlacement(platform:PreviewPlatform,kind:MediaKind,source:PreviewSource,options=previewPlacements(platform,kind)):Placement {
+ const compatible=options.filter(p=>p.kind===kind)
+ const key=source.platformKey?.toLowerCase().replace(/_/g,'-')
+ if(key===platform.key&&source.formatKey){
+  const native=compatible.find(p=>p.nativeFormatKey===source.formatKey&&sameRatio(p,source))
+  if(native)return native
+  const registry=findPlatform(platform.key==='google-business'?'google_business':platform.key)
+  const f=registry?.placements.find(p=>p.key===source.formatKey)
+  if(f&&sameRatio(f,source)){
+   const story=f.kind==='story'||f.kind==='reel'
+   const match=compatible.find(p=>sameRatio(p,f)&&(story?isStory(p):!isStory(p)))
+   if(match)return match
+  }
+ }
+ // Ratio fallback also covers video transports that only expose dimensions.
+ // Logarithmic ratio distance treats portrait/landscape symmetrically.
+ const ratio=source.width/source.height
+ return compatible.reduce<Placement|undefined>((best,p)=>!best||
+  Math.abs(Math.log(p.width/p.height/ratio))<Math.abs(Math.log(best.width/best.height/ratio))?p:best,undefined)
+  ??defaultPlacement(platform,kind,source.height>=source.width)
 }
 export function incompatibility(placement:Placement,kind:MediaKind,count:number,width:number,height:number,duration=0) {
  if(placement.kind!==kind) return `This placement requires ${placement.kind==='carousel'?'multiple images':placement.kind==='image'?'a single still image':'video content'}. The original project is unchanged.`

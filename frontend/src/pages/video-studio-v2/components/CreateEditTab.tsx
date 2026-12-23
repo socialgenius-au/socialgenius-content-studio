@@ -6226,7 +6226,7 @@ export default function CreateEditTab({ onNext, onBack, projectDialogRequest = 0
           {universalOpen&&<UniversalLivePreview video={{
             host:liveHost,width:rawW,height:rawH,renderWidth:canvasBox.w,renderHeight:canvasBox.h,
             time:timeline.currentTime,duration:Math.max(0,...videoClips.map(c=>c.endTime)),playing:timeline.playing,
-            available:videoClips.some(c=>!!c.url),platformKey:canvasFormat.platformKey,
+            available:videoClips.some(c=>!!c.url),platformKey:canvasFormat.platformKey,formatKey:canvasFormat.placementKey,
             setPlaying:playing=>{const end=Math.max(0,...videoClips.map(c=>c.endTime));setTimeline({playing,...(playing&&timeline.currentTime>=end?{currentTime:0}:{})});},
             seek:currentTime=>{setTimeline({currentTime});setPreviewEpoch(v=>v+1)},
             muted:previewMuted,setMuted:setPreviewMuted,volume:previewVolume,setVolume:setPreviewVolume,
