@@ -19,6 +19,7 @@ import type { BrandTokens, ImageElement, PostDocument, PostElement, PostPage, Te
 import type { Asset } from '../../../types'
 import {defaultSnapOptions,type Box} from '../../../lib/carousel/geometry'
 import {imageReplacement} from '../../../components/common-design/imageReplacement'
+import ProfessionalLibrary from '../../../components/common-design/ProfessionalLibrary'
 import {CommonDesignToolbar,COMMON_STAGE_SETTINGS} from '../../../components/common-design/capabilities'
 import StageCanvas from '../../carousel-creator/components/StageCanvas'
 import SlideView from '../../carousel-creator/components/SlideView'
@@ -605,7 +606,7 @@ export default function PostWorkspace({ onProjects, onLivePreview, templateRevis
     let active = true
     setPageLoading(true)
     setTemplateError('')
-    carouselTemplatesApi.list({ offset, limit: TEMPLATE_BATCH, q: industryKey || searchKey, related: relatedKey || undefined })
+    carouselTemplatesApi.list({ library: 'personal', offset, limit: TEMPLATE_BATCH, q: industryKey || searchKey, related: relatedKey || undefined })
       .then(({ data }) => {
         if (!active) return
         const list = (data as { id: number; name: string; description: string; kind: 'carousel' | 'layout'; slide_count: number; platform_key: string; format_key: string; brand_kit_id: number | null; updated_at: string }[]).map(t => ({
@@ -648,9 +649,19 @@ export default function PostWorkspace({ onProjects, onLivePreview, templateRevis
       const single = { ...template, document: { ...template.document, pages: [template.document.pages[0]] } }
       if (!single.document.pages[0]) throw new Error('Template has no saved design.')
       const result = applyTemplateSlides(current.doc, single, 'replace', page.id)
-      dispatch({ type: 'commitDoc', doc: result.doc, activeSlideId: result.slideIds[0] })
-      setEditingTemplate({id:template.id,name:template.name,pageId:result.slideIds[0]})
-      onTemplateSelected?.({id:template.id,name:template.name})
+      if(template.professional){
+        // A published master is never edited in-place. Keep the user's document
+        // identity/workflow/kit but use the design's original canvas format.
+        const {platformVersions:_,...context}=result.doc.context as typeof result.doc.context & {platformVersions?:unknown}
+        const copy={...result.doc,context,format:template.document.format,variants:undefined,provenance:{origin:'template' as const,templateId:String(template.id)}}
+        dispatch({type:'commitDoc',doc:copy,activeSlideId:result.slideIds[0]})
+        setEditingTemplate(null);onTemplateSelected?.(null)
+        setNotice('Professional design copied to your editable post. The published master is unchanged.')
+      }else{
+        dispatch({ type: 'commitDoc', doc: result.doc, activeSlideId: result.slideIds[0] })
+        setEditingTemplate({id:template.id,name:template.name,pageId:result.slideIds[0]})
+        onTemplateSelected?.({id:template.id,name:template.name})
+      }
       setTemplateActionError('')
       setMobilePanel(null)
     } catch (error) {
@@ -744,6 +755,7 @@ export default function PostWorkspace({ onProjects, onLivePreview, templateRevis
           {templateError && <p role="alert">{templateError}</p>}
           {templateActionError && <p role="alert">{templateActionError}</p>}
           {editingTemplate && <section style={{padding:8,border:'1px solid #98743c',borderRadius:8,display:'grid',gap:6}}><strong>Editing template</strong><input aria-label="Template name" value={editingTemplate.name} onChange={e=>setEditingTemplate({...editingTemplate,name:e.target.value})}/><button type="button" disabled={templateBusy||!editingTemplate.name.trim()||page.id!==editingTemplate.pageId} onClick={()=>void manageTemplate('save',editingTemplate.id,editingTemplate.name)}>Save changes</button><small>Use Save as Template in the top toolbar to create a separate copy.</small><button type="button" disabled={templateBusy} onClick={()=>void manageTemplate('delete',editingTemplate.id,editingTemplate.name)}>Delete template</button><button type="button" onClick={()=>{setEditingTemplate(null);onTemplateSelected?.(null)}}>Exit template editing</button></section>}
+          <ProfessionalLibrary onUse={id=>void applyTemplate(id)} preferred={s.kit?.kit.identity?.industry} singlePage disabled={templateBusy}/>
           <div className="sg-post-templates">
             {matches.map(t => <button type="button" key={t.id} aria-label={t.name} aria-pressed={page.name === t.name} onClick={() => applyExample(t.id)}>
               <SlideView doc={{ ...doc, format: starterFormat, pages: [t.page] }} pageId={t.page.id} style={{ height: '100%', aspectRatio: 'auto' }}/>

@@ -318,12 +318,23 @@ export const brandKitsApi = {
 }
 
 export const carouselTemplatesApi = {
-  list:      (params?: { offset?: number; limit?: number; q?: string; related?: string }) => api.get('/carousel-templates/', { params }),
+  list:      (params?: { offset?: number; limit?: number; q?: string; related?: string; library?: 'all'|'personal'|'professional'; profession?:string; industry?:string; purpose?:string; style?:string; collection?:string; prefer?:string; single_page?:boolean }) => api.get('/carousel-templates/', { params }),
   get:       (id: number)                                    => api.get(`/carousel-templates/${id}`),
   create:    (body: Record<string, unknown>)                 => api.post('/carousel-templates/', body),
   update:    (id: number, body: Record<string, unknown>)     => api.put(`/carousel-templates/${id}`, body),
   duplicate: (id: number)                                    => api.post(`/carousel-templates/${id}/duplicate`),
   delete:    (id: number)                                    => api.delete(`/carousel-templates/${id}`),
+}
+
+export const creativeCollectionsApi = {
+  capabilities: () => api.get('/creative-collections/capabilities'),
+  list: () => api.get('/creative-collections/'),
+  validate: (form: FormData, signal?: AbortSignal) => api.post('/creative-collections/validate', form, { signal, headers: { 'Content-Type': undefined }, onUploadProgress: undefined }),
+  import: (form: FormData, progress: (percent:number)=>void) => api.post('/creative-collections/import', form, { headers: { 'Content-Type': undefined }, onUploadProgress:e=>{if(e.total)progress(Math.round(100*e.loaded/e.total))} }),
+  edit: (id:number, body:Record<string,unknown>) => api.patch(`/creative-collections/${id}`, body),
+  status: (id:number, action:'publish'|'archive') => api.post(`/creative-collections/${id}/status`, {action,confirm:true}),
+  template: (id:number, templateId:number) => api.get(`/creative-collections/${id}/templates/${templateId}`),
+  export: (id:number) => api.get<Blob>(`/creative-collections/${id}/export`, { responseType:'blob' }),
 }
 
 export const uploadApi = {

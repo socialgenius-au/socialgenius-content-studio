@@ -21,6 +21,8 @@ from jose import JWTError, jwt
 from app.config import settings
 
 MEDIA_TYPE = "media"
+DRAFT_MEDIA = "social-genius-professional-draft"
+PUBLISHED_MEDIA = "social-genius-professional"
 QUERY_KEY = "mt"
 _UPLOAD_PATH = re.compile(r"^/uploads/(\d+)/([^/]+)$")
 # Keys that hold what a person typed: never rewritten, even if the text happens to look like a media URL.
@@ -62,6 +64,21 @@ def staff_email_allowed(email: str) -> bool:
     return email.lower() in {v.strip().lower() for v in os.getenv("SG_SHARED_TEMPLATE_STAFF_EMAILS", "").split(",") if v.strip()}
 
 
+def professional_admin(user) -> bool:
+    return bool(user and user.is_active and user.role == "admin" and staff_email_allowed(user.email))
+
+
+def allowed_shared_media(user) -> set[str]:
+    if not user or not user.is_active:
+        return set()
+    allowed = {PUBLISHED_MEDIA}
+    if staff_email_allowed(user.email):
+        allowed.add("social-genius")
+    if professional_admin(user):
+        allowed.add(DRAFT_MEDIA)
+    return allowed
+
+
 async def shared_media_allowed(uid: int, owner: int, filename: str) -> bool:
     from sqlalchemy import select
     from app.database import AsyncSessionLocal
@@ -69,9 +86,10 @@ async def shared_media_allowed(uid: int, owner: int, filename: str) -> bool:
     from app.models.asset import Asset
     async with AsyncSessionLocal() as db:
         user = await db.get(User, uid)
-        if not user or not user.is_active or not staff_email_allowed(user.email):
+        markers = allowed_shared_media(user)
+        if not markers:
             return False
-        return (await db.execute(select(Asset.id).where(Asset.user_id == owner, Asset.stored_filename == filename, Asset.shared_workspace == "social-genius").limit(1))).scalar_one_or_none() is not None
+        return (await db.execute(select(Asset.id).where(Asset.user_id == owner, Asset.stored_filename == filename, Asset.shared_workspace.in_(markers)).limit(1))).scalar_one_or_none() is not None
 
 
 class MediaAuthMiddleware:

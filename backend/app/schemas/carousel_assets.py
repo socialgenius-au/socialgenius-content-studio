@@ -67,6 +67,7 @@ class TemplateSummary(BaseModel):
     platform_key: str
     format_key: str
     brand_kit_id: int | None = None
+    professional: dict | None = None
     created_at: datetime
     updated_at: datetime
 

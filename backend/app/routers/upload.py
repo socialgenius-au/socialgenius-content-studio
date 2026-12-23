@@ -1,8 +1,6 @@
 import mimetypes
-import uuid
 from pathlib import Path
 
-import aiofiles
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -12,6 +10,7 @@ from app.deps import current_user
 from app.models.asset import Asset
 from app.models.user import User
 from app.schemas.asset import AssetResponse
+from app.services.media_storage import stage_uploaded_asset
 
 router = APIRouter()
 
@@ -72,31 +71,14 @@ async def upload_file(
     if size > settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024:
         raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="File exceeds size limit")
 
-    user_dir = Path(settings.UPLOAD_DIR) / str(user.id)
-    user_dir.mkdir(parents=True, exist_ok=True)
-
-    stored_name = f"{uuid.uuid4().hex}.{ext}"
-    file_path = user_dir / stored_name
-
-    async with aiofiles.open(file_path, "wb") as f:
-        await f.write(content)
-
     mime = file.content_type or mimetypes.guess_type(file.filename or "")[0] or "application/octet-stream"
     file_type = _classify(mime)
-
-    asset = Asset(
-        job_id=job_id,
-        user_id=user.id,
-        original_filename=file.filename or stored_name,
-        stored_filename=stored_name,
-        file_path=str(file_path),
-        file_type=file_type,
-        mime_type=mime,
-        file_size=size,
-    )
-    db.add(asset)
+    # Collection imports use the same storage/Asset Library primitive but
+    # commit all their templates and assets together.
+    asset = await stage_uploaded_asset(db, user.id, file.filename or f"upload.{ext}", content, mime, file_type, job_id=job_id)
     await db.commit()
     await db.refresh(asset)
+    file_path = asset.file_path
 
     # Auto-generate thumbnail for video uploads
     if file_type == "video":

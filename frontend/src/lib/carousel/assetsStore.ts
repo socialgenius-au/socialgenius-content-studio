@@ -6,7 +6,7 @@ import type { BrandKit, BrandKitData, BrandKitSummary } from './brandKit'
 import { absoluteUploadUrl, emptyKit } from './brandKit'
 import { CarouselServerError, toServerError } from './serverStore'
 import { stripTokens } from './storage'
-import type { Template, TemplateSummary } from './templates'
+import type { Template, TemplateSummary, ProfessionalMetadata } from './templates'
 
 export interface UploadedFont { assetId: number; url: string; filename: string; familyGuess: string }
 
@@ -48,8 +48,8 @@ export function createHttpBrandKitStore(api: { list(): Promise<{ data: unknown }
   }
 }
 
-interface WireTemplate { id: number; name: string; description: string; kind: 'carousel' | 'layout'; slide_count: number; platform_key: string; format_key: string; brand_kit_id: number | null; updated_at: string; document?: unknown }
-const summaryFrom = (w: WireTemplate): TemplateSummary => ({ id: w.id, name: w.name, description: w.description, kind: w.kind, slideCount: w.slide_count, platformKey: w.platform_key, formatKey: w.format_key, brandKitId: w.brand_kit_id, updatedAt: w.updated_at })
+export interface WireTemplate { professional?: ProfessionalMetadata | null; id: number; name: string; description: string; kind: 'carousel' | 'layout'; slide_count: number; platform_key: string; format_key: string; brand_kit_id: number | null; updated_at: string; document?: unknown }
+export const summaryFrom = (w: WireTemplate): TemplateSummary => ({ professional:w.professional, id: w.id, name: w.name, description: w.description, kind: w.kind, slideCount: w.slide_count, platformKey: w.platform_key, formatKey: w.format_key, brandKitId: w.brand_kit_id, updatedAt: w.updated_at })
 function templateFrom(w: WireTemplate): Template {
   const parsed = parsePostDocument(JSON.stringify(w.document))
   if (!parsed.ok) throw new CarouselServerError('invalid', `The saved template is damaged and could not be opened: ${parsed.errors.slice(0, 3).join('; ')}`, { details: parsed.errors })

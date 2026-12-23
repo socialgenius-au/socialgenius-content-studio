@@ -39,3 +39,31 @@ def missing_file_message(original_filename: str | None) -> str:
     name = f"'{original_filename}'" if original_filename else "this file"
     return (f"The uploaded file {name} is no longer on the server (it was stored before persistent storage was set up, or it was removed). "
             "Nothing was replaced or recreated. Upload the file again, then use the new copy.")
+
+
+async def stage_uploaded_asset(db, user_id: int, filename: str, content: bytes, mime: str, file_type: str,
+                               *, job_id: int | None = None, shared_workspace: str | None = None,
+                               professional_meta: dict | None = None):
+    """The same Asset row and owner-folder storage as ordinary uploads, without
+    a commit. The caller owns the transaction and removes newly staged files on
+    failure. UUID names never overwrite an existing customer file."""
+    import uuid
+    import aiofiles
+    from app.models.asset import Asset
+    ext = Path(filename).suffix.lower()
+    user_dir = Path(settings.UPLOAD_DIR) / str(user_id)
+    user_dir.mkdir(parents=True, exist_ok=True)
+    stored = f"{uuid.uuid4().hex}{ext}"
+    path = user_dir / stored
+    try:
+        async with aiofiles.open(path, "xb") as f:
+            await f.write(content)
+        asset = Asset(job_id=job_id,user_id=user_id,original_filename=Path(filename).name,
+                      stored_filename=stored,file_path=str(path),file_type=file_type,
+                      mime_type=mime,file_size=len(content),shared_workspace=shared_workspace,
+                      professional_meta=professional_meta)
+        db.add(asset)
+        return asset
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise

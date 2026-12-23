@@ -115,7 +115,7 @@ function Editor({ server, brandStore, onCreate, onOpen }: { brandStore:BrandKitS
   const openTemplateDialog = async () => {
     setTargets([]); setNameConflict([]); setShareMaster(false); setTemplateName(s.doc.title + ' Template'); setTemplateIndustries(''); setTemplateTags(''); setNotice(''); setDialog('template')
     try {
-      const { data } = await carouselTemplatesApi.list()
+      const { data } = await carouselTemplatesApi.list({library:"personal"})
       const collect = (label: string) => Array.from(new Set<string>((data as { description: string }[]).flatMap(t => (t.description.split(' | ').find(v => v.startsWith(label + ': '))?.slice(label.length + 2) ?? '').split(',').map(v => v.trim()).filter(Boolean)))).sort()
       setKnownIndustries(collect('Industries')); setKnownTags(collect('Tags'))
     } catch { setNotice('Existing classifications could not be loaded. You can still enter new ones.') }

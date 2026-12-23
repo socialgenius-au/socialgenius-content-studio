@@ -15,7 +15,7 @@ from __future__ import annotations
 import os
 
 from fastapi import APIRouter, Depends, HTTPException, Response, Query, status
-from sqlalchemy import select, case, or_, func, text
+from sqlalchemy import select, case, or_, and_, func, text, cast, String
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
@@ -23,11 +23,12 @@ from app.deps import current_user
 from app.models.brand_kit import BrandKit
 from app.models.asset import Asset
 from app.models.carousel_template import CarouselTemplate
+from app.models.creative_collection import CreativeCollection
 from app.models.user import User
 from app.routers.carousels import BodyLimitedRoute
 from app.schemas.carousel_assets import TemplateCreate, TemplateFull, TemplateSummary, TemplateUpdate
 from app.services.carousel_validation import CarouselValidationError, check_asset_ownership, extract_metadata, validate_document
-from app.services.media_access import create_media_token, rewrite_media_urls
+from app.services.media_access import create_media_token, rewrite_media_urls, DRAFT_MEDIA
 
 router = APIRouter(route_class=BodyLimitedRoute)
 
@@ -45,13 +46,14 @@ def _staff_emails() -> set[str]:
 
 
 def _visible(user: User):
-    # Explicit opt-in membership; never grant access merely because an account exists.
-    staff = _staff_emails()
-    own = CarouselTemplate.user_id == user.id
-    if user.email.lower() not in staff:
-        return own
-    # Only explicitly published, asset-independent masters are shared in this stage.
-    return or_(own, CarouselTemplate.workspace_id == "social-genius")
+    # Ordinary shared templates retain their existing staff-only scope.
+    # Only explicitly published professional collection versions are visible
+    # to customers; draft/archived masters use the admin management endpoint.
+    ordinary = CarouselTemplate.user_id == user.id
+    if user.email.lower() in _staff_emails():
+        ordinary = or_(ordinary, CarouselTemplate.workspace_id == "social-genius")
+    published = CarouselTemplate.creative_collection_id.in_(select(CreativeCollection.id).where(CreativeCollection.status == "published"))
+    return or_(and_(CarouselTemplate.creative_collection_id.is_(None), ordinary), published)
 
 
 async def _owned(db: AsyncSession, user: User, template_id: int) -> CarouselTemplate:
@@ -87,11 +89,36 @@ async def list_templates(
     limit: int | None = Query(None, ge=1, le=500),
     q: str | None = Query(None, max_length=120),
     related: str | None = Query(None, max_length=240),
+    library: str | None = Query(None, pattern="^(all|personal|professional)$"),
+    profession: str | None = Query(None, max_length=120),
+    industry: str | None = Query(None, max_length=120),
+    purpose: str | None = Query(None, max_length=80),
+    style: str | None = Query(None, max_length=120),
+    collection: str | None = Query(None, max_length=120),
+    prefer: str | None = Query(None, max_length=120),
+    single_page: bool = False,
 ):
     stmt = select(CarouselTemplate).where(_visible(user))
+    if library == "professional":
+        stmt = stmt.where(CarouselTemplate.creative_collection_id.is_not(None))
+    elif library == "personal":
+        stmt = stmt.where(CarouselTemplate.creative_collection_id.is_(None))
+    def meta(key):
+        return CarouselTemplate.professional[key].as_string()
+    if single_page:
+        stmt=stmt.where(CarouselTemplate.slide_count==1)
     if q and q.strip():
         term = q.strip()
-        stmt = stmt.where(CarouselTemplate.name.icontains(term, autoescape=True) | CarouselTemplate.description.icontains(term, autoescape=True))
+        stmt = stmt.where(CarouselTemplate.name.icontains(term, autoescape=True) | CarouselTemplate.description.icontains(term, autoescape=True) | meta("search_text").icontains(term, autoescape=True))
+    for val,key in ((profession,"professions"),(industry,"industry"),(style,"creative_style"),(collection,"collection_name")):
+        if val and val.strip():
+            field=cast(CarouselTemplate.professional[key],String) if key=="professions" else meta(key)
+            stmt=stmt.where(field.icontains(val.strip(),autoescape=True))
+    if purpose:
+        stmt=stmt.where(or_(meta("primary_purpose")==purpose,cast(CarouselTemplate.professional["supporting_purposes"],String).icontains(purpose,autoescape=True)))
+    if prefer and prefer.strip():
+        term=prefer.strip()
+        stmt=stmt.order_by(case((or_(meta("industry").icontains(term,autoescape=True),cast(CarouselTemplate.professional["professions"],String).icontains(term,autoescape=True)),1),else_=0).desc())
     if related and related.strip():
         terms = list(dict.fromkeys(t.strip().lower() for t in related.split(",") if t.strip()))[:12]
         if terms:
@@ -115,7 +142,7 @@ async def _name_matches(db: AsyncSession, user: User, name: str, exclude: int | 
 
 def _name_conflict(rows, user):
     raise HTTPException(status_code=409, detail={"code": "template_name_exists", "matches": [
-        {"id": r.id, "name": r.name, "replaceable": r.user_id == user.id and not r.workspace_id and not r.description.startswith("[SG_SHARED_MASTER] ")}
+        {"id": r.id, "name": r.name, "replaceable": r.user_id == user.id and r.creative_collection_id is None and not r.workspace_id and not r.description.startswith("[SG_SHARED_MASTER] ")}
         for r in rows
     ]})
 
@@ -140,8 +167,10 @@ async def create_template(body: TemplateCreate, db: AsyncSession = Depends(get_d
         if any(v in raw for v in ('brandlogo', 'brandmark', 'data:')):
             raise HTTPException(status_code=422, detail="Shared masters cannot contain private brand references")
         if assets:
+            if (await db.execute(select(Asset.id).where(Asset.id.in_(assets), Asset.shared_workspace == DRAFT_MEDIA).limit(1))).scalar_one_or_none() is not None:
+                raise HTTPException(status_code=422, detail="Publish the professional collection before sharing its draft media")
             from sqlalchemy import update
-            await db.execute(update(Asset).where(Asset.id.in_(assets), Asset.user_id == user.id).values(shared_workspace="social-genius"))
+            await db.execute(update(Asset).where(Asset.id.in_(assets), Asset.user_id == user.id, Asset.professional_meta.is_(None)).values(shared_workspace="social-genius"))
     row = CarouselTemplate(user_id=user.id, workspace_id="social-genius" if body.shared or body.description.startswith("[SG_SHARED_MASTER] ") else None, created_by=user.username, modified_by=user.username, name=body.name.strip(), description=body.description.strip(), kind=body.kind, brand_kit_id=body.brand_kit_id, template_json=doc)
     _apply(row, doc)
     db.add(row)
@@ -161,7 +190,7 @@ async def get_template(template_id: int, db: AsyncSession = Depends(get_db), use
 @router.put("/{template_id}", response_model=TemplateFull)
 async def update_template(template_id: int, body: TemplateUpdate, db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
     row = await _owned(db, user, template_id)
-    if row.workspace_id or row.description.startswith("[SG_SHARED_MASTER] ") or (body.description or "").startswith("[SG_SHARED_MASTER] "):
+    if row.creative_collection_id is not None or row.workspace_id or row.description.startswith("[SG_SHARED_MASTER] ") or (body.description or "").startswith("[SG_SHARED_MASTER] "):
         raise HTTPException(status_code=422, detail="Save a new shared master instead of editing a published master")
     await _kit_must_be_mine(db, user, body.brand_kit_id)
     if body.name is not None and " ".join(body.name.split()).casefold() != " ".join(row.name.split()).casefold():
@@ -210,6 +239,8 @@ async def duplicate_template(template_id: int, db: AsyncSession = Depends(get_db
 @router.delete("/{template_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_template(template_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
     row = await _owned(db, user, template_id)
+    if row.creative_collection_id is not None:
+        raise HTTPException(status_code=409, detail="Archive a professional collection through its administration interface; masters cannot be deleted")
     await db.delete(row)
     await db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

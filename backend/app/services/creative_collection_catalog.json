@@ -1,0 +1,1246 @@
+{
+  "fonts": {
+    "Albert Sans": [
+      {
+        "weight": 100,
+        "style": "italic"
+      },
+      {
+        "weight": 100,
+        "style": "normal"
+      },
+      {
+        "weight": 200,
+        "style": "italic"
+      },
+      {
+        "weight": 200,
+        "style": "normal"
+      },
+      {
+        "weight": 300,
+        "style": "italic"
+      },
+      {
+        "weight": 300,
+        "style": "normal"
+      },
+      {
+        "weight": 400,
+        "style": "italic"
+      },
+      {
+        "weight": 400,
+        "style": "normal"
+      },
+      {
+        "weight": 500,
+        "style": "italic"
+      },
+      {
+        "weight": 500,
+        "style": "normal"
+      },
+      {
+        "weight": 600,
+        "style": "italic"
+      },
+      {
+        "weight": 600,
+        "style": "normal"
+      },
+      {
+        "weight": 700,
+        "style": "italic"
+      },
+      {
+        "weight": 700,
+        "style": "normal"
+      },
+      {
+        "weight": 800,
+        "style": "italic"
+      },
+      {
+        "weight": 800,
+        "style": "normal"
+      },
+      {
+        "weight": 900,
+        "style": "italic"
+      },
+      {
+        "weight": 900,
+        "style": "normal"
+      }
+    ],
+    "Allura": [
+      {
+        "weight": 400,
+        "style": "normal"
+      }
+    ],
+    "Archivo Black": [
+      {
+        "weight": 400,
+        "style": "normal"
+      }
+    ],
+    "Baskervville": [
+      {
+        "weight": 400,
+        "style": "italic"
+      },
+      {
+        "weight": 400,
+        "style": "normal"
+      },
+      {
+        "weight": 500,
+        "style": "italic"
+      },
+      {
+        "weight": 500,
+        "style": "normal"
+      },
+      {
+        "weight": 600,
+        "style": "italic"
+      },
+      {
+        "weight": 600,
+        "style": "normal"
+      },
+      {
+        "weight": 700,
+        "style": "italic"
+      },
+      {
+        "weight": 700,
+        "style": "normal"
+      }
+    ],
+    "Bebas Neue": [
+      {
+        "weight": 400,
+        "style": "normal"
+      }
+    ],
+    "Bodoni Moda": [
+      {
+        "weight": 400,
+        "style": "italic"
+      },
+      {
+        "weight": 400,
+        "style": "normal"
+      },
+      {
+        "weight": 500,
+        "style": "italic"
+      },
+      {
+        "weight": 500,
+        "style": "normal"
+      },
+      {
+        "weight": 600,
+        "style": "italic"
+      },
+      {
+        "weight": 600,
+        "style": "normal"
+      },
+      {
+        "weight": 700,
+        "style": "italic"
+      },
+      {
+        "weight": 700,
+        "style": "normal"
+      },
+      {
+        "weight": 800,
+        "style": "italic"
+      },
+      {
+        "weight": 800,
+        "style": "normal"
+      },
+      {
+        "weight": 900,
+        "style": "italic"
+      },
+      {
+        "weight": 900,
+        "style": "normal"
+      }
+    ],
+    "Bona Nova": [
+      {
+        "weight": 400,
+        "style": "italic"
+      },
+      {
+        "weight": 400,
+        "style": "normal"
+      },
+      {
+        "weight": 700,
+        "style": "normal"
+      }
+    ],
+    "Bricolage Grotesque": [
+      {
+        "weight": 200,
+        "style": "normal"
+      },
+      {
+        "weight": 300,
+        "style": "normal"
+      },
+      {
+        "weight": 400,
+        "style": "normal"
+      },
+      {
+        "weight": 500,
+        "style": "normal"
+      },
+      {
+        "weight": 600,
+        "style": "normal"
+      },
+      {
+        "weight": 700,
+        "style": "normal"
+      },
+      {
+        "weight": 800,
+        "style": "normal"
+      }
+    ],
+    "Cinzel Decorative": [
+      {
+        "weight": 400,
+        "style": "normal"
+      },
+      {
+        "weight": 700,
+        "style": "normal"
+      },
+      {
+        "weight": 900,
+        "style": "normal"
+      }
+    ],
+    "Cormorant Garamond": [
+      {
+        "weight": 300,
+        "style": "italic"
+      },
+      {
+        "weight": 300,
+        "style": "normal"
+      },
+      {
+        "weight": 400,
+        "style": "italic"
+      },
+      {
+        "weight": 400,
+        "style": "normal"
+      },
+      {
+        "weight": 500,
+        "style": "italic"
+      },
+      {
+        "weight": 500,
+        "style": "normal"
+      },
+      {
+        "weight": 600,
+        "style": "italic"
+      },
+      {
+        "weight": 600,
+        "style": "normal"
+      },
+      {
+        "weight": 700,
+        "style": "italic"
+      },
+      {
+        "weight": 700,
+        "style": "normal"
+      }
+    ],
+    "DM Serif Display": [
+      {
+        "weight": 400,
+        "style": "italic"
+      },
+      {
+        "weight": 400,
+        "style": "normal"
+      }
+    ],
+    "Forum": [
+      {
+        "weight": 400,
+        "style": "normal"
+      }
+    ],
+    "Fraunces": [
+      {
+        "weight": 100,
+        "style": "italic"
+      },
+      {
+        "weight": 100,
+        "style": "normal"
+      },
+      {
+        "weight": 200,
+        "style": "italic"
+      },
+      {
+        "weight": 200,
+        "style": "normal"
+      },
+      {
+        "weight": 300,
+        "style": "italic"
+      },
+      {
+        "weight": 300,
+        "style": "normal"
+      },
+      {
+        "weight": 400,
+        "style": "italic"
+      },
+      {
+        "weight": 400,
+        "style": "normal"
+      },
+      {
+        "weight": 500,
+        "style": "italic"
+      },
+      {
+        "weight": 500,
+        "style": "normal"
+      },
+      {
+        "weight": 600,
+        "style": "italic"
+      },
+      {
+        "weight": 600,
+        "style": "normal"
+      },
+      {
+        "weight": 700,
+        "style": "italic"
+      },
+      {
+        "weight": 700,
+        "style": "normal"
+      },
+      {
+        "weight": 800,
+        "style": "italic"
+      },
+      {
+        "weight": 800,
+        "style": "normal"
+      },
+      {
+        "weight": 900,
+        "style": "italic"
+      },
+      {
+        "weight": 900,
+        "style": "normal"
+      }
+    ],
+    "GFS Didot": [
+      {
+        "weight": 400,
+        "style": "normal"
+      }
+    ],
+    "Gloock": [
+      {
+        "weight": 400,
+        "style": "normal"
+      }
+    ],
+    "Great Vibes": [
+      {
+        "weight": 400,
+        "style": "normal"
+      }
+    ],
+    "Instrument Serif": [
+      {
+        "weight": 400,
+        "style": "italic"
+      },
+      {
+        "weight": 400,
+        "style": "normal"
+      }
+    ],
+    "Italiana": [
+      {
+        "weight": 400,
+        "style": "normal"
+      }
+    ],
+    "Jost": [
+      {
+        "weight": 100,
+        "style": "italic"
+      },
+      {
+        "weight": 100,
+        "style": "normal"
+      },
+      {
+        "weight": 200,
+        "style": "italic"
+      },
+      {
+        "weight": 200,
+        "style": "normal"
+      },
+      {
+        "weight": 300,
+        "style": "italic"
+      },
+      {
+        "weight": 300,
+        "style": "normal"
+      },
+      {
+        "weight": 400,
+        "style": "italic"
+      },
+      {
+        "weight": 400,
+        "style": "normal"
+      },
+      {
+        "weight": 500,
+        "style": "italic"
+      },
+      {
+        "weight": 500,
+        "style": "normal"
+      },
+      {
+        "weight": 600,
+        "style": "italic"
+      },
+      {
+        "weight": 600,
+        "style": "normal"
+      },
+      {
+        "weight": 700,
+        "style": "italic"
+      },
+      {
+        "weight": 700,
+        "style": "normal"
+      },
+      {
+        "weight": 800,
+        "style": "italic"
+      },
+      {
+        "weight": 800,
+        "style": "normal"
+      },
+      {
+        "weight": 900,
+        "style": "italic"
+      },
+      {
+        "weight": 900,
+        "style": "normal"
+      }
+    ],
+    "Julius Sans One": [
+      {
+        "weight": 400,
+        "style": "normal"
+      }
+    ],
+    "League Spartan": [
+      {
+        "weight": 100,
+        "style": "normal"
+      },
+      {
+        "weight": 200,
+        "style": "normal"
+      },
+      {
+        "weight": 300,
+        "style": "normal"
+      },
+      {
+        "weight": 400,
+        "style": "normal"
+      },
+      {
+        "weight": 500,
+        "style": "normal"
+      },
+      {
+        "weight": 600,
+        "style": "normal"
+      },
+      {
+        "weight": 700,
+        "style": "normal"
+      },
+      {
+        "weight": 800,
+        "style": "normal"
+      },
+      {
+        "weight": 900,
+        "style": "normal"
+      }
+    ],
+    "Manrope": [
+      {
+        "weight": 200,
+        "style": "normal"
+      },
+      {
+        "weight": 300,
+        "style": "normal"
+      },
+      {
+        "weight": 400,
+        "style": "normal"
+      },
+      {
+        "weight": 500,
+        "style": "normal"
+      },
+      {
+        "weight": 600,
+        "style": "normal"
+      },
+      {
+        "weight": 700,
+        "style": "normal"
+      },
+      {
+        "weight": 800,
+        "style": "normal"
+      }
+    ],
+    "Marcellus": [
+      {
+        "weight": 400,
+        "style": "normal"
+      }
+    ],
+    "Montserrat": [
+      {
+        "weight": 100,
+        "style": "italic"
+      },
+      {
+        "weight": 100,
+        "style": "normal"
+      },
+      {
+        "weight": 200,
+        "style": "italic"
+      },
+      {
+        "weight": 200,
+        "style": "normal"
+      },
+      {
+        "weight": 300,
+        "style": "italic"
+      },
+      {
+        "weight": 300,
+        "style": "normal"
+      },
+      {
+        "weight": 400,
+        "style": "italic"
+      },
+      {
+        "weight": 400,
+        "style": "normal"
+      },
+      {
+        "weight": 500,
+        "style": "italic"
+      },
+      {
+        "weight": 500,
+        "style": "normal"
+      },
+      {
+        "weight": 600,
+        "style": "italic"
+      },
+      {
+        "weight": 600,
+        "style": "normal"
+      },
+      {
+        "weight": 700,
+        "style": "italic"
+      },
+      {
+        "weight": 700,
+        "style": "normal"
+      },
+      {
+        "weight": 800,
+        "style": "italic"
+      },
+      {
+        "weight": 800,
+        "style": "normal"
+      },
+      {
+        "weight": 900,
+        "style": "italic"
+      },
+      {
+        "weight": 900,
+        "style": "normal"
+      }
+    ],
+    "Mrs Saint Delafield": [
+      {
+        "weight": 400,
+        "style": "normal"
+      }
+    ],
+    "Ms Madi": [
+      {
+        "weight": 400,
+        "style": "normal"
+      }
+    ],
+    "Oswald": [
+      {
+        "weight": 200,
+        "style": "normal"
+      },
+      {
+        "weight": 300,
+        "style": "normal"
+      },
+      {
+        "weight": 400,
+        "style": "normal"
+      },
+      {
+        "weight": 500,
+        "style": "normal"
+      },
+      {
+        "weight": 600,
+        "style": "normal"
+      },
+      {
+        "weight": 700,
+        "style": "normal"
+      }
+    ],
+    "Outfit": [
+      {
+        "weight": 100,
+        "style": "normal"
+      },
+      {
+        "weight": 200,
+        "style": "normal"
+      },
+      {
+        "weight": 300,
+        "style": "normal"
+      },
+      {
+        "weight": 400,
+        "style": "normal"
+      },
+      {
+        "weight": 500,
+        "style": "normal"
+      },
+      {
+        "weight": 600,
+        "style": "normal"
+      },
+      {
+        "weight": 700,
+        "style": "normal"
+      },
+      {
+        "weight": 800,
+        "style": "normal"
+      },
+      {
+        "weight": 900,
+        "style": "normal"
+      }
+    ],
+    "Pinyon Script": [
+      {
+        "weight": 400,
+        "style": "normal"
+      }
+    ],
+    "Playfair Display": [
+      {
+        "weight": 400,
+        "style": "italic"
+      },
+      {
+        "weight": 400,
+        "style": "normal"
+      },
+      {
+        "weight": 500,
+        "style": "italic"
+      },
+      {
+        "weight": 500,
+        "style": "normal"
+      },
+      {
+        "weight": 600,
+        "style": "italic"
+      },
+      {
+        "weight": 600,
+        "style": "normal"
+      },
+      {
+        "weight": 700,
+        "style": "italic"
+      },
+      {
+        "weight": 700,
+        "style": "normal"
+      },
+      {
+        "weight": 800,
+        "style": "italic"
+      },
+      {
+        "weight": 800,
+        "style": "normal"
+      },
+      {
+        "weight": 900,
+        "style": "italic"
+      },
+      {
+        "weight": 900,
+        "style": "normal"
+      }
+    ],
+    "Poiret One": [
+      {
+        "weight": 400,
+        "style": "normal"
+      }
+    ],
+    "Prata": [
+      {
+        "weight": 400,
+        "style": "normal"
+      }
+    ],
+    "Raleway": [
+      {
+        "weight": 100,
+        "style": "italic"
+      },
+      {
+        "weight": 100,
+        "style": "normal"
+      },
+      {
+        "weight": 200,
+        "style": "italic"
+      },
+      {
+        "weight": 200,
+        "style": "normal"
+      },
+      {
+        "weight": 300,
+        "style": "italic"
+      },
+      {
+        "weight": 300,
+        "style": "normal"
+      },
+      {
+        "weight": 400,
+        "style": "italic"
+      },
+      {
+        "weight": 400,
+        "style": "normal"
+      },
+      {
+        "weight": 500,
+        "style": "italic"
+      },
+      {
+        "weight": 500,
+        "style": "normal"
+      },
+      {
+        "weight": 600,
+        "style": "italic"
+      },
+      {
+        "weight": 600,
+        "style": "normal"
+      },
+      {
+        "weight": 700,
+        "style": "italic"
+      },
+      {
+        "weight": 700,
+        "style": "normal"
+      },
+      {
+        "weight": 800,
+        "style": "italic"
+      },
+      {
+        "weight": 800,
+        "style": "normal"
+      },
+      {
+        "weight": 900,
+        "style": "italic"
+      },
+      {
+        "weight": 900,
+        "style": "normal"
+      }
+    ],
+    "Rye": [
+      {
+        "weight": 400,
+        "style": "normal"
+      }
+    ],
+    "Sora": [
+      {
+        "weight": 100,
+        "style": "normal"
+      },
+      {
+        "weight": 200,
+        "style": "normal"
+      },
+      {
+        "weight": 300,
+        "style": "normal"
+      },
+      {
+        "weight": 400,
+        "style": "normal"
+      },
+      {
+        "weight": 500,
+        "style": "normal"
+      },
+      {
+        "weight": 600,
+        "style": "normal"
+      },
+      {
+        "weight": 700,
+        "style": "normal"
+      },
+      {
+        "weight": 800,
+        "style": "normal"
+      }
+    ],
+    "Space Grotesk": [
+      {
+        "weight": 300,
+        "style": "normal"
+      },
+      {
+        "weight": 400,
+        "style": "normal"
+      },
+      {
+        "weight": 500,
+        "style": "normal"
+      },
+      {
+        "weight": 600,
+        "style": "normal"
+      },
+      {
+        "weight": 700,
+        "style": "normal"
+      }
+    ],
+    "Syne": [
+      {
+        "weight": 400,
+        "style": "normal"
+      },
+      {
+        "weight": 500,
+        "style": "normal"
+      },
+      {
+        "weight": 600,
+        "style": "normal"
+      },
+      {
+        "weight": 700,
+        "style": "normal"
+      },
+      {
+        "weight": 800,
+        "style": "normal"
+      }
+    ],
+    "The Nautigal": [
+      {
+        "weight": 400,
+        "style": "normal"
+      },
+      {
+        "weight": 700,
+        "style": "normal"
+      }
+    ],
+    "Unbounded": [
+      {
+        "weight": 200,
+        "style": "normal"
+      },
+      {
+        "weight": 300,
+        "style": "normal"
+      },
+      {
+        "weight": 400,
+        "style": "normal"
+      },
+      {
+        "weight": 500,
+        "style": "normal"
+      },
+      {
+        "weight": 600,
+        "style": "normal"
+      },
+      {
+        "weight": 700,
+        "style": "normal"
+      },
+      {
+        "weight": 800,
+        "style": "normal"
+      },
+      {
+        "weight": 900,
+        "style": "normal"
+      }
+    ],
+    "Unna": [
+      {
+        "weight": 400,
+        "style": "italic"
+      },
+      {
+        "weight": 400,
+        "style": "normal"
+      },
+      {
+        "weight": 700,
+        "style": "italic"
+      },
+      {
+        "weight": 700,
+        "style": "normal"
+      }
+    ],
+    "Urbanist": [
+      {
+        "weight": 100,
+        "style": "italic"
+      },
+      {
+        "weight": 100,
+        "style": "normal"
+      },
+      {
+        "weight": 200,
+        "style": "italic"
+      },
+      {
+        "weight": 200,
+        "style": "normal"
+      },
+      {
+        "weight": 300,
+        "style": "italic"
+      },
+      {
+        "weight": 300,
+        "style": "normal"
+      },
+      {
+        "weight": 400,
+        "style": "italic"
+      },
+      {
+        "weight": 400,
+        "style": "normal"
+      },
+      {
+        "weight": 500,
+        "style": "italic"
+      },
+      {
+        "weight": 500,
+        "style": "normal"
+      },
+      {
+        "weight": 600,
+        "style": "italic"
+      },
+      {
+        "weight": 600,
+        "style": "normal"
+      },
+      {
+        "weight": 700,
+        "style": "italic"
+      },
+      {
+        "weight": 700,
+        "style": "normal"
+      },
+      {
+        "weight": 800,
+        "style": "italic"
+      },
+      {
+        "weight": 800,
+        "style": "normal"
+      },
+      {
+        "weight": 900,
+        "style": "italic"
+      },
+      {
+        "weight": 900,
+        "style": "normal"
+      }
+    ],
+    "Waterfall": [
+      {
+        "weight": 400,
+        "style": "normal"
+      }
+    ],
+    "Yeseva One": [
+      {
+        "weight": 400,
+        "style": "normal"
+      }
+    ]
+  },
+  "formats": {
+    "instagram/reel_story": {
+      "ratio": "9:16",
+      "width": 1080,
+      "height": 1920
+    },
+    "instagram/feed_portrait": {
+      "ratio": "4:5",
+      "width": 1080,
+      "height": 1350
+    },
+    "instagram/square": {
+      "ratio": "1:1",
+      "width": 1080,
+      "height": 1080
+    },
+    "instagram/landscape": {
+      "ratio": "1.91:1",
+      "width": 1080,
+      "height": 566
+    },
+    "instagram/carousel": {
+      "ratio": "4:5",
+      "width": 1080,
+      "height": 1350
+    },
+    "facebook/reel_story": {
+      "ratio": "9:16",
+      "width": 1080,
+      "height": 1920
+    },
+    "facebook/feed_portrait": {
+      "ratio": "4:5",
+      "width": 1080,
+      "height": 1350
+    },
+    "facebook/square": {
+      "ratio": "1:1",
+      "width": 1080,
+      "height": 1080
+    },
+    "facebook/landscape": {
+      "ratio": "16:9",
+      "width": 1920,
+      "height": 1080
+    },
+    "facebook/link_post": {
+      "ratio": "1.91:1",
+      "width": 1200,
+      "height": 630
+    },
+    "tiktok/vertical": {
+      "ratio": "9:16",
+      "width": 1080,
+      "height": 1920
+    },
+    "youtube/standard": {
+      "ratio": "16:9",
+      "width": 1920,
+      "height": 1080
+    },
+    "youtube/square": {
+      "ratio": "1:1",
+      "width": 1080,
+      "height": 1080
+    },
+    "linkedin/landscape_video": {
+      "ratio": "16:9",
+      "width": 1920,
+      "height": 1080
+    },
+    "linkedin/portrait_video": {
+      "ratio": "4:5",
+      "width": 1080,
+      "height": 1350
+    },
+    "linkedin/square": {
+      "ratio": "1:1",
+      "width": 1080,
+      "height": 1080
+    },
+    "linkedin/link_post": {
+      "ratio": "1.91:1",
+      "width": 1200,
+      "height": 627
+    },
+    "pinterest/pin": {
+      "ratio": "2:3",
+      "width": 1000,
+      "height": 1500
+    },
+    "pinterest/square": {
+      "ratio": "1:1",
+      "width": 1000,
+      "height": 1000
+    },
+    "x/landscape": {
+      "ratio": "16:9",
+      "width": 1920,
+      "height": 1080
+    },
+    "x/square": {
+      "ratio": "1:1",
+      "width": 1080,
+      "height": 1080
+    },
+    "google_business/landscape": {
+      "ratio": "4:3",
+      "width": 1200,
+      "height": 900
+    },
+    "google_business/square": {
+      "ratio": "1:1",
+      "width": 1200,
+      "height": 1200
+    },
+    "website/full_hd_landscape": {
+      "ratio": "16:9",
+      "width": 1920,
+      "height": 1080
+    },
+    "website/hd_landscape": {
+      "ratio": "16:9",
+      "width": 1280,
+      "height": 720
+    },
+    "website/square": {
+      "ratio": "1:1",
+      "width": 1080,
+      "height": 1080
+    },
+    "website/vertical": {
+      "ratio": "9:16",
+      "width": 1080,
+      "height": 1920
+    },
+    "website/custom": {
+      "ratio": "CUSTOM",
+      "width": 1080,
+      "height": 1080
+    }
+  },
+  "roles": [
+    "primary_headline",
+    "secondary_headline",
+    "supporting_text",
+    "body_text",
+    "price",
+    "proof_point",
+    "legal_text",
+    "hero_image",
+    "product_image",
+    "brand_logo",
+    "primary_cta",
+    "secondary_cta",
+    "badge",
+    "decorative",
+    "background_graphic",
+    "other"
+  ],
+  "custom_size": {
+    "min": 100,
+    "max": 4096
+  }
+}

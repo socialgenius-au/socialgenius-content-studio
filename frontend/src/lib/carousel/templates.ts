@@ -5,7 +5,14 @@
 import type { PostDocument, PostPage } from '../postDocument'
 import { cloneElement, defaultId, touch, type OpContext } from './ops'
 
-export interface TemplateSummary { id: number; name: string; description: string; kind: 'carousel' | 'layout'; slideCount: number; platformKey: string; formatKey: string; brandKitId: number | null; updatedAt: string }
+export interface ProfessionalMetadata {
+ collection_id:string; collection_name:string; collection_version:number; template_id:string
+ industry:string; professions:string[]; primary_purpose:string; supporting_purposes:string[]
+ creative_style:string; layout_family:string; artistic_finish:string; typography_treatment:string; image_placement_mode:string
+ tags:string[]; creative_fingerprint:Record<string,string>; thumbnail_id:number; thumbnail_url:string
+ font_requirements:{family:string;weight:number;style:'normal'|'italic'}[]
+}
+export interface TemplateSummary { professional?: ProfessionalMetadata | null; id: number; name: string; description: string; kind: 'carousel' | 'layout'; slideCount: number; platformKey: string; formatKey: string; brandKitId: number | null; updatedAt: string }
 export interface Template extends TemplateSummary { document: PostDocument }
 
 const idOf = (ctx: OpContext | undefined, prefix: string) => (ctx?.newId ?? defaultId)(prefix)
@@ -13,7 +20,14 @@ const stamp = (ctx: OpContext | undefined) => (ctx?.now ?? (() => new Date()))()
 
 /** A copy of a slide with a new slide id and new ids on every element and group child. */
 function freshSlide(p: PostPage, ctx?: OpContext): PostPage {
-  return { ...JSON.parse(JSON.stringify(p)) as PostPage, id: idOf(ctx, 'slide'), elements: p.elements.map(e => cloneElement(e, ctx)) }
+  const copy = JSON.parse(JSON.stringify(p)) as PostPage
+  const elements=p.elements.map(e=>cloneElement(e,ctx)), ids=new Map<string,string>()
+  function remember(old:PostPage['elements'],fresh:PostPage['elements']){
+    old.forEach((e,i)=>{ids.set(e.id,fresh[i].id);if(e.type==='group'&&fresh[i].type==='group')remember(e.children,(fresh[i] as typeof e).children)})
+  }
+  remember(p.elements,elements)
+  return { ...copy, id: idOf(ctx, 'slide'), elements,
+    ...(copy.subjectLayers?{subjectLayers:copy.subjectLayers.map(layer=>({...layer,id:idOf(ctx,'subject'),afterElementId:layer.afterElementId===null?null:ids.get(layer.afterElementId)??null}))}:{}) }
 }
 
 /** The slides of `doc` (all of them, or the given ones, in document order) as a template document. */

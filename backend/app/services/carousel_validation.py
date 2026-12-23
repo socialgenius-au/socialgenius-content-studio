@@ -383,11 +383,12 @@ async def check_asset_ownership(db: AsyncSession, user_id: int, asset_ids: set[i
     if not asset_ids:
         return
     from app.models.user import User
-    from app.services.media_access import staff_email_allowed
+    from app.services.media_access import allowed_shared_media
     user = await db.get(User, user_id)
     access = Asset.user_id == user_id
-    if user and user.is_active and staff_email_allowed(user.email):
-        access = access | (Asset.shared_workspace == "social-genius")
+    markers = allowed_shared_media(user)
+    if markers:
+        access = access | Asset.shared_workspace.in_(markers)
     rows = (await db.execute(select(Asset.id).where(Asset.id.in_(asset_ids), access))).scalars().all()
     missing = sorted(asset_ids - set(rows))
     if missing:

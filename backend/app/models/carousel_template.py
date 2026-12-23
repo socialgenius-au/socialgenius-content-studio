@@ -29,6 +29,8 @@ class CarouselTemplate(Base):
     platform_key: Mapped[str] = mapped_column(String(64), nullable=False, default="")
     format_key: Mapped[str] = mapped_column(String(64), nullable=False, default="")
     brand_kit_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    creative_collection_id: Mapped[int | None] = mapped_column(ForeignKey("creative_collections.id", ondelete="RESTRICT"), nullable=True)
+    professional: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     template_json: Mapped[dict] = mapped_column(JSON, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())

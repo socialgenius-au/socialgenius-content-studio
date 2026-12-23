@@ -1,9 +1,11 @@
 import { useState } from 'react'
+import ProfessionalLibrary from '../../../components/common-design/ProfessionalLibrary'
 import { Copy, Pencil, Trash2 } from 'lucide-react'
 import type { InsertMode, TemplateSummary } from '../../../lib/carousel/templates'
 
 export interface TemplatesPanelProps {
   templates: TemplateSummary[] | null
+  preferredProfession?: string
   error?: string | null
   busy?: boolean
   message?: string | null
@@ -41,10 +43,11 @@ export default function TemplatesPanel(p: TemplatesPanelProps) {
         </div>
       </div>
 
+      <ProfessionalLibrary onUse={id=>p.onApply(id,'after')} preferred={p.preferredProfession} disabled={p.busy}/>
       {p.templates === null && !p.error && <p className="text-xs text-muted-foreground">Loading your templates…</p>}
       {p.templates !== null && p.templates.length === 0 && <p className="text-xs text-muted-foreground" data-testid="no-templates">No templates yet. Save a carousel or a slide above to reuse it.</p>}
       <ul className="space-y-2">
-        {(p.templates ?? []).map(t => (
+        {(p.templates ?? []).filter(t=>!t.professional).map(t => (
           <li key={t.id} className="space-y-1.5 rounded-md border border-border p-2 text-xs" data-testid="template-item" data-template-id={t.id}>
             {renaming === t.id ? (
               <form className="flex gap-1.5" onSubmit={e => { e.preventDefault(); if (renameTo.trim()) p.onRename(t.id, renameTo.trim()); setRenaming(null) }}>

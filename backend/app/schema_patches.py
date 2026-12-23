@@ -35,6 +35,10 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 # every statement here is a pure column/index addition, nothing here relaxes or removes anything.
 _ADDITIVE_PATCHES: list[str] = [
     "ALTER TABLE assets ADD COLUMN IF NOT EXISTS shared_workspace VARCHAR(64)",
+    "ALTER TABLE assets ADD COLUMN IF NOT EXISTS professional_meta JSON",
+    "ALTER TABLE carousel_templates ADD COLUMN IF NOT EXISTS creative_collection_id INTEGER REFERENCES creative_collections(id) ON DELETE RESTRICT",
+    "ALTER TABLE carousel_templates ADD COLUMN IF NOT EXISTS professional JSON",
+    "CREATE INDEX IF NOT EXISTS ix_carousel_templates_creative_collection ON carousel_templates (creative_collection_id)",
     "CREATE INDEX IF NOT EXISTS ix_assets_shared_workspace ON assets (shared_workspace)",
     "ALTER TABLE carousel_templates ADD COLUMN IF NOT EXISTS workspace_id VARCHAR(64)",
     "ALTER TABLE carousel_templates ADD COLUMN IF NOT EXISTS created_by VARCHAR(64)",

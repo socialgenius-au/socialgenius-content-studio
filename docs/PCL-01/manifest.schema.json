@@ -1,0 +1,353 @@
+{
+  "$defs": {
+    "AssetEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "path": {
+          "maxLength": 240,
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "provenance": {
+          "maxLength": 1500,
+          "minLength": 1,
+          "title": "Provenance",
+          "type": "string"
+        },
+        "usage_rights": {
+          "maxLength": 1500,
+          "minLength": 1,
+          "title": "Usage Rights",
+          "type": "string"
+        },
+        "shared_use_authorized": {
+          "const": true,
+          "title": "Shared Use Authorized",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "path",
+        "provenance",
+        "usage_rights",
+        "shared_use_authorized"
+      ],
+      "title": "AssetEntry",
+      "type": "object"
+    },
+    "Classification": {
+      "additionalProperties": false,
+      "properties": {
+        "primary_purpose": {
+          "enum": [
+            "identity_credibility",
+            "pain_points",
+            "solution_spotlight",
+            "education",
+            "services_products",
+            "value_benefits",
+            "expertise_workmanship",
+            "faq",
+            "call_to_action"
+          ],
+          "title": "Primary Purpose",
+          "type": "string"
+        },
+        "supporting_purposes": {
+          "items": {
+            "enum": [
+              "identity_credibility",
+              "pain_points",
+              "solution_spotlight",
+              "education",
+              "services_products",
+              "value_benefits",
+              "expertise_workmanship",
+              "faq",
+              "call_to_action"
+            ],
+            "type": "string"
+          },
+          "maxItems": 8,
+          "title": "Supporting Purposes",
+          "type": "array"
+        },
+        "industry": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Industry"
+        },
+        "professions": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 80,
+          "title": "Professions",
+          "type": "array"
+        },
+        "creative_style": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Creative Style",
+          "type": "string"
+        },
+        "layout_family": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Layout Family",
+          "type": "string"
+        },
+        "artistic_finish": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Artistic Finish",
+          "type": "string"
+        },
+        "typography_treatment": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Typography Treatment",
+          "type": "string"
+        },
+        "image_placement_mode": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Image Placement Mode",
+          "type": "string"
+        },
+        "tags": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 80,
+          "title": "Tags",
+          "type": "array"
+        },
+        "creative_fingerprint": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "maxProperties": 9,
+          "title": "Creative Fingerprint",
+          "type": "object"
+        }
+      },
+      "required": [
+        "primary_purpose",
+        "creative_style",
+        "layout_family",
+        "artistic_finish",
+        "typography_treatment",
+        "image_placement_mode"
+      ],
+      "title": "Classification",
+      "type": "object"
+    },
+    "FontRequirement": {
+      "additionalProperties": false,
+      "properties": {
+        "family": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Family",
+          "type": "string"
+        },
+        "weight": {
+          "maximum": 900,
+          "minimum": 100,
+          "title": "Weight",
+          "type": "integer"
+        },
+        "style": {
+          "default": "normal",
+          "enum": [
+            "normal",
+            "italic"
+          ],
+          "title": "Style",
+          "type": "string"
+        }
+      },
+      "required": [
+        "family",
+        "weight"
+      ],
+      "title": "FontRequirement",
+      "type": "object"
+    },
+    "TemplateEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "description": {
+          "default": "",
+          "maxLength": 500,
+          "title": "Description",
+          "type": "string"
+        },
+        "path": {
+          "maxLength": 240,
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "thumbnail": {
+          "anyOf": [
+            {
+              "maxLength": 240,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Thumbnail"
+        },
+        "platform_key": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Platform Key",
+          "type": "string"
+        },
+        "format_key": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Format Key",
+          "type": "string"
+        },
+        "classification": {
+          "$ref": "#/$defs/Classification"
+        },
+        "font_requirements": {
+          "items": {
+            "$ref": "#/$defs/FontRequirement"
+          },
+          "maxItems": 100,
+          "title": "Font Requirements",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "path",
+        "platform_key",
+        "format_key",
+        "classification"
+      ],
+      "title": "TemplateEntry",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "collection_id": {
+      "pattern": "^[A-Za-z0-9_-]{1,64}$",
+      "title": "Collection Id",
+      "type": "string"
+    },
+    "name": {
+      "maxLength": 120,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+    },
+    "description": {
+      "default": "",
+      "maxLength": 1000,
+      "title": "Description",
+      "type": "string"
+    },
+    "industry": {
+      "maxLength": 120,
+      "minLength": 1,
+      "title": "Industry",
+      "type": "string"
+    },
+    "professions": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 80,
+      "minItems": 1,
+      "title": "Professions",
+      "type": "array"
+    },
+    "version": {
+      "maximum": 2147483647,
+      "minimum": 1,
+      "title": "Version",
+      "type": "integer"
+    },
+    "creator": {
+      "maxLength": 120,
+      "minLength": 1,
+      "title": "Creator",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "assets": {
+      "items": {
+        "$ref": "#/$defs/AssetEntry"
+      },
+      "title": "Assets",
+      "type": "array"
+    },
+    "templates": {
+      "items": {
+        "$ref": "#/$defs/TemplateEntry"
+      },
+      "minItems": 1,
+      "title": "Templates",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "collection_id",
+    "name",
+    "industry",
+    "professions",
+    "version",
+    "creator",
+    "created_at",
+    "templates"
+  ],
+  "title": "Manifest",
+  "type": "object"
+}

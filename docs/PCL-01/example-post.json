@@ -1,0 +1,92 @@
+{
+  "kind": "post",
+  "schemaVersion": 1,
+  "id": "example-doc",
+  "title": "Package format example",
+  "revision": 0,
+  "format": {
+    "platformKey": "instagram",
+    "formatKey": "feed_portrait",
+    "width": 1080,
+    "height": 1350,
+    "ratio": "4:5"
+  },
+  "pages": [
+    {
+      "id": "example-page",
+      "name": "Editable example",
+      "background": {
+        "kind": "solid",
+        "color": "#F6F3EF"
+      },
+      "elements": [
+        {
+          "rotation": 0,
+          "opacity": 1,
+          "visible": true,
+          "locked": false,
+          "id": "example-image",
+          "name": "Example image",
+          "role": "hero_image",
+          "x": 0.08,
+          "y": 0.08,
+          "width": 0.84,
+          "height": 0.52,
+          "type": "image",
+          "source": {
+            "kind": "asset",
+            "url": "/pcl-assets/sample-swatch"
+          },
+          "fit": "contain",
+          "lockAspect": true
+        },
+        {
+          "rotation": 0,
+          "opacity": 1,
+          "visible": true,
+          "locked": false,
+          "id": "example-title",
+          "name": "Headline",
+          "role": "primary_headline",
+          "x": 0.08,
+          "y": 0.66,
+          "width": 0.84,
+          "height": "auto",
+          "type": "text",
+          "content": "Editable example",
+          "autoSize": "auto-height",
+          "style": {
+            "fontFamily": "Manrope",
+            "fontSize": 0.075,
+            "fontWeight": 600,
+            "lineHeight": 1.2,
+            "align": "left",
+            "color": "#182E30"
+          }
+        },
+        {
+          "rotation": 0,
+          "opacity": 1,
+          "visible": true,
+          "locked": false,
+          "id": "example-line",
+          "name": "Accent",
+          "role": "decorative",
+          "x": 0.08,
+          "y": 0.8,
+          "width": 0.24,
+          "height": 0.008,
+          "type": "shape",
+          "shape": "rect",
+          "fill": "#182E30"
+        }
+      ]
+    }
+  ],
+  "context": {},
+  "provenance": {
+    "origin": "imported"
+  },
+  "createdAt": "2026-12-23T00:00:00Z",
+  "updatedAt": "2026-12-23T00:00:00Z"
+}

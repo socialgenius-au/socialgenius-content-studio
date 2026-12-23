@@ -9,6 +9,7 @@ import type { BrandKitSummary } from '../../../lib/carousel/brandKit'
 import type { TemplateSummary } from '../../../lib/carousel/templates'
 import type { PostDocument } from '../../../lib/postDocument'
 import PlanPanel from './PlanPanel'
+import ProfessionalLibrary from '../../../components/common-design/ProfessionalLibrary'
 
 export interface StartScreenProps {
   items: ServerCarouselSummary[]
@@ -113,9 +114,10 @@ export default function StartScreen(p: StartScreenProps) {
             </form>
           ) : tab === 'template' ? (
             <div className="space-y-2" data-testid="template-start">
+              <ProfessionalLibrary onUse={id=>p.onUseTemplate?.(id)} disabled={p.busy}/>
               {p.templates === null || p.templates === undefined ? <p className="text-sm text-muted-foreground">Loading templates…</p> : null}
               {p.templates?.length === 0 && <p className="text-sm text-muted-foreground" data-testid="no-start-templates">No templates yet. Open a carousel, then use its Templates tab to save one.</p>}
-              <ul className="space-y-2">{(p.templates ?? []).map(t => (
+              <ul className="space-y-2">{(p.templates ?? []).filter(t=>!t.professional).map(t => (
                 <li key={t.id} className="flex items-center gap-2 rounded-md border border-border p-2" data-testid="start-template">
                   <div className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{t.name}</span><span className="block text-xs text-muted-foreground">{t.kind === 'layout' ? 'Layout' : 'Carousel'} · {t.slideCount} slide{t.slideCount === 1 ? '' : 's'}</span></div>
                   <button type="button" disabled={p.busy} className="inline-flex h-8 items-center rounded-md bg-primary px-3 text-xs font-semibold text-primary-foreground disabled:opacity-60" onClick={() => p.onUseTemplate?.(t.id)} aria-label={`Start a carousel from ${t.name}`} data-testid="use-template">Use</button>
