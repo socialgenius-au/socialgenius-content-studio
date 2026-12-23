@@ -11,6 +11,7 @@ import {
 } from '../artisticStyles'
 import { advanceDirectorSession, reconcileDirectorSession, selectPurpose, selectStyles, type DirectorSession } from '../directorSession'
 import { MATCH_LABELS, PURPOSE_PAGE_SIZE, purposeKind, purposeName, purposeOptions, recommendPurposes, visiblePurposeResults, type DirectorContext, type PurposeId } from '../communicationPurposes'
+import CreativeMixMatch from './CreativeMixMatch'
 import './ArtisticStyleSelection.css'
 
 export type { DirectorContext } from '../communicationPurposes'
@@ -149,7 +150,7 @@ export default function ArtisticStyleSelection({ brandStore, session, setSession
       } catch {
         if (active) {
           setDesigns(null)
-          setSession(prev => reconcileDirectorSession(prev,[]))
+          setSession(prev => ({...reconcileDirectorSession(prev,[]),creativeChoices:prev.creativeChoices,stage:prev.stage}))
           setError('The published Professional Creative Library could not be loaded.')
         }
       } finally { pending = false }
@@ -213,16 +214,7 @@ export default function ArtisticStyleSelection({ brandStore, session, setSession
   const helpPanel = help&&<DirectorHelp mode={session.stage==='styles'?'styles':'purpose'} context={session.context} brandStore={brandStore} designs={designs}
     onAcceptStyles={(styles,input)=>{setSession(prev=>selectStyles([...new Set([...prev.selectedStyles,...styles])],designs,{...prev,context:input}));setLimit(PAGE_SIZE);setHelp(false)}}
     onAcceptPurpose={(purpose,input)=>{choosePurpose(purpose,input);setHelp(false)}} onSaveContext={storeContext} onDismiss={()=>setHelp(false)}/>
-  if (session.stage==='complete' && session.selectedPurpose) return <div className="sg-aicd-complete" ref={root}>
-    <Check size={30}/><h3>Communication purpose selection saved</h3>
-    <p>Artistic styles: {selected.join(' · ')}</p>
-    <p>Communication purpose: <strong>{purposeName(session.selectedPurpose)}</strong></p>
-    <p>{session.matchingDesignRefs.length} matching editable designs · {session.shortlistedDesignRefs.length} shortlisted designs.</p>
-    {!session.shortlistedDesignRefs.length&&<p>No suitable design is shortlisted. Your choices are retained; you can go back and explore available alternatives.</p>}
-    <p>The AICD-03 pilot ends here. Your choices, business context and native design references are saved for this session. AICD-04 Mix &amp; Match is not yet available.</p>
-    <div className="sg-aicd-actions"><button type="button" onClick={()=>goBack('purpose')}><ChevronLeft size={16}/> Change communication purpose</button>
-      <button type="button" onClick={()=>goBack('styles')}>Change artistic styles</button></div>
-  </div>
+  if (session.stage==='mix'||session.stage==='complete') return <div ref={root}><CreativeMixMatch session={session} setSession={setSession} onPreview={onPreview} onRefresh={()=>setRefresh(n=>n+1)}/></div>
 
   if (session.stage==='purpose') {
     const shown = chosenPurpose ? visiblePurposeResults(chosenPurpose,session.exploreAlternatives,session.shortlistLimit) : []

@@ -93,7 +93,7 @@ describe('AICD-03 purpose classification, shortlist and session',()=>{
     const purpose=selectPurpose(stage2,'expertise_workmanship',published)
     expect(purpose.matchingDesignRefs).toEqual(published.filter(d=>[3,11].includes(d.ref.libraryTemplateId)).map(d=>d.ref))
     const completed=advanceDirectorSession(purpose,published)
-    expect(completed.stage).toBe('complete')
+    expect(completed.stage).toBe('mix')
     expect(completed.shortlistedDesignRefs).toEqual(purpose.shortlistedDesignRefs)
     expect(completed.context).toEqual(initial.context)
     expect(reconcileDirectorSession({...completed,stage:'purpose'},published)).toEqual(purpose)
@@ -115,7 +115,7 @@ describe('AICD-03 purpose classification, shortlist and session',()=>{
     expect(refreshed.shortlistedDesignRefs).toEqual([])
     const missing=reconcileDirectorSession(refreshed,[])
     expect(missing.selectedStyles).toEqual(selected);expect(missing.selectedPurpose).toBe('education')
-    expect(advanceDirectorSession(missing,[]).stage).toBe('complete')
+    expect(advanceDirectorSession(missing,[]).stage).toBe('mix')
   })
   it('accepts only accessible professional single-page list data and removes duplicate native identities',()=>{
     const a=original[0]

@@ -1,6 +1,8 @@
-// One account-scoped, in-memory AICD session, shared by the two pilot stages.
-import { ARTISTIC_STYLES, matchingDesigns, type ArtisticDesign, type ArtisticStyle, type DesignRef } from './artisticStyles'
+// One account-scoped, in-memory AICD session, shared by the pilot stages.
+import { ARTISTIC_STYLES, matchingDesigns, sameDesign, type ArtisticDesign, type ArtisticStyle, type DesignRef } from './artisticStyles'
 import { PURPOSE_PAGE_SIZE, rankPurposeDesigns, visiblePurposeResults, type DirectorContext, type PurposeId } from './communicationPurposes'
+
+import { completeCombination, emptyCreativeChoices, pruneCreativeChoices, type CreativeChoices, type CreativeResource } from './creativeMix'
 
 export interface DirectorSession {
   selectedStyles: ArtisticStyle[]
@@ -11,11 +13,12 @@ export interface DirectorSession {
   context: DirectorContext
   exploreAlternatives: boolean
   shortlistLimit: number
-  stage: 'styles' | 'purpose' | 'complete'
+  creativeChoices: CreativeChoices
+  stage: 'styles' | 'purpose' | 'mix' | 'complete'
 }
 export const emptyDirectorSession = (context: DirectorContext = {kit:null}): DirectorSession => ({
   selectedStyles:[],selectedPurpose:null,styleMatchingDesignRefs:[],matchingDesignRefs:[],shortlistedDesignRefs:[],
-  context,exploreAlternatives:false,shortlistLimit:PURPOSE_PAGE_SIZE,stage:'styles',
+  context,exploreAlternatives:false,shortlistLimit:PURPOSE_PAGE_SIZE,creativeChoices:emptyCreativeChoices(),stage:'styles',
 })
 
 /** Refresh against the server's current accessible publication list, retaining user choices even if no artwork qualifies. */
@@ -24,11 +27,13 @@ export function reconcileDirectorSession(session: DirectorSession, designs: Arti
   const styleMatchingDesignRefs = selectedStyles.length ? matchingDesigns(designs,selectedStyles).map(d=>d.ref) : []
   const results = session.selectedPurpose && selectedStyles.length
     ? rankPurposeDesigns(designs,selectedStyles,session.selectedPurpose,session.context) : null
+  const shortlistedDesignRefs=results ? visiblePurposeResults(results,session.exploreAlternatives,session.shortlistLimit).map(r=>r.design.ref) : []
+  const creativeChoices=pruneCreativeChoices(session.creativeChoices,shortlistedDesignRefs)
   return {
-    ...session,selectedStyles,styleMatchingDesignRefs,
+    ...session,selectedStyles,styleMatchingDesignRefs,creativeChoices,
     matchingDesignRefs:results ? results.matches.map(r=>r.design.ref) : styleMatchingDesignRefs,
-    shortlistedDesignRefs:results ? visiblePurposeResults(results,session.exploreAlternatives,session.shortlistLimit).map(r=>r.design.ref) : [],
-    stage:!selectedStyles.length ? 'styles' : session.stage === 'complete' && !session.selectedPurpose ? 'purpose' : session.stage,
+    shortlistedDesignRefs,
+    stage:!selectedStyles.length?'styles':(session.stage==='complete'||session.stage==='mix')&&!session.selectedPurpose?'purpose':session.stage==='complete'&&Object.values(creativeChoices).some(c=>!c?.ref)?'mix':session.stage,
   }
 }
 export const selectStyles = (styles: ArtisticStyle[], designs: ArtisticDesign[], session = emptyDirectorSession()): DirectorSession =>
@@ -39,6 +44,12 @@ export const selectPurpose = (session: DirectorSession, purpose: PurposeId, desi
 
 export function advanceDirectorSession(session: DirectorSession, designs: ArtisticDesign[]): DirectorSession {
   if (session.stage === 'styles' && session.selectedStyles.length) return reconcileDirectorSession({...session,stage:'purpose'},designs)
-  if (session.stage === 'purpose' && session.selectedStyles.length && session.selectedPurpose) return reconcileDirectorSession({...session,stage:'complete'},designs)
+  if (session.stage === 'purpose' && session.selectedStyles.length && session.selectedPurpose) return reconcileDirectorSession({...session,stage:'mix'},designs)
   return session
+}
+
+/** Save only a complete combination whose four native references are still shortlisted and available. */
+export function finishDirectorSession(session:DirectorSession,resources:CreativeResource[]):DirectorSession {
+  const shortlisted=resources.filter(r=>session.shortlistedDesignRefs.some(ref=>sameDesign(ref,r.ref)))
+  return session.stage==='mix'&&completeCombination(session.creativeChoices,shortlisted)?{...session,stage:'complete'}:session
 }

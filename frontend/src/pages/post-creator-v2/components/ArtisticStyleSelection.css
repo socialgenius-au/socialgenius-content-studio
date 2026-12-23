@@ -63,3 +63,23 @@
 .sg-aicd-alternatives { border:1px solid #66563d; border-radius:9px; padding:12px; margin:12px 0; }
 .sg-aicd-suggestions li > button { justify-self:start; }
 @media(max-width:760px) { .sg-aicd-purpose-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+.sg-aicd-mix-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:14px 0}
+.sg-aicd-mix-summary>button,.sg-aicd-mix-summary>div{display:flex!important;flex-direction:column;align-items:flex-start!important;gap:6px;text-align:left;padding:12px!important;background:#2d251b;border:1px solid #66563d;border-radius:9px;min-width:0}
+.sg-aicd-mix-summary>button[aria-pressed=true],.sg-aicd-mix-option>button[aria-pressed=true]{border-color:#edcb73;box-shadow:0 0 0 1px #edcb73}
+.sg-aicd-mix-summary span{font-size:.8rem;color:#d7c49d;overflow-wrap:anywhere}
+.sg-aicd-mix-option{display:flex;flex-direction:column;gap:7px;min-width:0}
+.sg-aicd-mix-option>button{width:100%;flex:1}
+.sg-aicd-mix-option>button:hover,.sg-aicd-mix-option>button:focus-visible{border-color:#edcb73;box-shadow:0 0 0 1px #b39354}
+.sg-aicd-mix-option-actions{display:flex;flex-direction:column;gap:5px}
+.sg-aicd-mix-font,.sg-aicd-mix-palette,.sg-aicd-mix-textcolors{display:flex;flex-direction:column;gap:12px;min-height:130px;padding:12px;background:#17120e;color:#f6e9ce;overflow:hidden}
+.sg-aicd-mix-font small{display:block;font:11px/1.4 system-ui;color:#c9b89d;overflow-wrap:anywhere;padding:5px 0 0}
+.sg-aicd-mix-palette small{overflow-wrap:anywhere;padding:0}
+.sg-aicd-mix-swatches{display:flex;flex-wrap:wrap;min-height:48px;border-radius:5px;overflow:hidden}
+.sg-aicd-mix-swatches>span{flex:1;min-width:23px;min-height:44px}
+.sg-aicd-mix-gradient{height:45px;border:1px solid #86765b;border-radius:4px}
+.sg-aicd-mix-textcolors>div{display:flex;align-items:center;gap:5px;font-size:.7rem;flex-wrap:wrap;text-transform:capitalize}
+.sg-aicd-mix-textcolors strong,.sg-aicd-mix-textcolors small{padding:0!important}
+.sg-aicd-mix-textcolors>div>span:nth-child(2){flex:1}
+.sg-aicd-mix-colorchip{width:18px;height:18px;border:1px solid #a59677;border-radius:3px;flex:none}
+.sg-aicd-mix-hover{font-size:.85rem;color:#edcb73!important}
+@media(max-width:760px){.sg-aicd-mix-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
