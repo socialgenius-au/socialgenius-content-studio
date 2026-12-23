@@ -1,5 +1,6 @@
 // AICD-03: use the existing professional classification and creative fingerprint.
 // No artwork inference, new library, generation, or paid AI calls.
+import type { PostBrief, PostReference } from './workflow'
 import type { BrandKit } from '../../lib/carousel/brandKit'
 import { ARTISTIC_STYLES, matchingDesigns, type ArtisticDesign, type ArtisticStyle } from './artisticStyles'
 
@@ -27,6 +28,10 @@ export interface DirectorContext {
   objective?: string
   audience?: string
   contentStrategy?: string
+  brief?: PostBrief
+  references?: PostReference[]
+  brandName?: string
+  calendar?: {entryId:string;strategyVersion:number;creationDate:string;publicationDate:string;projectId:string}
 }
 
 const normalize = (s: string | undefined) => (s ?? '').toLowerCase().replace(/&/g,' and ').replace(/[^a-z0-9]+/g,' ').trim()

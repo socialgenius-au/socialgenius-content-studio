@@ -20,6 +20,7 @@ interface Props {
   session: DirectorSession
   setSession: Dispatch<SetStateAction<DirectorSession>>
   onPreview: (doc: PostDocument) => void
+  onCreate: (doc: PostDocument) => Promise<void>
 }
 
 const templates = createHttpTemplateStore(carouselTemplatesApi)
@@ -122,7 +123,7 @@ function DirectorHelp({ mode, context, brandStore, designs, onAcceptStyles, onAc
   </section>
 }
 
-export default function ArtisticStyleSelection({ brandStore, session, setSession, onPreview }: Props) {
+export default function ArtisticStyleSelection({ brandStore, session, setSession, onPreview, onCreate }: Props) {
   const [designs, setDesigns] = useState<ArtisticDesign[] | null>(null)
   const [error, setError] = useState('')
   const [refresh, setRefresh] = useState(0)
@@ -214,7 +215,7 @@ export default function ArtisticStyleSelection({ brandStore, session, setSession
   const helpPanel = help&&<DirectorHelp mode={session.stage==='styles'?'styles':'purpose'} context={session.context} brandStore={brandStore} designs={designs}
     onAcceptStyles={(styles,input)=>{setSession(prev=>selectStyles([...new Set([...prev.selectedStyles,...styles])],designs,{...prev,context:input}));setLimit(PAGE_SIZE);setHelp(false)}}
     onAcceptPurpose={(purpose,input)=>{choosePurpose(purpose,input);setHelp(false)}} onSaveContext={storeContext} onDismiss={()=>setHelp(false)}/>
-  if (session.stage==='mix'||session.stage==='complete') return <div ref={root}><CreativeMixMatch session={session} setSession={setSession} onPreview={onPreview} onRefresh={()=>setRefresh(n=>n+1)}/></div>
+  if (session.stage==='mix'||session.stage==='complete') return <div ref={root}><CreativeMixMatch session={session} setSession={setSession} onPreview={onPreview} onCreate={onCreate} onRefresh={()=>setRefresh(n=>n+1)}/></div>
 
   if (session.stage==='purpose') {
     const shown = chosenPurpose ? visiblePurposeResults(chosenPurpose,session.exploreAlternatives,session.shortlistLimit) : []

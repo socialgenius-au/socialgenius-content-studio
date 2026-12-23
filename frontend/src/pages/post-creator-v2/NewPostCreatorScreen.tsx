@@ -82,7 +82,7 @@ function Wordmark() {
   return <a className="sg-new-post-brand" href={user?.role==='post_creator_client'?'/post-creator-v2':'/dashboard'}><img src={postBrandMark} alt=""/><span><strong>Social Genius</strong><small>The Positioning People</small></span></a>
 }
 
-function Editor({ server, brandStore, onCreate, onOpen, onCreativeDirector }: { brandStore:BrandKitStore;server: CarouselServer; onCreate: () => Promise<void>; onOpen: (id: string) => Promise<void>; onCreativeDirector: (context: DirectorContext) => void }) {
+function Editor({ server, brandStore, onCreate, onOpen, onCreativeDirector }: { brandStore:BrandKitStore;server: CarouselServer; onCreate: () => Promise<void>; onOpen: (id: string) => Promise<void>; onCreativeDirector: (context: DirectorContext, linked?: (id:string)=>Promise<void>) => void }) {
   const s = usePostSession()
   const { user, logout } = useAuth()
   const restricted=user?.role==='post_creator_client'
@@ -298,13 +298,13 @@ function Editor({ server, brandStore, onCreate, onOpen, onCreativeDirector }: { 
     </div>}
     <nav className="sg-strategy-nav" aria-label="Content workflow">
       {([['brand','Brand Kit'],['strategy','Content Strategy'],['plan','Content Plan'],['calendar','Content Calendar'],['editor','Post Creator']] as const).map(([key,label])=><button key={key} type="button" aria-pressed={strategyTab===key} onClick={()=>setStrategyTab(key)}>{label}</button>)}
-      <button type="button" onClick={() => onCreativeDirector({
-        kit:s.kit, visualDirection:directorStrategy?.visual,
+      <button type="button" onClick={()=>void ensureSaved(async()=>onCreativeDirector({
+        kit:s.kit, brief:s.workflow.brief, references:s.workflow.references, brandName:strategy.data.brand||undefined, visualDirection:directorStrategy?.visual,
         businessContext:[s.workflow.brief.product,s.workflow.brief.keyMessage].filter(Boolean).join(' · '),
         instructions:s.workflow.brief.instructions, objective:[s.workflow.brief.goal,directorStrategy?.objective].filter(Boolean).join(' · '),
         audience:[s.workflow.brief.audience,s.workflow.insights.audience,directorStrategy?.audience].filter(Boolean).join(' · '),
         contentStrategy:directorStrategy?[directorStrategy.positioning,directorStrategy.message,directorStrategy.pillars].filter(Boolean).join(' · '):'',
-      })}><Sparkles size={16}/> AI Creative Director</button>
+      })).catch(e=>setNotice(e instanceof Error?e.message:'Could not save current project.'))}><Sparkles size={16}/> AI Creative Director</button>
       {due.length>0&&<button type="button" onClick={()=>setDialog('strategy-reminder')}>Due today / overdue · {due.length}</button>}
     </nav>
     <div className="sg-new-post-main" style={strategyTab==='editor'?undefined:{paddingTop:0}}>
@@ -317,6 +317,13 @@ function Editor({ server, brandStore, onCreate, onOpen, onCreativeDirector }: { 
     </PostDialog>}
     {dialog === 'ai' && <PostDialog title="Create with ChatGPT" onClose={()=>{if(!aiBusy)setDialog(null)}}>
       {planned&&planVersion&&<p>Approved strategy v{planVersion.version} · {planned.title} · {planned.platform}. Review the prefilled brief and select artwork before generating.</p>}
+      {planned&&planVersion&&<button type="button" disabled={aiBusy} onClick={()=>void ensureSaved(async()=>{
+        const calendar={entryId:planned.id,strategyVersion:planVersion.version,creationDate:planned.createDate,publicationDate:planned.publishDate,projectId:plannedProjectId(planned.id)}
+        onCreativeDirector({kit:plannedKit,brandName:planVersion.brand,audience:planned.audience,objective:planned.objective,visualDirection:planned.visual,businessContext:planVersion.decisions.positioning,instructions:planned.visual,contentStrategy:[planVersion.decisions.message,planVersion.decisions.pillars,planVersion.decisions.voice,planVersion.decisions.differentiation].join(' · '),brief:{...emptyBrief(),title:planned.title,keyMessage:planned.message,cta:planned.cta,audience:planned.audience,goal:planned.objective,instructions:planned.visual,brandKitId:plannedKit?.id??null},calendar,references:planVersion.references.flatMap(r=>r.assetId?[{id:r.id,assetId:r.assetId,url:r.url,name:r.name,note:r.note}]:[])},async id=>{
+          strategy.change(d=>({...d,entries:d.entries.map(e=>e.id===planned.id?{...e,projectId:id,status:'created'}:e)}))
+          if(!await strategy.save())throw Error('Post saved, but the calendar link could not be saved. Retry Edit Design.')
+        })
+      }).catch(e=>setNotice(e instanceof Error?e.message:'Could not open approved brief.'))}><Sparkles size={16}/> Use AI Creative Director</button>}
       <AiPostCreator key={planned?.id??'manual'} format={planned?strategyPreviewFormat(planned.platform):s.doc.format} kit={planned?plannedKit:activeBrand??s.kit} initial={planned&&planVersion?{idea:postIdea(planned,planVersion),brand:planVersion.brand,audience:planned.audience,mode:'placeholder'}:undefined} onBusy={setAiBusy} onCreate={async doc=>{
         if(strategy.ready&&!await strategy.save())throw Error('Save the Strategy Room before opening the new project.')
         if(planned&&planVersion)doc=touch({...doc,id:plannedProjectId(planned.id),context:{...doc.context,workflow:{...doc.context.workflow,strategyLink:{entryId:planned.id,strategyVersion:planVersion.version,creationDate:planned.createDate,publicationDate:planned.publishDate}}}})
@@ -386,17 +393,19 @@ export default function NewPostCreatorScreen({ server, storage, brandStore, libr
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [projects, setProjects] = useState(false)
-  const [director, setDirector] = useState<{ owner: number; context: DirectorContext } | null>(null)
+  const [director, setDirector] = useState<{ owner: number; context: DirectorContext; linked?: (id:string)=>Promise<void> } | null>(null)
   const [directorSession, setDirectorSession] = useState<{ owner: number; value: DirectorSession } | null>(null)
   const [directorPreview, setDirectorPreview] = useState<PostDocument | null>(null)
   useEffect(() => {
     setDirector(null); setDirectorSession(null); setDirectorPreview(null)
   }, [user?.id])
-  const openDirector = (context: DirectorContext) => {
+  const ownerRef=useRef(user?.id);ownerRef.current=user?.id
+  const createLock=useRef(false)
+  const openDirector = (context: DirectorContext,linked?: (id:string)=>Promise<void>) => {
     if (!user) return
     setProjects(false)
-    setDirector({ owner: user.id, context })
-    setDirectorSession(previous=>previous?.owner===user.id?previous:{owner:user.id,value:emptyDirectorSession(context)})
+    setDirector({ owner: user.id, context, linked })
+    setDirectorSession(previous=>previous?.owner===user.id&&previous.value.context.calendar?.entryId===context.calendar?.entryId?previous:{owner:user.id,value:emptyDirectorSession(context)})
   }
   const updateDirectorSession = useCallback((update: SetStateAction<DirectorSession>) => {
     setDirectorSession(previous => {
@@ -478,9 +487,20 @@ export default function NewPostCreatorScreen({ server, storage, brandStore, libr
     {projects && <PostDialog title="Projects" onClose={() => setProjects(false)}><button type="button" className="sg-post-dialog-primary" onClick={() => openDirector({kit:null})}>AI Creative Director</button><ProjectList server={server} onCreate={() => create()} onOpen={load} onDuplicate={async id=>load((await server.duplicate(id)).id)}/></PostDialog>}
     {director && director.owner === user?.id && <>
       <PostDialog title="AI Creative Director" className="sg-aicd-dialog" onClose={() => { setDirectorPreview(null); setDirector(null) }}>
-        <ArtisticStyleSelection brandStore={brandStore} session={directorSession?.owner === user.id ? directorSession.value : emptyDirectorSession(director.context)} setSession={updateDirectorSession} onPreview={setDirectorPreview}/>
+        <ArtisticStyleSelection brandStore={brandStore} session={directorSession?.owner === user.id ? directorSession.value : emptyDirectorSession(director.context)} setSession={updateDirectorSession} onPreview={setDirectorPreview} onCreate={async doc=>{
+          if(createLock.current||ownerRef.current!==director.owner)throw Error('Account or creation state changed.')
+          createLock.current=true
+          try{
+            let created:ServerCarousel
+            try{created=await server.create(doc,{themeId:directorSession?.value.context.brief?.themeId??emptyBrief().themeId,activeSlideId:doc.pages[0].id})}
+            catch(e){try{created=await server.get(doc.id)}catch{throw e}}
+            if(ownerRef.current!==director.owner)throw Error('Account changed. Reopen the project in its original account.')
+            if(director.linked)await director.linked(created.id)
+            open(created);setDirectorPreview(null);setDirector(null);setDirectorSession(null)
+          }finally{createLock.current=false}
+        }}/>
       </PostDialog>
-      {directorPreview && <UniversalLivePreview doc={directorPreview} onClose={() => setDirectorPreview(null)}/>}
+      {directorPreview && <UniversalLivePreview doc={directorPreview} kit={directorSession?.value.context.kit} onClose={() => setDirectorPreview(null)}/>}
     </>}
     {recovery && <PostDialog title="Recover project" onClose={() => setRecovery(null)}><RecoveryPrompt title={recovery.carousel.title} serverNewer={recovery.serverNewer}
       onRestore={() => open(recovery.carousel, recovery.record)}

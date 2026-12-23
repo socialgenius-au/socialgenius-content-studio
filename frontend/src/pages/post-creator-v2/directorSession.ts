@@ -2,7 +2,7 @@
 import { ARTISTIC_STYLES, matchingDesigns, sameDesign, type ArtisticDesign, type ArtisticStyle, type DesignRef } from './artisticStyles'
 import { PURPOSE_PAGE_SIZE, rankPurposeDesigns, visiblePurposeResults, type DirectorContext, type PurposeId } from './communicationPurposes'
 
-import { completeCombination, emptyCreativeChoices, pruneCreativeChoices, type CreativeChoices, type CreativeResource } from './creativeMix'
+import { completeCombination, resolveCombination, emptyCreativeChoices, pruneCreativeChoices, type CreativeChoices, type CreativeResource } from './creativeMix'
 
 export interface DirectorSession {
   selectedStyles: ArtisticStyle[]
@@ -14,6 +14,10 @@ export interface DirectorSession {
   exploreAlternatives: boolean
   shortlistLimit: number
   creativeChoices: CreativeChoices
+  contrastApproved?: boolean
+  contentDraft?: import("./directorCompose").DirectorContent
+  photoDraft?: import("../carousel-creator/components/ImagePicker").PickedImage[]
+  useSourcePhotos?: boolean
   stage: 'styles' | 'purpose' | 'mix' | 'complete'
 }
 export const emptyDirectorSession = (context: DirectorContext = {kit:null}): DirectorSession => ({
@@ -30,7 +34,7 @@ export function reconcileDirectorSession(session: DirectorSession, designs: Arti
   const shortlistedDesignRefs=results ? visiblePurposeResults(results,session.exploreAlternatives,session.shortlistLimit).map(r=>r.design.ref) : []
   const creativeChoices=pruneCreativeChoices(session.creativeChoices,shortlistedDesignRefs)
   return {
-    ...session,selectedStyles,styleMatchingDesignRefs,creativeChoices,
+    ...session,selectedStyles,styleMatchingDesignRefs,creativeChoices,contrastApproved:JSON.stringify(creativeChoices)===JSON.stringify(session.creativeChoices)?session.contrastApproved:false,
     matchingDesignRefs:results ? results.matches.map(r=>r.design.ref) : styleMatchingDesignRefs,
     shortlistedDesignRefs,
     stage:!selectedStyles.length?'styles':(session.stage==='complete'||session.stage==='mix')&&!session.selectedPurpose?'purpose':session.stage==='complete'&&Object.values(creativeChoices).some(c=>!c?.ref)?'mix':session.stage,
@@ -51,5 +55,6 @@ export function advanceDirectorSession(session: DirectorSession, designs: Artist
 /** Save only a complete combination whose four native references are still shortlisted and available. */
 export function finishDirectorSession(session:DirectorSession,resources:CreativeResource[]):DirectorSession {
   const shortlisted=resources.filter(r=>session.shortlistedDesignRefs.some(ref=>sameDesign(ref,r.ref)))
-  return session.stage==='mix'&&completeCombination(session.creativeChoices,shortlisted)?{...session,stage:'complete'}:session
+  const creativeChoices=resolveCombination(session.creativeChoices,shortlisted,session.context)
+  return session.stage==='mix'&&completeCombination(creativeChoices,shortlisted)?{...session,creativeChoices,stage:'complete'}:session
 }

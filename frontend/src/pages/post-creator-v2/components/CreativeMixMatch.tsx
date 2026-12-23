@@ -1,3 +1,5 @@
+import DirectorCompose from './DirectorCompose'
+import { contrastIssues, visualContrast } from '../directorContrast'
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { Check, ChevronLeft, Sparkles } from 'lucide-react'
 import { carouselTemplatesApi } from '../../../api/client'
@@ -11,7 +13,7 @@ import { finishDirectorSession, type DirectorSession } from '../directorSession'
 import { purposeName } from '../communicationPurposes'
 import {
   CREATIVE_CATEGORIES, choiceSource, combinationWarnings, completeCombination, creativeOptions, designKey, extractCreativeResource,
-  recommendCombination, recommendCreativeResource, resourceAvailable, sampleCombination, selectCreativeChoice, useCompleteDesign,
+  resolveCombination, resolvedSample, recommendCreativeResource, resourceAvailable, selectCreativeChoice, useCompleteDesign,
   type CreativeCategory, type CreativeResource, type CreativeChoices,
 } from '../creativeMix'
 
@@ -60,8 +62,9 @@ interface Props {
   setSession:Dispatch<SetStateAction<DirectorSession>>
   onPreview:(doc:PostDocument)=>void
   onRefresh:()=>void
+  onCreate:(doc:PostDocument)=>Promise<void>
 }
-export default function CreativeMixMatch({session,setSession,onPreview,onRefresh}:Props){
+export default function CreativeMixMatch({session,setSession,onPreview,onRefresh,onCreate}:Props){
   const [category,setCategory]=useState<CreativeCategory>('layout')
   const [hover,setHover]=useState<CreativeResource|null>(null)
   const [retry,setRetry]=useState(0)
@@ -102,10 +105,11 @@ export default function CreativeMixMatch({session,setSession,onPreview,onRefresh
   const loading=loaded?.key!==refsKey
   const choices=session.creativeChoices
   const options=useMemo(()=>creativeOptions(resources,category,choices[category]),[resources,category,choices])
-  const ready=completeCombination(choices,resources)
-  const warnings=useMemo(()=>combinationWarnings(choices,resources,session.context),[choices,resources,session.context])
-  const sample=useMemo(()=>ready?sampleCombination(choices,resources):null,[ready,choices,resources])
-  const update=(apply:(previous:CreativeChoices)=>CreativeChoices)=>setSession(previous=>({...previous,creativeChoices:apply(previous.creativeChoices)}))
+  const resolved=useMemo(()=>session.stage==='complete'?choices:resolveCombination(choices,resources,session.context),[choices,resources,session.context,session.stage])
+  const ready=completeCombination(resolved,resources)
+  const warnings=useMemo(()=>combinationWarnings(resolved,resources,session.context),[resolved,resources,session.context])
+  const sample=useMemo(()=>ready?resolvedSample(resolved,resources,session.context,session.contrastApproved):null,[ready,resolved,resources,session.context,session.contrastApproved])
+  const update=(apply:(previous:CreativeChoices)=>CreativeChoices)=>setSession(previous=>({...previous,creativeChoices:apply(previous.creativeChoices),contrastApproved:false}))
   const allowed=(r:CreativeResource)=>latest.current.shortlistedDesignRefs.some(ref=>sameDesign(ref,r.ref))
   const select=(r:CreativeResource)=>{if(allowed(r))update(prev=>selectCreativeChoice(prev,category,r))}
   const recommend=()=>update(prev=>{
@@ -124,17 +128,18 @@ export default function CreativeMixMatch({session,setSession,onPreview,onRefresh
         if(!allowed(fresh))throw Error('Source is no longer shortlisted')
         document=fresh.document
       }else{
-        const refs=Object.values(choices).flatMap(c=>c?.ref?[c.ref]:[])
+        const refs=Object.values(resolved).flatMap(c=>c?.ref?[c.ref]:[])
         const unique=[...new Map(refs.map(ref=>[designKey(ref),ref])).values()]
         const fresh=await Promise.all(unique.map(loadResource))
         if(fresh.some(r=>!allowed(r))||snapshot!==JSON.stringify(latest.current.creativeChoices))throw Error('Selection changed; preview again')
-        const result=sampleCombination(choices,fresh)
+        const result=resolvedSample(resolved,fresh,session.context,session.contrastApproved)
         if(!result)throw Error('The combination cannot be rendered safely')
-        document=result.document;notes=result.notes
+        const visual=await visualContrast(result.document,!!session.contrastApproved||resolved.fontColors?.mode==='ai')
+        document=visual.document;notes=[...result.notes,...visual.notes]
       }
       // Use the existing font loading capability before the existing live preview.
       try{await ensureCreativeFonts(document.pages)}catch{notes.push('A bundled font could not be loaded; the preview may fall back.')}
-      if(alive.current&&(latest.current.stage==='mix'||latest.current.stage==='complete')&&(original?allowed(original):snapshot===JSON.stringify(latest.current.creativeChoices)&&Object.values(choices).every(c=>c?.ref&&latest.current.shortlistedDesignRefs.some(ref=>sameDesign(ref,c.ref!))))){
+      if(alive.current&&(latest.current.stage==='mix'||latest.current.stage==='complete')&&(original?allowed(original):snapshot===JSON.stringify(latest.current.creativeChoices)&&Object.values(resolved).every(c=>c?.ref&&latest.current.shortlistedDesignRefs.some(ref=>sameDesign(ref,c.ref!))))){
         setPreviewMessage(notes.join(' '));onPreview(document)
       }
     }catch{
@@ -147,19 +152,15 @@ export default function CreativeMixMatch({session,setSession,onPreview,onRefresh
   }
   const back=()=>setSession(prev=>({...prev,stage:session.stage==='complete'?'mix':'purpose'}))
   const summary=<div className="sg-aicd-selection-summary"><strong>{session.selectedStyles.join(' · ')}</strong><span> · {session.selectedPurpose?purposeName(session.selectedPurpose):''}</span><span> · {session.shortlistedDesignRefs.length} shortlisted designs</span></div>
-  if(session.stage==='complete'&&ready)return <div className="sg-aicd-complete">
-    <Check size={30}/><h3>Creative combination saved</h3>{summary}
-    <div className="sg-aicd-mix-summary">{CREATIVE_CATEGORIES.map(c=><div key={c.id}><strong>{c.label}</strong><span>{choiceLabel(resources,choices,c.id)}</span></div>)}</div>
-    <p>AICD-04 is complete. Your four source references, independent AI preferences, business and Brand Kit context remain in this session for AICD-05. No customer post has been generated.</p>
-    {warnings.map(w=><p key={w} role="status">{w}</p>)}
-    {previewMessage&&<p role="status">{previewMessage}</p>}
-    <div className="sg-aicd-actions"><button type="button" onClick={back}><ChevronLeft size={16}/> Back to Mix &amp; Match</button><button type="button" disabled={!sample||previewBusy} onClick={()=>void openPreview()}>Preview combined sample</button></div>
+  if(session.stage==='complete'&&ready)return <div>{summary}
+    <div className="sg-aicd-mix-summary">{CREATIVE_CATEGORIES.map(c=><div key={c.id}><strong>{c.label}</strong><span>{choiceLabel(resources,resolved,c.id)}</span></div>)}</div>
+    <DirectorCompose session={session} back={back} saveDraft={draft=>setSession(prev=>({...prev,...draft}))} loadResource={async ref=>{const r=await loadResource(ref);if(!allowed(r))throw Error('Source no longer available');return r}} onPreview={onPreview} onCreate={onCreate}/>
   </div>
   return <div className="sg-aicd-mix">
-    <div className="sg-aicd-intro"><div><h3>Create your own creative combination</h3><p>Choose four independent characteristics, or let AI recommend them for you.</p></div>
-      <button type="button" disabled={loading||!resources.length} onClick={()=>update(prev=>recommendCombination(prev,resources.filter(allowed),session.context))}><Sparkles size={17}/> Let AI recommend combination</button></div>
+    <div className="sg-aicd-intro"><div><h3>Create your own creative combination</h3><p>Choose any characteristics you want. AI recommends the remaining choices.</p></div>
+      <button type="button" disabled={loading||!resources.length} onClick={()=>update(prev=>resolveCombination(prev,resources.filter(allowed),session.context))}><Sparkles size={17}/> Let AI recommend combination</button></div>
     {summary}
-    <div className="sg-aicd-mix-summary" role="group" aria-label="Four creative categories">{CREATIVE_CATEGORIES.map(c=><button type="button" key={c.id} aria-pressed={c.id===category} onClick={()=>{setCategory(c.id);setHover(null)}}><strong>{c.label}</strong><span>{choiceLabel(resources,choices,c.id)}</span>{choices[c.id]?.ref&&<Check size={16}/>}</button>)}</div>
+    <div className="sg-aicd-mix-summary" role="group" aria-label="Four creative categories">{CREATIVE_CATEGORIES.map(c=><button type="button" key={c.id} aria-pressed={c.id===category} onClick={()=>{setCategory(c.id);setHover(null)}}><strong>{c.label}</strong><span>{choiceLabel(resources,resolved,c.id)}</span>{resolved[c.id]?.ref&&<Check size={16}/>}</button>)}</div>
     {loading?<p role="status">Loading shortlisted native editable designs…</p>:!session.shortlistedDesignRefs.length?<p role="status">No shortlisted sources are available. Go Back to choose another purpose or explore alternatives.</p>:<>
       {!!loaded?.failed.length&&<div role="status"><p>{loaded.failed.length} shortlisted source(s) could not be opened. Their unavailable resources are not selectable. Your other choices are retained.</p><button type="button" onClick={()=>{onRefresh();setRetry(n=>n+1)}}>Refresh sources</button></div>}
       <div className="sg-aicd-result-heading"><h3>{CREATIVE_CATEGORIES.find(c=>c.id===category)?.label}</h3><button type="button" disabled={!options.length} onClick={recommend}><Sparkles size={16}/> Let AI decide</button></div>
@@ -177,11 +178,13 @@ export default function CreativeMixMatch({session,setSession,onPreview,onRefresh
     </>}
     {fontLoadWarning&&<p role="status">{fontLoadWarning}</p>}
     {warnings.map(w=><p key={w} role="status">{w}</p>)}
-    {ready&&!sample&&<p role="status">A safe combined sample is unavailable. The four native source references can still be retained for AICD-05.</p>}
+    {ready&&!sample&&<p role="status">A safe combined sample is unavailable. Choose another creative combination before creating your post.</p>}
+    {sample&&resolved.fontColors?.mode==='manual'&&contrastIssues(sample.document).length>0&&!session.contrastApproved&&<div role="status"><p>Some selected text colours may be difficult to read. Keep your choice or approve a targeted contrast treatment without changing your source selections.</p><button type="button" onClick={()=>setSession(prev=>({...prev,contrastApproved:true}))}>Approve contrast correction</button></div>}
+    {session.contrastApproved&&<p>Contrast correction approved. <button type="button" onClick={()=>setSession(prev=>({...prev,contrastApproved:false}))}>Keep original colours instead</button></p>}
     {sample?.notes.map(n=><p key={n}>{n}</p>)}
     {previewMessage&&<p role="status">{previewMessage}</p>}
     <footer className="sg-aicd-footer"><button type="button" onClick={back}><ChevronLeft size={16}/> Back</button>
       <button type="button" disabled={!ready||!sample||previewBusy||loading} onClick={()=>void openPreview()}>Preview combined sample</button>
-      <button type="button" className="sg-aicd-primary" disabled={!ready||loading} onClick={complete}>Continue</button></footer>
+      <button type="button" className="sg-aicd-primary" disabled={!ready||!sample||loading||previewBusy} onClick={complete}>Continue</button></footer>
   </div>
 }

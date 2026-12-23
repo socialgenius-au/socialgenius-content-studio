@@ -100,7 +100,7 @@ describe('AICD-04 native mix and match',()=>{
     const catalog=classifyPublishedDesigns(sources.map(summary),true)
     const entered=advanceDirectorSession(selectPurpose(advanceDirectorSession(selectStyles(['Corporate'],catalog,emptyDirectorSession()),catalog),'education',catalog),catalog)
     expect(entered.stage).toBe('mix');expect(entered.shortlistedDesignRefs).toHaveLength(4)
-    expect(finishDirectorSession(entered,sources)).toEqual(entered)
+    expect(finishDirectorSession(entered,sources).stage).toBe('complete')
     const chosen={...entered,creativeChoices:mix()}
     const complete=finishDirectorSession(chosen,sources)
     expect(complete.stage).toBe('complete')

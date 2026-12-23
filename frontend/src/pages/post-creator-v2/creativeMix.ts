@@ -1,6 +1,7 @@
 // AICD-04: native resource extraction and temporary sample styling. No document
 // creation, content generation, library writes, layout reflow or new renderer.
 import { resolveColor, resolveFont, validatePostDocument, type Background, type ColorRef, type Paint, type PostDocument, type PostPage, type PostElement, type TextStyle } from '../../lib/postDocument'
+import { contrastPenalty, contrastIssues, repairContrast } from './directorContrast'
 import { contrastRatio } from '../../lib/carousel/brandKit'
 import { CREATIVE_FONTS } from '../../lib/carousel/creativeFonts'
 import { sameDesign, type DesignRef } from './artisticStyles'
@@ -275,4 +276,44 @@ export function recommendCombination(choices:CreativeChoices,resources:CreativeR
     if(r)next=selectCreativeChoice(next,id,r,'ai')
   }
   return next
+}
+
+/** Resolve optional categories without replacing any explicit customer selection. */
+export function resolveCombination(choices:CreativeChoices,resources:CreativeResource[],context:DirectorContext):CreativeChoices{
+  let next=recommendCombination(choices,resources,context)
+  // Choose the actual combined layout/paint/text compatibility, not just the palette's first swatch.
+  const hasCTA=resources.some(r=>r.text.some(t=>t.role==='primary_cta'||t.role==='secondary_cta'))
+  for(const category of ['layout','background','fontColors','layout','background','fontColors'] as const){
+    if(choices[category]?.mode==='manual')continue
+    let best=next,bestScore=Infinity
+    for(const r of resources){
+      if(!resourceAvailable(r,category))continue
+      const candidate=selectCreativeChoice(next,category,r,'ai'),sample=sampleCombination(candidate,resources)
+      if(!sample)continue
+      const selectedLayout=choiceSource(resources,candidate.layout)
+      const missingCTA=hasCTA&&selectedLayout&&!selectedLayout.text.some(t=>t.role==='primary_cta'||t.role==='secondary_cta')
+      const score=contrastPenalty(sample.document)+(missingCTA?2.5:0)+(sameDesign(r.ref,next[category]?.ref??r.ref)?0:.01)
+      if(score<bestScore){best=candidate;bestScore=score}
+    }
+    next=best
+  }
+  return next
+}
+export function resolvedSample(choices:CreativeChoices,resources:CreativeResource[],context:DirectorContext,approved=false):SamplePreview|null{
+  const sample=sampleCombination(choices,resources)
+  if(!sample)return null
+  const issues=contrastIssues(sample.document)
+  if(issues.some(i=>i.ratio!==null)){
+    if(choices.fontColors?.mode==='ai'||approved){
+      const kit=context.kit?.kit.colors
+      const source=choiceSource(resources,choices.fontColors)
+      const palette=[...(source?.text.map(t=>resolveColor(t.color))??[]),kit?.text,kit?.primary,kit?.secondary,kit?.accent].filter((c):c is string=>!!c)
+      const corrected=repairContrast(sample.document,palette)
+      sample.document=corrected.document;sample.notes.push(...corrected.notes)
+    }
+    const remaining=contrastIssues(sample.document).filter(i=>i.ratio!==null)
+    if(remaining.length)sample.notes.push('Check readability: '+remaining.map(i=>i.name+' ('+i.ratio!.toFixed(1)+':1; target '+i.minimum+':1)').join('; ')+'. Explicit colours are retained unless you approve a correction.')
+  }
+  if(issues.some(i=>i.ratio===null))sample.notes.push('Photographic or complex backgrounds require a visual contrast check in the preview.')
+  return sample
 }
