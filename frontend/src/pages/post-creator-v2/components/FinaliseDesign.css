@@ -1,0 +1,32 @@
+.sg-finalise-dialog{width:min(1120px,96vw);max-height:94vh}
+.sg-finalise-dialog>section{display:grid;gap:14px}
+.sg-final-stages,.sg-final-actions,.sg-final-badges{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+.sg-final-stages button[aria-pressed=true]{border-color:#bc9952;background:#6c5127;color:#fff}
+.sg-final-status{margin:0;color:inherit}
+.sg-final-review-layout{display:grid;grid-template-columns:minmax(220px,.8fr) minmax(0,1.2fr);gap:20px;align-items:start}
+.sg-final-art,.sg-final-variant-art{min-width:0;max-width:380px;display:grid;place-items:center;margin:auto}
+.sg-final-variant-art{max-width:240px}
+.sg-final-badges span{font-size:.85rem;padding:5px 8px;border-radius:6px;border:1px solid #98743c66}
+.sg-final-badges span[data-category=attention]{border-color:#c36c53}
+.sg-final-findings{display:grid;gap:6px;margin:9px 0}
+.sg-finalise-dialog details,.sg-final-approval,.sg-final-publish,.sg-final-variants article{border:1px solid #98743c66;border-radius:8px;padding:10px}
+.sg-finalise-dialog summary{cursor:pointer;font-weight:600}
+.sg-final-finding{display:flex;gap:6px;align-items:center;border-top:1px solid #98743c30;padding:7px 0;font-size:.86rem;flex-wrap:wrap}
+.sg-final-finding>div{flex:1;min-width:130px}
+.sg-final-finding small{display:block;opacity:.8}
+.sg-final-finding.attention strong{color:#bb6725}
+.sg-final-caption{display:grid;gap:8px;margin-bottom:10px}
+.sg-final-caption label,.sg-finalise-dialog label:not(.sg-final-format-list label){display:grid;gap:4px}
+.sg-final-caption textarea,.sg-final-caption input{width:100%;box-sizing:border-box}
+.sg-final-format-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(265px,1fr));gap:7px;max-height:230px;overflow:auto;margin:10px 0}
+.sg-final-format-list label,.sg-final-output-list label{display:flex!important;align-items:center;gap:8px}
+.sg-final-variants{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));gap:12px}
+.sg-final-variants article{min-width:0}
+.sg-final-variants article h4{margin:10px 0 4px}
+.sg-final-variants article p{font-size:.86rem}
+.sg-final-output-list{display:grid;gap:5px}
+.sg-final-output-list>div{display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid #98743c40;padding:6px}
+.sg-final-date{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:8px}
+.sg-final-problem{border-left:3px solid #b34a36;padding:8px}
+.sg-final-notice{border-left:3px solid #65976b;padding:8px}
+@media(max-width:740px){.sg-final-review-layout{grid-template-columns:1fr}.sg-final-art{max-width:260px}.sg-finalise-dialog{width:97vw}}

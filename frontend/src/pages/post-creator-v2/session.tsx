@@ -28,6 +28,7 @@ export interface PostSessionApi {
   workflow: PostWorkflow
   /** Replaces the workflow (brief / notes / references) and saves it with the post. Several updates in the same moment build on each other, never overwrite each other. */
   setWorkflow: (update: (w: PostWorkflow) => PostWorkflow) => void
+  updateDoc: (update: (d: PostDocument) => PostDocument) => void
   /** Edits brief fields (and the post's name when the title changes) in one saved step. */
   updateBrief: (patch: Partial<PostBrief>) => void
   /** Sends every change to the account now. Resolves true when nothing is left unsaved. */
@@ -149,13 +150,24 @@ export function PostSessionProvider({ opened, server, buffer, brandStore, librar
     const next = withWorkflow(d, { ...w, brief: { ...w.brief, ...patch } })
     return patch.title !== undefined ? { ...next, title: patch.title.trim().slice(0, 80) || 'Untitled post' } : next
   }), [updateDoc])
-  const saveNow = useCallback(async (): Promise<boolean> => { if (!engine) return false; await engine.flush(); return !engine.getState().unsaved }, [engine])
+  const saveNow = useCallback(async (): Promise<boolean> => {
+    if (!engine) return false
+    // The finalisation metadata may have been committed in the same event as Save.
+    // Flush the exact latest document, not an earlier effect's pending snapshot.
+    const doc=latestDoc.current,active=state.activeSlideId,themeId=state.themeId,last=sent.current
+    if(!last||last.doc!==doc||last.themeId!==themeId||last.active!==active){
+      sent.current={doc,themeId,active}
+      engine.notifyChange({doc,themeId,activeSlideId:active})
+    }
+    await engine.flush()
+    return !engine.getState().unsaved
+  }, [engine,state.activeSlideId,state.themeId])
   const resolveConflict = useCallback(async (choice: 'keep-mine' | 'use-server') => { if (engine) await engine.resolveConflict(choice) }, [engine])
 
   const api = useMemo<PostSessionApi>(() => ({
-    state, dispatch, sync, doc: state.doc, workflow, setWorkflow, updateBrief, saveNow, retry: () => engine?.retryNow(), resolveConflict,
+    state, dispatch, sync, doc: state.doc, workflow, setWorkflow, updateDoc, updateBrief, saveNow, retry: () => engine?.retryNow(), resolveConflict,
     kit, kits, kitError, kitBusy, kitReport, missingKit, chooseKit, applyKit, tokens, swatches: kit ? kitSwatches(kit.kit) : [], kitFonts: kit ? kitFontFamilies(kit.kit) : [], libraryStore,
-  }), [state, sync, workflow, setWorkflow, updateBrief, saveNow, engine, resolveConflict, kit, kits, kitError, kitBusy, kitReport, missingKit, chooseKit, applyKit, tokens, libraryStore])
+  }), [state, sync, workflow, setWorkflow, updateDoc, updateBrief, saveNow, engine, resolveConflict, kit, kits, kitError, kitBusy, kitReport, missingKit, chooseKit, applyKit, tokens, libraryStore])
 
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>
 }

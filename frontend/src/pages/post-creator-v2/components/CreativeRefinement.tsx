@@ -6,12 +6,13 @@ import {BrandTokensContext} from '../../../lib/carousel/brandContext'
 import {ensureCreativeFonts} from '../../../lib/carousel/loadCreativeFonts'
 import UniversalLivePreview from '../../../components/common-design/UniversalLivePreview'
 import ImagePicker,{type PickedImage} from '../../carousel-creator/components/ImagePicker'
-import {usePostSession} from '../session'
+import {usePostSession,type PostSessionApi} from '../session'
 import {proposeRefinement,RefinementPrompt,type RefinementProposal} from '../directorRefinement'
 
 interface Pending extends RefinementProposal{base:PostDocument;pageId:string}
-export default function CreativeRefinement({open,onClose}:{open:boolean;onClose:()=>void}){
- const s=usePostSession(),dialog=useRef<HTMLDialogElement>(null)
+type RefinementSession=Pick<PostSessionApi,'doc'|'state'|'dispatch'|'kit'|'tokens'|'kitFonts'>
+export default function CreativeRefinement({open,onClose,initialInstruction,sessionOverride}:{open:boolean;onClose:()=>void;initialInstruction?:string;sessionOverride?:RefinementSession}){
+ const masterSession=usePostSession(),s=sessionOverride??masterSession,dialog=useRef<HTMLDialogElement>(null)
  const [input,setInput]=useState(''),[pending,setPending]=useState<Pending|null>(null)
  const [history,setHistory]=useState<{user:string;reply:string}[]>([])
  const [lastTarget,setLastTarget]=useState<string|null>(null),[busy,setBusy]=useState(false)
@@ -19,7 +20,7 @@ export default function CreativeRefinement({open,onClose}:{open:boolean;onClose:
  const active=useRef(true),lock=useRef(false),latest=useRef(s)
  latest.current=s
  useEffect(()=>{active.current=true;return()=>{active.current=false}},[])
- useEffect(()=>{if(open&&dialog.current&&!dialog.current.open)dialog.current.showModal()},[open])
+ useEffect(()=>{if(open&&dialog.current&&!dialog.current.open)dialog.current.showModal();if(open&&initialInstruction)setInput(initialInstruction)},[open,initialInstruction])
  const stale=!!pending&&(pending.base!==s.doc||pending.pageId!==s.state.activeSlideId)
  const request=async(command:string,photo?:PickedImage)=>{
   if(lock.current||!command.trim())return

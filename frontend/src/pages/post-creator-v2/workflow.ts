@@ -60,7 +60,7 @@ export function withWorkflow(doc: PostDocument, w: PostWorkflow, now: () => Date
     context: {
       ...doc.context,
       message: { ...doc.context.message, keyMessage: w.brief.keyMessage || undefined, audience: w.brief.audience || undefined, objective: w.brief.goal || undefined, cta: w.brief.cta || undefined },
-      workflow: { brief: w.brief, insights: w.insights, references: w.references },
+      workflow: { ...doc.context.workflow, brief: w.brief, insights: w.insights, references: w.references },
     },
   }
 }

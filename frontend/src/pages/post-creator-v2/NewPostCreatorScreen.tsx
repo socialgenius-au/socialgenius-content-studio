@@ -1,3 +1,4 @@
+import {independentCopy} from './directorFinalisation'
 import { useCallback, useEffect, useRef, useState, type ReactNode, type SetStateAction } from 'react'
 import { Bell, Check, ChevronDown, Cloud, Copy, Download, FolderOpen, Image, Layers, Play, Plus, Redo2, Star, Undo2, Sparkles } from 'lucide-react'
 import { authApi, carouselTemplatesApi } from '../../api/client'
@@ -30,6 +31,7 @@ import StrategyRoom, { type StrategyTab } from './components/StrategyRoom'
 import { useStrategyRoom, dueEntries, dateKey, plannedProjectId, postIdea, type Entry } from './strategyRoom'
 import AiPostCreator from './components/AiPostCreator'
 import CreativeRefinement from './components/CreativeRefinement'
+import FinaliseDesign from './components/FinaliseDesign'
 import ArtisticStyleSelection, { type DirectorContext } from './components/ArtisticStyleSelection'
 import { emptyDirectorSession, type DirectorSession } from './directorSession'
 import { touch } from '../../lib/carousel/ops'
@@ -91,6 +93,9 @@ function Editor({ server, brandStore, onCreate, onOpen, onCreativeDirector }: { 
   const changePassword=async()=>{setPasswordBusy(true);setPasswordMessage('');try{if(!await s.saveNow()||(strategy.ready&&!await strategy.save()))throw Error('Save your work before changing your password.');await authApi.changePassword(oldPassword,newPassword);logout()}catch(e){const detail=(e as {response?:{data?:{detail?:unknown}}})?.response?.data?.detail;setPasswordMessage(typeof detail==='string'?detail:e instanceof Error?e.message:'Password could not be changed.')}finally{setPasswordBusy(false)}}
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [refinementOpen,setRefinementOpen]=useState(false)
+  const [refinementInstruction,setRefinementInstruction]=useState<string|undefined>()
+  const [finaliseOpen,setFinaliseOpen]=useState(false)
+  const [adaptationEditing,setAdaptationEditing]=useState(false)
   const [aiBusy,setAiBusy]=useState(false)
   const strategy=useStrategyRoom(server)
   const directorStrategy = strategy.ready && (strategy.data.brandKitId ?? null)===(s.kit?.id ?? null) ? strategy.data.decisions : undefined
@@ -104,7 +109,7 @@ function Editor({ server, brandStore, onCreate, onOpen, onCreativeDirector }: { 
   const launchLock=useRef(false),reminded=useRef(false)
   const due=dueEntries(strategy.data)
   const planVersion=planned?strategy.data.versions.find(v=>v.version===planned.version):undefined
-  useEffect(()=>{if(!strategy.loading&&strategy.ready&&due.length&&!reminded.current&&!dialog){reminded.current=true;setDialog('strategy-reminder')}},[strategy.loading,strategy.ready,due.length,dialog])
+  useEffect(()=>{if(!strategy.loading&&strategy.ready&&due.length&&!reminded.current&&!dialog&&!finaliseOpen&&!refinementOpen){reminded.current=true;setDialog('strategy-reminder')}},[strategy.loading,strategy.ready,due.length,dialog,finaliseOpen,refinementOpen])
   const [captionDraft,setCaptionDraft]=useState('')
   const [hashtagDraft,setHashtagDraft]=useState('')
   const [modeOpen, setModeOpen] = useState(false)
@@ -171,9 +176,7 @@ function Editor({ server, brandStore, onCreate, onOpen, onCreativeDirector }: { 
         if(variants.length!==1)throw Error('Choose a single format for an independent Save As project.')
         const v=variants[0],name=window.prompt('Name the independent project', (s.doc.title+' – '+v.label).slice(0,80))?.trim()
         if(!name)return
-        const legacy=v.doc.context as PostDocument['context']&{platformVersions?:unknown}
-        const {platformVersions:_old,...context}=legacy
-        await server.create({...v.doc,context,id:crypto.randomUUID(),title:name.slice(0,80)},{themeId:s.state.themeId})
+        await server.create(independentCopy(v.doc,name),{themeId:s.state.themeId})
         setNotice('Independent project saved as '+name+'. The original master was not changed.');return
       }
       for(const v of variants){
@@ -286,6 +289,7 @@ function Editor({ server, brandStore, onCreate, onOpen, onCreativeDirector }: { 
       <button type="button" disabled={busy||!selectedTemplate} title={selectedTemplate?'Delete '+selectedTemplate.name:'Select a saved template first'} onClick={()=>void deleteSelectedTemplate()}>Delete template</button>
       <button type="button" disabled={busy} onClick={() => {setTargets([]);setNotice('');setDialog('platforms')}}><FolderOpen size={19}/> Save Project</button>
       <button type="button" onClick={()=>setDialog('preview')}>Live Preview</button>
+      <button type="button" className="sg-new-post-export" onClick={()=>{setStrategyTab('editor');setFinaliseOpen(true)}}><Check size={18}/> Finalise Design</button>
       <button type="button" disabled={busy} onClick={()=>void printDesign()}>Print</button>
       <button type="button" className="sg-post-save-template" aria-label="Save as Template" onClick={() => void openTemplateDialog()}><Star size={19}/> <span>Save as Template</span></button>
       <button type="button" className="sg-new-post-export" onClick={() => setDialog('export')}><Download size={19}/> Export <ChevronDown size={16}/></button>
@@ -307,13 +311,14 @@ function Editor({ server, brandStore, onCreate, onOpen, onCreativeDirector }: { 
         audience:[s.workflow.brief.audience,s.workflow.insights.audience,directorStrategy?.audience].filter(Boolean).join(' · '),
         contentStrategy:directorStrategy?[directorStrategy.positioning,directorStrategy.message,directorStrategy.pillars].filter(Boolean).join(' · '):'',
       })).catch(e=>setNotice(e instanceof Error?e.message:'Could not save current project.'))}><Sparkles size={16}/> AI Creative Director</button>
-      {strategyTab==='editor'&&<button type="button" onClick={()=>setRefinementOpen(true)}><Sparkles size={16}/> Creative Assistant</button>}
+      {strategyTab==='editor'&&<button type="button" onClick={()=>{setRefinementInstruction(undefined);setRefinementOpen(true)}}><Sparkles size={16}/> Creative Assistant</button>}
       {due.length>0&&<button type="button" onClick={()=>setDialog('strategy-reminder')}>Due today / overdue · {due.length}</button>}
     </nav>
     <div className="sg-new-post-main" style={strategyTab==='editor'?undefined:{paddingTop:0}}>
-      {strategyTab==='editor'?<PostWorkspace onLivePreview={()=>setDialog('preview')} onProjects={() => setDialog('projects')} templateRevision={templateRevision} onTemplateSelected={setSelectedTemplate} selectedTemplateId={selectedTemplate?.id ?? null}/>:strategyTab==='brand'?<BrandKitWorkspace store={brandStore} selected={strategy.data.brandKitId??s.kit?.id} onSaved={async kit=>{setActiveBrand(kit);setBrandList(await brandStore.list());strategy.change(d=>({...d,brandKitId:kit.id,brand:kit.kit.brand_names[0]?.text||kit.name}));await s.chooseKit(kit.id);if(!await strategy.save())throw Error('Brand Kit saved, but strategy selection could not be saved.');}} onContinue={()=>setStrategyTab('strategy')}/>:<StrategyRoom brandStore={brandStore} store={strategy} tab={strategyTab} onTab={setStrategyTab} kits={brandList} onCreate={entry=>void launchPlanned(entry)} onOpen={id=>void openStrategyProject(id)}/>}
+      {strategyTab==='editor'?(!adaptationEditing&&<PostWorkspace onLivePreview={()=>setDialog('preview')} onProjects={() => setDialog('projects')} templateRevision={templateRevision} onTemplateSelected={setSelectedTemplate} selectedTemplateId={selectedTemplate?.id ?? null}/>):strategyTab==='brand'?<BrandKitWorkspace store={brandStore} selected={strategy.data.brandKitId??s.kit?.id} onSaved={async kit=>{setActiveBrand(kit);setBrandList(await brandStore.list());strategy.change(d=>({...d,brandKitId:kit.id,brand:kit.kit.brand_names[0]?.text||kit.name}));await s.chooseKit(kit.id);if(!await strategy.save())throw Error('Brand Kit saved, but strategy selection could not be saved.');}} onContinue={()=>setStrategyTab('strategy')}/>:<StrategyRoom brandStore={brandStore} store={strategy} tab={strategyTab} onTab={setStrategyTab} kits={brandList} onCreate={entry=>void launchPlanned(entry)} onOpen={id=>void openStrategyProject(id)}/>}
     </div>
-    <CreativeRefinement open={refinementOpen} onClose={()=>setRefinementOpen(false)}/>
+    <CreativeRefinement open={refinementOpen} initialInstruction={refinementInstruction} onClose={()=>setRefinementOpen(false)}/>
+    <FinaliseDesign open={finaliseOpen} onClose={()=>setFinaliseOpen(false)} onEditingChange={setAdaptationEditing} onRefine={instruction=>{setFinaliseOpen(false);setRefinementInstruction(instruction);setRefinementOpen(true)}} server={server} strategy={strategy}/>
     {dialog==='strategy-reminder'&&<PostDialog title={'Your content creation reminders'} onClose={()=>setDialog(null)}>
       <p>{due.length?('You have '+due.length+' approved content task'+(due.length===1?'':'s')+' due today or overdue.'):'No content creation tasks are due.'}</p>
       {due.map(entry=><div className="sg-strategy-reminder" key={entry.id}><div><strong>{entry.title}</strong><p>{entry.createDate} · {entry.platform} · {entry.format}</p><small>{entry.objective}</small></div><button disabled={launchBusy} type="button" onClick={()=>void launchPlanned(entry)}>{productionLabel(entry)}</button><button type="button" disabled={launchBusy} onClick={()=>{strategy.change(d=>({...d,snoozed:{...d.snoozed,[entry.id]:dateKey()}}));void strategy.save()}}>Remind me tomorrow</button></div>)}
