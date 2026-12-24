@@ -3,12 +3,16 @@
 'use strict';
 if(!authenticatedEditor)return;
 propertyDefaults.recordingGroup='';
+propertyDefaults.brightness=0;
+let gradeTrial=null;
+const gradeFilter=p=>'brightness('+Math.max(0,1+p.brightness/100)+') contrast('+Math.max(.1,1+p.contrast/100)+') saturate('+Math.max(0,1+p.saturation/100)+')';
 const videoLanes=()=>laneRows.filter(l=>trackKind(l)==='video');
 const originalGeometry=applyMediaGeometry;
 applyMediaGeometry=function(player,clip){
  originalGeometry(player,clip);
  if(player.tagName!=='VIDEO')return;
  const upper=clip.parentElement===videoLanes()[1],p=projectProperties(clip);
+ player.style.filter=gradeFilter(gradeTrial?.clip===clip&&gradeTrial.proposed?{...p,...gradeTrial.values}:p);
  player.style.left=(upper?p.imageX:0)+'%';player.style.top=(upper?p.imageY:0)+'%';
  player.style.width=(upper?p.imageWidth:100)+'%';
  player.style.height=(upper?p.imageHeight:100)+'%';
@@ -41,10 +45,27 @@ for(const [k,label,min,max] of [['imageX','Overlay left (%)',0,99],['imageY','Ov
 const upperFields=geometryFields.slice(-4);
 const gradeLabel=document.createElement('label');gradeLabel.textContent='Colour grade preset ';
 const grade=document.createElement('select');grade.setAttribute('aria-label','Colour grade preset');
-const grades={'Neutral':[0,0],'Documentary contrast':[12,-10],'Vivid commercial':[18,24],'Soft portrait':[-12,-8],'Muted film':[9,-40],'Monochrome':[10,-100],'High contrast':[40,0]};
+const grades={'Neutral':[0,0,0],'Documentary contrast':[12,-10,0],'Vivid commercial':[18,24,3],'Soft portrait':[-12,-8,4],'Muted film':[9,-40,-3],'Monochrome':[10,-100,0],'High contrast':[40,0,0]};
 for(const name of Object.keys(grades))grade.add(new Option(name,name));gradeLabel.append(grade);
-const applyGrade=namedButton('Apply colour grade',()=>{if(!selectedClip||localAssets.get(selectedClip.dataset.asset)?.kind!=='video')return;const [contrast,saturation]=grades[grade.value];Object.assign(selectedClip.dataset,{contrast,saturation});commitEdit();updateClipInputs()});
-motion.append(gradeLabel,applyGrade);
+const gradeActions=document.createElement('div');gradeActions.style.cssText='display:grid;gap:5px';
+const gradeStatus=document.createElement('small');gradeStatus.setAttribute('role','status');
+function clearGrade(restorePosition=true){if(!gradeTrial)return;const previous=gradeTrial.position;gradeTrial=null;if(restorePosition)position=previous;syncMedia();renderTime();gradeStatus.textContent='';compareGrade.disabled=cancelGrade.disabled=applyGrade.disabled=true;}
+function previewGrade(){
+ const clip=selectedClip;if(!clip||localAssets.get(clip.dataset.asset)?.kind!=='video'||clip.parentElement.classList.contains('track-muted')){gradeStatus.textContent='Select a visible video clip first.';return;}
+ if(gradeTrial?.clip!==clip){clearGrade(false);stop();gradeTrial={clip,position,proposed:true,values:{}};}
+ const [contrast,saturation,brightness]=grades[grade.value];gradeTrial.values={contrast,saturation,brightness};gradeTrial.proposed=true;
+ const start=Number(clip.dataset.start),duration=Number(clip.dataset.duration);
+ if(position<start||position>=start+duration)position=start+duration/2;
+ renderTime();gradeStatus.textContent='Temporary grade preview on the selected clip. Apply to retain. Browser colour preview is approximate.';
+ compareGrade.textContent='Compare original';compareGrade.disabled=cancelGrade.disabled=applyGrade.disabled=false;
+}
+const previewGradeButton=namedButton('Preview colour grade',previewGrade);
+const compareGrade=namedButton('Compare original',()=>{if(!gradeTrial)return;gradeTrial.proposed=!gradeTrial.proposed;compareGrade.textContent=gradeTrial.proposed?'Compare original':'Compare proposed';syncMedia()});
+const cancelGrade=namedButton('Cancel grade preview',()=>clearGrade());
+const applyGrade=namedButton('Apply colour grade',()=>{if(!gradeTrial||selectedClip!==gradeTrial.clip)return;Object.assign(gradeTrial.clip.dataset,gradeTrial.values);clearGrade(false);commitEdit();updateClipInputs()});
+compareGrade.disabled=cancelGrade.disabled=applyGrade.disabled=true;
+grade.onchange=previewGrade;gradeActions.append(gradeLabel,previewGradeButton,compareGrade,cancelGrade,applyGrade,gradeStatus);
+motion.append(gradeActions);geometryField('video','brightness','Video brightness',-100,100);
 const groupBox=document.createElement('div');groupBox.style.cssText='display:grid;gap:5px';const delta=document.createElement('input');delta.type='number';delta.step='.1';delta.value='0';delta.setAttribute('aria-label','Move linked take by seconds');
 const move=namedButton('Move linked take',()=>{const id=selectedClip?.dataset.recordingGroup;if(!id)return;const d=Number(delta.value);const group=clips.filter(c=>occupied(c)&&c.dataset.recordingGroup===id);if(!Number.isFinite(d)||group.some(c=>Number(c.dataset.start)+d<0)){status.textContent='Invalid take movement';return}if(group.some(c=>clips.some(other=>!group.includes(other)&&occupied(other)&&other.parentElement===c.parentElement&&Number(other.dataset.start)<Number(c.dataset.start)+d+Number(c.dataset.duration)&&Number(other.dataset.start)+Number(other.dataset.duration)>Number(c.dataset.start)+d))){status.textContent='Move would overlap another clip';return}for(const c of group)placeClip(c,Number(c.dataset.start)+d,Number(c.dataset.duration));commitEdit();updateClipInputs()});
 const unlink=namedButton('Unlink selected clip',()=>{if(selectedClip){selectedClip.dataset.recordingGroup='';commitEdit();updateClipInputs()}});
@@ -58,7 +79,7 @@ function trimGroup(fromStart){
 }
 groupBox.append(delta,move,trimSeconds,namedButton('Trim linked start',()=>trimGroup(true)),namedButton('Trim linked end',()=>trimGroup(false)),unlink);motion.append(groupBox);
 const oldInputs=updateClipInputs;
-updateClipInputs=function(){oldInputs();const isUpper=selectedClip?.parentElement===videoLanes()[1]&&localAssets.get(selectedClip?.dataset.asset)?.kind==='video';layoutBox.hidden=!isUpper;layoutBox.style.display=isUpper?'grid':'none';for(const f of upperFields)f.row.hidden=!isUpper;const video=localAssets.get(selectedClip?.dataset.asset)?.kind==='video';gradeLabel.hidden=applyGrade.hidden=!video;groupBox.style.display=selectedClip?.dataset.recordingGroup?'grid':'none'};
+updateClipInputs=function(){oldInputs();const isUpper=selectedClip?.parentElement===videoLanes()[1]&&localAssets.get(selectedClip?.dataset.asset)?.kind==='video';layoutBox.hidden=!isUpper;layoutBox.style.display=isUpper?'grid':'none';for(const f of upperFields)f.row.hidden=!isUpper;const video=localAssets.get(selectedClip?.dataset.asset)?.kind==='video';if(gradeTrial&&gradeTrial.clip!==selectedClip)clearGrade(false);gradeActions.style.display=video?'grid':'none';groupBox.style.display=selectedClip?.dataset.recordingGroup?'grid':'none'};
 updateClipInputs();
 const styles=[
  ['Breaking News','#B91C1C','Headline / update / verified context / next update','Headline|What is confirmed|What is not yet known|Further updates','Update|Location and source|Context|Next verified update','Developing story|Verified facts|What remains unclear|More to follow','News briefing|Key development|Source and context|Summary','Explainer headline|Background|Evidence|What happens next'],

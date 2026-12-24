@@ -42,6 +42,7 @@ const controls=el('div');controls.style.cssText='display:flex;gap:8px;flex-wrap:
 let state='idle',streams=[],recorders=[],results=[],started=0,pausedAt=0,pauseTotal=0,clockId=0,audioContext=null,analyser=null,audioSamples=null,activeTake=null,takeNumber=0,operation=0,marks=[],takeId='';
 function action(label,fn){const b=namedButton(label,fn);controls.append(b);return b}
 const record=action('Record',begin),pause=action('Pause',togglePause),stopTake=action('Stop',finish),marker=action('Mark scene',()=>{marks.push(elapsed());msg.textContent='Scene marker at '+elapsed().toFixed(1)+'s'}),retake=action('Retake',()=>{if(confirm('Discard this unsaved take?')){resetTake();begin()}}),saveOnly=action('Save assets',()=>persist(false)),insert=action('Save & insert tracks',()=>persist(true)),close=action('Close',()=>{if(state==='ready'&&!confirm('Close and discard this take preview? Saved assets remain in the library.'))return;resetTake();panel.close()});
+const replaceTake=action('Replace selected linked take',replaceLinkedTake);replaceTake.hidden=!managedReelContext;
 panel.append(title,note,grid,previews,cameraMirrorLabel,guideLabel,field('Microphone input level',meter),field('Scene script',script),prompter,field('Scroll speed',speed),field('Script size',fontSize),mirrorLabel,promptRun,timer,controls,takes,msg);
 document.body.append(panel);
 const archive=el('div');archive.style.cssText='display:grid;gap:6px;margin-top:8px';panel.insertBefore(archive,msg);
@@ -71,7 +72,7 @@ function renderArchive(){
 window.sgReelScript=script;window.addEventListener('message',e=>{if(e.source!==parent||e.origin!==parent.location.origin||e.data?.type!=='sg-reel-approved-script')return;window.sgApprovedReelScript=String(e.data.script||'');if(state==='idle'&&!script.value){script.value=window.sgApprovedReelScript;script.oninput()}});
 const launch=namedButton('● Record',()=>{if(panel.open)return;stop();if(!script.value){script.value=window.sgApprovedReelScript||$('copy').value||'';script.oninput()}renderArchive();panel.showModal();refreshDevices();update()});
 document.querySelector('main>.toolbar').append(launch);
-function update(){const recording=state==='recording'||state==='paused';record.disabled=state!=='idle';pause.disabled=!recording;pause.textContent=state==='paused'?'Resume':'Pause';stopTake.disabled=!recording;marker.disabled=!recording;retake.disabled=state!=='ready';saveOnly.disabled=insert.disabled=state!=='ready';close.disabled=state==='requesting'||state==='countdown'||state==='saving'||state==='stopping'||recording;for(const c of [screenOn,camOn,micOn,sysOn,camera,mic,resolution,fps])c.disabled=state!=='idle';sysOn.disabled=state!=='idle'||!screenOn.checked}
+function update(){const recording=state==='recording'||state==='paused';record.disabled=state!=='idle';pause.disabled=!recording;pause.textContent=state==='paused'?'Resume':'Pause';stopTake.disabled=!recording;marker.disabled=!recording;retake.disabled=state!=='ready';saveOnly.disabled=insert.disabled=state!=='ready';replaceTake.hidden=!managedReelContext;replaceTake.disabled=state!=='ready'||!managedReelContext||!results.length||results.some(r=>!r.id);close.disabled=state==='requesting'||state==='countdown'||state==='saving'||state==='stopping'||recording;for(const c of [screenOn,camOn,micOn,sysOn,camera,mic,resolution,fps])c.disabled=state!=='idle';sysOn.disabled=state!=='idle'||!screenOn.checked}
 screenOn.onchange=update;panel.oncancel=e=>{e.preventDefault();if(!close.disabled)close.click()};
 async function refreshDevices(){try{const devices=await navigator.mediaDevices.enumerateDevices();for(const [select,kind,label] of [[camera,'videoinput','Camera'],[mic,'audioinput','Microphone']]){const value=select.value;select.replaceChildren(new Option('Default '+label.toLowerCase(),''));devices.filter(d=>d.kind===kind&&d.deviceId).forEach((d,i)=>select.add(new Option(d.label||label+' '+(i+1),d.deviceId)));if([...select.options].some(o=>o.value===value))select.value=value}}catch{}}
 function cleanup(){clearInterval(clockId);clockId=0;stopPrompt();for(const stream of streams)for(const track of stream.getTracks())track.stop();streams=[];for(const v of Object.values(videos)){v.pause();v.srcObject=null}if(audioContext){audioContext.close().catch(()=>{});audioContext=null}analyser=null;meter.value=0}
@@ -123,6 +124,28 @@ async function persist(add){if(state!=='ready')return;const inserting=add&&!resu
    for(const m of [0,...marks]){const scene=el('button','Take '+takeNumber+' · '+timeLabel(m));scene.className='scene';scene.dataset.start=String(start+m);$('scenes').append(scene)}position=start;commitEdit();msg.textContent='Take inserted into separate editable tracks. Cloud save to retain the project.'+(results.every(r=>r.kind==='audio')&&!managedReelContext?' Add a video clip before MP4 export.':'');status.textContent=msg.textContent
   }else {if(managedReelContext)commitEdit();msg.textContent='Recording assets saved to your Asset Library; cloud-save the master to keep take metadata.';}
  }catch(e){msg.textContent=e.message||'Save failed; saved sources can be reused on retry.'}finally{state='ready';update()}}
+function replaceLinkedTake(){
+ if(state!=='ready'||!managedReelContext||results.some(r=>!r.id))return;
+ const oldId=selectedClip?.dataset.recordingGroup;
+ const old=window.sgManagedTakes.find(t=>t.id===oldId),next=window.sgManagedTakes.find(t=>t.id===activeTake);
+ if(!old||!next||oldId===activeTake){msg.textContent='Select a different linked clip on the timeline, then review a saved replacement take.';return;}
+ const group=clips.filter(c=>occupied(c)&&c.dataset.recordingGroup===oldId);
+ if(!group.length||clips.some(c=>occupied(c)&&c.dataset.recordingGroup===activeTake)){msg.textContent='The replacement take must not already be inserted.';return;}
+ const changes=[];
+ for(const c of group){
+  const previous=old.sources.find(r=>r.id===c.dataset.asset),replacement=previous&&next.sources.find(r=>r.role===previous.role);
+  const asset=replacement&&localAssets.get(replacement.id),start=Number(c.dataset.start),duration=Number(c.dataset.duration),trim=previous&&replacement?Number(c.dataset.trim||0)+previous.offset-replacement.offset:-1;
+  if(!asset||!Number.isFinite(trim)||trim<-.005||trim+duration>replacement.duration+.005||asset.kind!==roles[previous.role][0]){msg.textContent='Replacement needs matching source roles, loaded assets and enough recording duration to preserve the existing edits.';return;}
+  changes.push({c,asset,start,duration,trim:Math.max(0,trim),properties:projectProperties(c),volume:c.dataset.volume,opacity:c.dataset.opacity});
+ }
+ if(!confirm('Replace '+changes.length+' linked clips in place? Existing timing, edits and original media will be retained.'))return;
+ const selection=selectedClip,priorRestoring=restoring;stop();restoring=true;
+ try{for(const change of changes){const {c,asset,start,duration,trim,properties,volume,opacity}=change;
+  assignAsset(asset,c);Object.assign(c.dataset,properties,{trim,recordingGroup:activeTake});if(volume!==undefined)c.dataset.volume=volume;if(opacity!==undefined)c.dataset.opacity=opacity;placeClip(c,start,duration);
+ }}finally{restoring=priorRestoring}
+ selectClip(selection);for(const r of results)r.inserted=clips.some(c=>occupied(c)&&c.dataset.recordingGroup===activeTake&&c.dataset.asset===r.id);
+ commitEdit();updateClipInputs();msg.textContent='Replacement inserted in place. Original assets and take remain available; cloud-save the master.';
+}
 window.addEventListener('pagehide',()=>{operation++;for(const r of recorders)if(r.recorder.state!=='inactive')r.recorder.stop();cleanup()});
 update();
 })();

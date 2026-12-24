@@ -165,6 +165,20 @@ function validateElement(el: unknown, path: string, errors: string[], ids: Set<s
   }
   if (e.origin !== undefined && !ORIGINS.includes(e.origin as string)) errors.push(`${path}.origin: unknown`)
   if (e.animations !== undefined) validateAnimations(e.animations, path, errors)
+  if (e.keyframes !== undefined) {
+    if (!Array.isArray(e.keyframes) || e.keyframes.length > 60) errors.push(`${path}.keyframes: at most 60 points`)
+    else {
+      let last = -1
+      for (const k of e.keyframes) {
+        if (!isObj(k) || !isNum(k.timeMs) || k.timeMs < 0 || k.timeMs <= last || k.timeMs > MAX_MOTION_MS ||
+          ![k.dx,k.dy].every(v=>isNum(v)&&v>=-2&&v<=2) || !isNum(k.scale) || k.scale<.05 || k.scale>5 ||
+          !isNum(k.rotation) || Math.abs(k.rotation)>3600 || !unit(k.opacity) || !EASINGS.includes(k.easing as string)) {
+          errors.push(`${path}.keyframes: invalid or unordered point`); break
+        }
+        last=k.timeMs
+      }
+    }
+  }
   if (e.link !== undefined && !(isObj(e.link) && isStr(e.link.url) && isSafeLinkUrl(e.link.url) && (e.link.label === undefined || (isStr(e.link.label) && e.link.label.length <= 200)))) errors.push(`${path}.link: not a valid, allowed link`)
   if (e.depthEffect !== undefined) {
     const d=e.depthEffect

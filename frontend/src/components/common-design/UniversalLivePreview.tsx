@@ -24,12 +24,14 @@ function displayMessage(msg?: Message) {
   return [msg?.socialCaption?.trim(), msg?.hashtags?.filter(Boolean).join(' ')].filter(Boolean).join('\n\n')
 }
 
+export type VideoAdaptationTarget = {platformKey:string;formatKey?:string;width:number;height:number;safe:{top:number;right:number;bottom:number;left:number}}
 export type VideoPreviewTransport = {
   host:HTMLElement; width:number; height:number; renderWidth:number; renderHeight:number;
   time:number; duration:number; playing:boolean; setPlaying:(playing:boolean)=>void;
   seek:(time:number)=>void; muted:boolean; setMuted:(muted:boolean)=>void;
   volume:number; setVolume:(volume:number)=>void; speed:number; setSpeed:(speed:number)=>void;
   loop:boolean; setLoop:(loop:boolean)=>void; available:boolean;
+  adaptation?:VideoAdaptationTarget|null; setAdaptation?:(target:VideoAdaptationTarget|null)=>void;
   platformKey?:string; formatKey?:string; brandName?:string; profileUrl?:string; caption?:string; username?:string;
 }
 type Props = {doc?:PostDocument; kit?:BrandKit|null; server?:CarouselServer; video?:VideoPreviewTransport; initialPage?:number; initialPageId?:string; onClose:()=>void}
@@ -127,6 +129,8 @@ export default function LivePreview({doc,kit,server,video,initialPage=0,initialP
   const originalShown=clean||(tikPhoto?tikFit==='fit':whole)
   const dimensionsLabel=originalShown?`${width} × ${height}`:view==='grid'?'Profile grid aperture':`${placement.width} × ${placement.height}`
   const zones=safeZones(placement,view==='grid')
+  const adaptedVideo=!!video?.adaptation
+  const requestAdaptation=()=>{if(video?.setAdaptation){video.setAdaptation({platformKey:def.key,formatKey:placement.nativeFormatKey,width:placement.width,height:placement.height,safe:safeZones(placement,false)});setWhole(true)}}
   const Icon=icons[def.icon]
   const profileUrl=video?.profileUrl||previewProfileUrl(doc,active,profileKit)
   const mediaBox=previewBox(renderRatio,1,ratio,1,cropped)
@@ -266,7 +270,7 @@ export default function LivePreview({doc,kit,server,video,initialPage=0,initialP
       </header>
       <div className="sg-live-options">
         <div className="sg-live-segment" role="group" aria-label="Preview platform">
-          {PLATFORMS.map(p => {const Symbol=icons[p.icon];return <button key={p.key} type="button" aria-label={p.name} aria-pressed={platform === p.name} onClick={()=>{setPlatform(p.name);setPlacementId('');setWhole(true);setTikFit('fit');if(view==='grid'&&!p.grid)setView('audience')}}>{Symbol?<Symbol size={14}/>:<b>{p.icon==='Facebook'?'f':p.icon==='Linkedin'?'in':p.icon}</b>}{p.name}</button>})}
+          {PLATFORMS.map(p => {const Symbol=icons[p.icon];return <button key={p.key} type="button" aria-label={p.name} aria-pressed={platform === p.name} onClick={()=>{video?.setAdaptation?.(null);setPlatform(p.name);setPlacementId('');setWhole(true);setTikFit('fit');if(view==='grid'&&!p.grid)setView('audience')}}>{Symbol?<Symbol size={14}/>:<b>{p.icon==='Facebook'?'f':p.icon==='Linkedin'?'in':p.icon}</b>}{p.name}</button>})}
         </div>
         <div className="sg-live-segment" role="group" aria-label="Preview device">
           <button type="button" aria-pressed={device === 'mobile'} onClick={()=>setDevice('mobile')}><Smartphone size={16}/> Mobile</button>
@@ -274,7 +278,7 @@ export default function LivePreview({doc,kit,server,video,initialPage=0,initialP
         </div>
       </div>
       <div className="sg-live-options sg-live-view-options">
-        <label>Placement <select aria-label="Preview placement" value={placement.id} onChange={e=>{setPlacementId(e.target.value);setWhole(true);setTikFit('fit')}}>
+        <label>Placement <select aria-label="Preview placement" value={placement.id} onChange={e=>{video?.setAdaptation?.(null);setPlacementId(e.target.value);setWhole(true);setTikFit('fit')}}>
           {placements.map(p=><option key={p.id} value={p.id}>{p.label} · {p.width} × {p.height} · {p.kind==='carousel'?'multiple images':p.kind==='image'?'image':'video'}</option>)}
         </select></label>
         <div className="sg-live-segment" role="group" aria-label="Viewing mode">
@@ -285,6 +289,7 @@ export default function LivePreview({doc,kit,server,video,initialPage=0,initialP
           <button type="button" aria-pressed={safe} onClick={()=>setSafe(v=>!v)}><Shield size={15}/> Safe zone</button>
         </div>
       </div>
+      {video?.setAdaptation&&placement.kind==='video'&&<div className="sg-live-controls"><button type="button" onClick={requestAdaptation}>Preview temporary platform adaptation</button>{adaptedVideo&&<><button type="button" onClick={()=>video.setAdaptation?.(null)}>Restore original</button><span>Temporary composition · master unchanged</span></>}</div>}
       {video ? <div className="sg-live-controls" aria-label="Video playback controls">
         <button type="button" disabled={!video.available} aria-label={video.playing?'Pause':'Play'} onClick={()=>{setCover(false);video.setPlaying(!video.playing)}}>{video.playing?<Pause size={17}/>:<Play size={17}/>} {video.playing?'Pause':'Play'}</button>
         <button type="button" onClick={()=>video.seek(0)} disabled={!video.available}><RotateCcw size={17}/> Restart</button>

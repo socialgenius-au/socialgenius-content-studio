@@ -263,7 +263,7 @@ export async function drawSlide(ctx: Ctx2D, doc: PostDocument, pageIndex: number
       case 'group': {
         const box: Box = { x, y, w, h: heightPx }
         if (el.clip) { ctx.beginPath(); ctx.rect(x, y, w, heightPx); ctx.clip() }
-        for (const c of el.children) await drawEl(c, box,null,ctx)
+        for (const c of el.children) await drawEl(c, box,c.keyframes?.length?opts.motion?.(c)??null:null,ctx)
         break
       }
     }

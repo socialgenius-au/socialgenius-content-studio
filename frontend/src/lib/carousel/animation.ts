@@ -7,7 +7,7 @@
 //              cross-dissolve). Total length = last start + last duration. A transition is capped at half of the shorter neighbouring slide so every slide always has time on its own.
 //   ELEMENTS   an element may have one entrance, one exit and one emphasis (see ElementAnimation). Entrances can be sequenced per slide: together, staggered, or one after another.
 //   STATE      an element's motion at a moment is a small record (opacity multiplier, offset, scale, rotation, typewriter reveal) that the renderer applies on top of its static look.
-import type { EasingName, ElementAnimation, MotionDirection, PostDocument, PostElement, PostPage, SlideSequence, SlideTransition, TransitionKind } from '../postDocument'
+import type { EasingName, ElementAnimation, MotionDirection, MotionKeyframe, PostDocument, PostElement, PostPage, SlideSequence, SlideTransition, TransitionKind } from '../postDocument'
 
 export const DEFAULT_SLIDE_MS = 3000
 export const DEFAULT_TRANSITION: SlideTransition = { kind: 'none', durationMs: 600, easing: 'ease-in-out' }
@@ -123,12 +123,30 @@ export function sequenceOffsets(page: PostPage): Map<string, number> {
   return out
 }
 
+/** Interpolate a piecewise motion path in exactly the same evaluator used for PNG export.
+ * Outside the defined interval hold the endpoint; a first point after t=0 starts at rest. */
+export function keyframeMotion(points:readonly MotionKeyframe[]|undefined,localMs:number):MotionState {
+  if(!points?.length)return REST
+  const start:MotionKeyframe={timeMs:0,dx:0,dy:0,scale:1,rotation:0,opacity:1,easing:'linear'}
+  const asState=(k:MotionKeyframe):MotionState=>({dx:k.dx,dy:k.dy,scale:k.scale,rotation:k.rotation,opacity:k.opacity,reveal:null})
+  let a=points[0].timeMs===0?points[0]:start
+  for(const b of points){
+    if(b.timeMs<=a.timeMs)continue
+    if(localMs<=b.timeMs){
+      const p=ease(b.easing,(localMs-a.timeMs)/(b.timeMs-a.timeMs)), mix=(x:number,y:number)=>x+(y-x)*p
+      return {dx:mix(a.dx,b.dx),dy:mix(a.dy,b.dy),scale:Math.max(.05,mix(a.scale,b.scale)),rotation:mix(a.rotation,b.rotation),opacity:clamp(mix(a.opacity,b.opacity),0,1),reveal:null}
+    }
+    a=b
+  }
+  return asState(a)
+}
+
 /** The motion of one top-level element at `localMs` from the start of its slide. An element with no animations is always at rest. */
 export function elementMotion(page: PostPage, el: PostElement, localMs: number, offsets: Map<string, number> = sequenceOffsets(page)): MotionState {
-  if (!el.animations || el.animations.length === 0) return REST
+  if (!el.animations?.length) return keyframeMotion(el.keyframes,localMs)
   const dur = slideDuration(page)
   const isText = el.type === 'text'
-  let state = REST
+  let state = keyframeMotion(el.keyframes,localMs)
 
   const ent = phaseOf(el, 'entrance')
   if (ent) {
@@ -231,8 +249,9 @@ export function transitionLayers(kind: TransitionKind, p: number, direction: Mot
 }
 
 /** True when the document has any motion at all (a transition other than a cut, or any element animation). Used to decide whether an animated export is meaningful. */
+function hasNestedKeyframes(elements:PostElement[]):boolean{return elements.some(e=>!!e.keyframes?.length||(e.type==='group'&&hasNestedKeyframes(e.children)))}
 export function hasMotion(doc: PostDocument): boolean {
-  return doc.pages.some((p, i) => (i > 0 && p.transition && p.transition.kind !== 'none') || p.elements.some(e => (e.animations?.length ?? 0) > 0))
+  return doc.pages.some((p, i) => (i > 0 && p.transition && p.transition.kind !== 'none') || p.elements.some(e => (e.animations?.length ?? 0) > 0 || (e.keyframes?.length??0)>0 || (e.type==='group'&&hasNestedKeyframes(e.children))))
 }
 
 // ── editing helpers (pure) ───────────────────────────────────────────────────────────────────

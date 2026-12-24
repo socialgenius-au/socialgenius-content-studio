@@ -13,7 +13,7 @@ export type ReelMetadata = {
 export const REEL_BRIEF_FIELDS = [
  ['topic','Topic'], ['objective','Business objective'], ['audience','Target audience'],
  ['message','Core message'], ['cta','Desired audience action / CTA'], ['visual','Visual direction'],
- ['voice','Tone of voice'], ['creativeDNA','Creative DNA'], ['platform','Intended platform'],
+ ['voice','Tone of voice'], ['creativeDNA','Creative DNA'], ['emotion','Intended emotion'], ['awareness','Audience awareness'], ['duration','Target duration (seconds)'], ['style','Preferred production style'], ['platform','Intended platform'],
 ] as const
 export function creationRequestId(params: URLSearchParams, makeId: () => string) {
  const existing=params.get('request')

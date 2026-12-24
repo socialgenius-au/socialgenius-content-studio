@@ -67,3 +67,13 @@ class ReelContract(unittest.TestCase):
             draft["clips"][0].update(patch)
             with self.assertRaises(ReelError):
                 validate_native_draft(draft)
+    def test_keyframes_bounded_and_ordered(self):
+        from app.services.reel_master import validate_reel_design
+        point={"timeMs":0,"dx":0,"dy":0,"scale":1,"rotation":0,"opacity":1,"easing":"linear"}
+        draft=initial_draft("Fixture")
+        draft["reelDesign"]={"kind":"post","schemaVersion":1,"format":{"width":1080,"height":1920},"pages":[{"elements":[{"type":"text","keyframes":[point,{**point,"timeMs":1000,"dx":.2}]}]}]}
+        self.assertEqual(validate_reel_design(draft),(set(),set()))
+        for invalid in ([{**point,"timeMs":-1}],[point,point],[{**point,"opacity":2}],[{**point,"scale":float("nan")}],[{**point,"easing":"unsafe"}]):
+            bad=copy.deepcopy(draft)
+            bad["reelDesign"]["pages"][0]["elements"][0]["keyframes"]=invalid
+            with self.assertRaises(ReelError):validate_reel_design(bad)

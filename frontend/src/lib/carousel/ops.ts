@@ -447,7 +447,7 @@ export function animateAllEntrances(doc: PostDocument, pageId: string, kind: str
 
 /** Removes every animation from every element on the slide. */
 export function clearSlideAnimations(doc: PostDocument, pageId: string, ctx?: OpContext): PostDocument {
-  return replacePage(doc, pageId, p => ({ ...p, elements: p.elements.map(e => (e.animations ? { ...e, animations: undefined } : e)) }), ctx)
+  return replacePage(doc, pageId, p => ({ ...p, elements: p.elements.map(e => (e.animations || e.keyframes ? { ...e, animations: undefined, keyframes: undefined } : e)) }), ctx)
 }
 
 export interface ImageItem { assetId: number; url: string; name: string }

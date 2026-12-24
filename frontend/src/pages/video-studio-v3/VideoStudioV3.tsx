@@ -2,7 +2,7 @@ import { VirtualAssetPicker } from '../../components/VirtualAssetLibrary'
 import { videoScenePresets } from '../../components/videoTemplatePresets'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import UniversalLivePreview, { type VideoPreviewTransport } from '../../components/common-design/UniversalLivePreview'
+import UniversalLivePreview, { type VideoPreviewTransport, type VideoAdaptationTarget } from '../../components/common-design/UniversalLivePreview'
 import universalCss from '../../components/common-design/UniversalLivePreview.css?inline'
 import { referenceVideosApi, assetsApi, brandKitsApi, generateApi, videoStudioDraftsApi, videoExportApi, uploadApi, transcribeApi } from '../../api/client'
 import editorHtml from '../../../../ui-v3/index.html?raw'
@@ -17,6 +17,7 @@ import type { PostDocument } from '../../lib/postDocument'
 import {prepareFrameContext,drawFrame} from '../../lib/carousel/videoRender'
 import {browserBackend} from '../../lib/carousel/browserBackend'
 import {withMediaToken} from '../../api/mediaAccess'
+import {adaptReelGraphics} from './reelAdaptation'
 import { readManagedReel, reelApiError, reelContentKey, type ReelMetadata } from './reelMaster'
 // Keep V3's approved DOM timeline as the single editor. Extensions execute after its initialization.
 const extendedEditorHtml = editorHtml.replace('</body></html>', () => '<script>' + productionStyles + '</script><script>' + recordingStudio + '</script><script>' + reelCaptions + '</script></body></html>')
@@ -30,10 +31,10 @@ type ExportMedia = {
  fade_out?: number
 }
 
-type ExportVideo = ExportMedia & { muted: boolean; speed: number; fit_mode: 'fit' | 'fill'; crop_x: number; crop_y: number; contrast: number; saturation: number; transition?: string; transition_duration?: number; insert_x?: number; insert_y?: number; insert_width?: number; insert_height?: number }
+type ExportVideo = ExportMedia & { muted: boolean; speed: number; fit_mode: 'fit' | 'fill'; crop_x: number; crop_y: number; contrast: number; saturation: number; brightness: number; transition?: string; transition_duration?: number; insert_x?: number; insert_y?: number; insert_width?: number; insert_height?: number }
 
 type PreviewBridge = Omit<VideoPreviewTransport,'host'|'width'|'height'|'renderWidth'|'renderHeight'|'time'|'duration'|'playing'|'available'|'muted'|'volume'|'speed'|'loop'> & {
- open:()=>void; close:()=>void;
+ open:()=>void; close:()=>void; setTemporaryFormat?:(target:VideoAdaptationTarget|null)=>void;
  snapshot:()=>Omit<VideoPreviewTransport,'setPlaying'|'seek'|'setMuted'|'setVolume'|'setSpeed'|'setLoop'>
 }
 export default function VideoStudioV3({managedReelId,onManagedReel}:{managedReelId?:number;onManagedReel?:(meta:ReelMetadata)=>void} = {}) {
@@ -51,13 +52,23 @@ export default function VideoStudioV3({managedReelId,onManagedReel}:{managedReel
   frame.current?.contentWindow?.postMessage({type:'sg-reel-approved-script',script:plan?.approved&&Array.isArray(plan.scenes)?plan.scenes.map((s,i)=>'Scene '+(i+1)+'\n'+String(s.script)).join('\n\n'):''},window.location.origin)
  }
  const [bridge,setBridge]=useState<PreviewBridge|null>(null)
+ const [adaptation,setAdaptation]=useState<VideoAdaptationTarget|null>(null)
+ const [previewDesign,setPreviewDesign]=useState<PostDocument|null>(null)
+ const changeAdaptation=(target:VideoAdaptationTarget|null)=>{
+  if(!bridge?.setTemporaryFormat)return
+  try {
+   const doc=target&&sceneRef.current&&sceneMeta?adaptReelGraphics(sceneRef.current,target,sceneMeta):null
+   setPreviewDesign(doc);bridge.setTemporaryFormat(target);setAdaptation(target)
+  }catch(e){frame.current?.contentWindow?.postMessage({type:'sg-reel-render-progress',message:reelApiError(e,'Could not adapt the preview')},window.location.origin)}
+ }
+
  const [transport,setTransport]=useState<VideoPreviewTransport|null>(null)
  useEffect(()=>{
   if(!bridge)return
-  const update=()=>setTransport({...bridge.snapshot(),setPlaying:bridge.setPlaying,seek:bridge.seek,setMuted:bridge.setMuted,setVolume:bridge.setVolume,setSpeed:bridge.setSpeed,setLoop:bridge.setLoop})
+  const update=()=>setTransport({...bridge.snapshot(),adaptation,setAdaptation:managedReelId?changeAdaptation:undefined,setPlaying:bridge.setPlaying,seek:bridge.seek,setMuted:bridge.setMuted,setVolume:bridge.setVolume,setSpeed:bridge.setSpeed,setLoop:bridge.setLoop})
   update();const timer=window.setInterval(update,100)
   return ()=>window.clearInterval(timer)
- },[bridge])
+ },[bridge,adaptation,managedReelId,sceneMeta])
  useEffect(()=>{
   if(!managedReelId||!sceneMeta)return
   type Clock={read:()=>{time:number;playing:boolean;aspect:string;canvas:HTMLElement};setEnd:(v:number)=>void}
@@ -66,10 +77,11 @@ export default function VideoStudioV3({managedReelId,onManagedReel}:{managedReel
    clock=(frame.current?.contentWindow as (Window&{sgReelDesignClock?:Clock})|null)?.sgReelDesignClock
    if(!clock)return
    clock.setEnd(reelDesignDuration(sceneDesign))
-   if(!sceneDesign)return
+   const design=previewDesign??sceneDesign
+   if(!design)return
    try{
     await loadReelFonts(sceneMeta)
-    const fc=await prepareFrameContext(sceneDesign,browserBackend(),{alpha:true,tokens:reelTokens(sceneMeta),resolveUrl:withMediaToken,strictImages:true})
+    const fc=await prepareFrameContext(design,browserBackend(),{alpha:true,tokens:reelTokens(sceneMeta),resolveUrl:withMediaToken,strictImages:true})
     if(stopped)return
     overlay=fc.main.image as HTMLCanvasElement
     overlay.setAttribute('aria-label','Native editable scene graphics preview')
@@ -79,7 +91,7 @@ export default function VideoStudioV3({managedReelId,onManagedReel}:{managedReel
     const paint=async()=>{
      if(stopped||!clock||!overlay)return
      const live=clock.read(),size=reelSize(live.aspect)
-     const matching=size.width===sceneDesign.format.width&&size.height===sceneDesign.format.height
+     const matching=!!previewDesign||size.width===design.format.width&&size.height===design.format.height
      overlay.style.display=matching?'block':'none'
      const frameIndex=Math.floor(live.time*30+1e-5)
      if(matching&&frameIndex!==last){last=frameIndex;try{await drawFrame(fc,frameIndex*1000/30)}catch{overlay.style.display='none'}}
@@ -92,7 +104,7 @@ export default function VideoStudioV3({managedReelId,onManagedReel}:{managedReel
   }
   void run()
   return()=>{stopped=true;cancelAnimationFrame(raf);overlay?.remove();clock?.setEnd(0)}
- },[managedReelId,sceneMeta?.brand?.version,sceneDesign])
+ },[managedReelId,sceneMeta?.brand?.version,sceneDesign,previewDesign])
  useEffect(() => {
   let disposed = false
   let v3DraftId: number | null = null
@@ -150,8 +162,8 @@ export default function VideoStudioV3({managedReelId,onManagedReel}:{managedReel
     const size=reelSize(String(event.data.aspect))
     const doc=sceneRef.current??newReelDesign(reelMeta,size.width,size.height)
     if(doc.format.width!==size.width||doc.format.height!==size.height){
-     if(!window.confirm('Adapt the editable graphics to the selected master dimensions? Relative positions are retained; review composition before applying.'))return
-     setEditDesign({...doc,format:{...doc.format,...size}})
+     if(!window.confirm('Adapt the editable graphics to the selected master dimensions? The shared layout fitter preserves proportion; review composition before applying.'))return
+     setEditDesign(adaptReelGraphics(doc,{...size,safe:{top:5,left:5,bottom:5,right:5}},reelMeta))
     }else setEditDesign(doc)
     return
    }
@@ -388,7 +400,7 @@ export default function VideoStudioV3({managedReelId,onManagedReel}:{managedReel
        const track = clip.track === 0 ? video : upperVideo
        const transitions: Record<string,string> = {'Fade':'fade_black','Dissolve':'dissolve','Cross-dissolve':'dissolve','Wipe':'wipe','Slide':'slide','Push':'push','Zoom':'zoom_punch'}
        const seconds = fade(props.transitionDuration)
-       track.push({...item,transition:seconds>0?(transitions[String(props.transition)]||'cut'):'cut',transition_duration:seconds,muted,speed:1,contrast:effect(props.contrast),saturation:effect(props.saturation),fit_mode:props.fitMode==='fill'?'fill':'fit',crop_x:percent(props.cropX,50),crop_y:percent(props.cropY,50),...(clip.track===1?{insert_x:percent(props.imageX,0),insert_y:percent(props.imageY,0),insert_width:percent(props.imageWidth,100,1),insert_height:percent(props.imageHeight,100,1)}:{})})
+       track.push({...item,transition:seconds>0?(transitions[String(props.transition)]||'cut'):'cut',transition_duration:seconds,muted,speed:1,contrast:effect(props.contrast),saturation:effect(props.saturation),brightness:effect(props.brightness),fit_mode:props.fitMode==='fill'?'fill':'fit',crop_x:percent(props.cropX,50),crop_y:percent(props.cropY,50),...(clip.track===1?{insert_x:percent(props.imageX,0),insert_y:percent(props.imageY,0),insert_width:percent(props.imageWidth,100,1),insert_height:percent(props.imageHeight,100,1)}:{})})
       } else if (clip.kind === 'image') {
        overlays.push({ ...item,animation:['Fade','Slide','Zoom'].includes(String(props.transition))?String(props.transition):'None',animation_duration:fade(props.transitionDuration),x:percent(props.imageX,0),y:percent(props.imageY,0),width:percent(props.imageWidth,100,1),height:percent(props.imageHeight,100,1),opacity:Math.max(0,Math.min(1,Number(clip.opacity ?? 1))),muted:true })
       } else {
@@ -572,7 +584,7 @@ export default function VideoStudioV3({managedReelId,onManagedReel}:{managedReel
     type: 'sg-v3-upload-result', asset: { id: asset.id, name: asset.original_filename, kind: asset.file_type }, file,
    }, window.location.origin)
   }} />
-  {bridge&&transport&&frame.current?.contentDocument?.body&&createPortal(<UniversalLivePreview video={transport} onClose={()=>{setTransport(null);setBridge(null);bridge.close()}}/>,frame.current.contentDocument.body)}
+  {bridge&&transport&&frame.current?.contentDocument?.body&&createPortal(<UniversalLivePreview video={transport} onClose={()=>{changeAdaptation(null);setTransport(null);setBridge(null);bridge.close()}}/>,frame.current.contentDocument.body)}
   <iframe ref={frame} onLoad={()=>openManaged.current?.()} title="Video Studio V3" allowFullScreen allow="camera; microphone; display-capture" srcDoc={extendedEditorHtml} style={{border:0,width:'100%',height:managedReelId!=null?'calc(100dvh - 86px)':'calc(100dvh - 38px)',display:'block'}} />
  </div>
 }

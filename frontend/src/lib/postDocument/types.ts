@@ -166,6 +166,18 @@ export interface ElementAnimation {
   repeat?: number
 }
 
+/** Optional shared motion path. Points are absolute offsets from the resting element,
+ * in canvas fractions. Interpolate the segment using the destination point's easing. */
+export interface MotionKeyframe {
+  timeMs: number
+  dx: number
+  dy: number
+  scale: number
+  rotation: number
+  opacity: number
+  easing: EasingName
+}
+
 export type TransitionKind = 'none' | 'fade' | 'dissolve' | 'slide' | 'push' | 'wipe' | 'zoom' | 'flip'
 
 /** How a slide arrives from the previous one. The first slide's transition is ignored. */
@@ -218,6 +230,8 @@ export interface ElementBase {
   origin?: ProvenanceOrigin
   /** Entrance / exit / emphasis animations, played only in the animated video export and the motion preview. */
   animations?: ElementAnimation[]
+  /** Ordered scene-relative positions/transforms, composed with phase animations. */
+  keyframes?: MotionKeyframe[]
   /** A link attached to the element. Clickable only in PDF exports (and wherever the finished design is shared as a web page); image and video exports cannot contain clickable links. */
   link?: ElementLink
 }

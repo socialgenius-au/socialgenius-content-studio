@@ -123,9 +123,9 @@ function scaleLayer(e:PostElement,f:number):PostElement {
 /** Largest uniform scale for which the full canvas and all painted objects fit.
  * Keep the master centered whenever possible; shift only as a single composition.
  * This is deliberately not a per-layer clamping/reflow algorithm. */
-export function fitPlatformDocument(doc:PostDocument,format:DocumentFormat,tokens?:BrandTokens):PostDocument {
+export function fitPlatformDocument(doc:PostDocument,format:DocumentFormat,tokens?:BrandTokens,safeOverride?:ReturnType<typeof platformSafeArea>):PostDocument {
   const {width:w,height:h}=doc.format,{width:tw,height:th}=format
-  const safe=platformSafeArea(format)
+  const safe=safeOverride??platformSafeArea(format)
   const sx=safe.left*tw,ex=(1-safe.right)*tw,sy=safe.top*th,ey=(1-safe.bottom)*th
   let ctx:CanvasRenderingContext2D|null=null
   if(typeof document!=='undefined'&&typeof CanvasRenderingContext2D!=='undefined')ctx=document.createElement('canvas').getContext('2d')

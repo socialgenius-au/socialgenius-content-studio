@@ -149,6 +149,20 @@ def validate_reel_design(native):
                 if key == "assetId" and v is not None:
                     if type(v) is not int or v <= 0: raise ReelError("Invalid native media reference.")
                     ids.add(v)
+                elif key == "keyframes":
+                    if not isinstance(v, list) or len(v)>60:
+                        raise ReelError("At most 60 motion keyframes per element.")
+                    last = -1
+                    for point in v:
+                        if not isinstance(point, dict) or point.get("easing") not in ("linear","ease-in","ease-out","ease-in-out","back","bounce"):
+                            raise ReelError("Invalid motion keyframe.")
+                        for field, lo, hi in (("timeMs",0,60000),("dx",-2,2),("dy",-2,2),("scale",.05,5),("rotation",-3600,3600),("opacity",0,1)):
+                            n=point.get(field)
+                            if type(n) not in (int,float) or not math.isfinite(n) or not lo<=n<=hi:
+                                raise ReelError("Invalid motion keyframe value.")
+                        if point["timeMs"]<=last:
+                            raise ReelError("Motion keyframes must be strictly ordered.")
+                        last=point["timeMs"]
                 elif key in {"url","sourceUrl"} and isinstance(v,str) and v:
                     path = urlsplit(v).path
                     if not re.fullmatch(r"/uploads/[1-9]\d*/[A-Za-z0-9._-]+", path):
