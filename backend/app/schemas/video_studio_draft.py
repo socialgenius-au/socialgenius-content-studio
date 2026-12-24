@@ -14,6 +14,11 @@ class VideoStudioDraftUpdate(BaseModel):
     expected_reel_revision: int | None = None
 
 
+class ReelReviewAction(BaseModel):
+    revision: int = Field(gt=0)
+    action: Literal["review", "approve"]
+
+
 class ReelMasterCreate(BaseModel):
     pathway: Literal["independent", "calendar", "reference"]
     request_key: str = Field(min_length=8, max_length=100, pattern=r"^[A-Za-z0-9_.:-]+$")

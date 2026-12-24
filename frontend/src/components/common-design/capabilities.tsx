@@ -13,6 +13,7 @@ export interface ToolPanelProps {
   page: PostPage
   format: DocumentFormat
   owner: string|null
+  allowRemoteAssistance?: boolean
   defaultMode?: 'theme'|'element'
   doc?: PostDocument
   onApplyDocument?: (doc:PostDocument)=>void

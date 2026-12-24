@@ -15,6 +15,8 @@ a long-standing, reliable technique, not a workaround unique to this fix.
 import asyncio
 import re
 import uuid
+from contextvars import ContextVar
+from contextlib import contextmanager
 from pathlib import Path
 
 import imageio_ffmpeg
@@ -25,18 +27,71 @@ from app.config import settings
 from app.services import behind_footage, canvas_render_svc, timeline_plan
 
 FFMPEG_BIN = imageio_ffmpeg.get_ffmpeg_exe()
+# Only an internally resolved managed Reel job can opt in. All intermediates and outputs
+# stay under that private temporary directory, never the permanent upload/Asset Library.
+_render_scope: ContextVar[tuple[Path, int] | None] = ContextVar("reel_render_scope", default=None)
+
+
+@contextmanager
+def temporary_render_scope(directory: Path, byte_limit: int):
+    token = _render_scope.set((directory, byte_limit))
+    canvas_token = canvas_render_svc.render_directory.set(directory)
+    try:
+        yield
+    finally:
+        canvas_render_svc.render_directory.reset(canvas_token)
+        _render_scope.reset(token)
+
+
+def _directory_bytes(directory: Path) -> int:
+    # Consecutive identical PNGs share their inode. Count actual stored bytes once.
+    seen = set()
+    total = 0
+    for p in directory.iterdir():
+        if not p.is_file():
+            continue
+        st = p.stat()
+        key = (st.st_dev, st.st_ino)
+        if key not in seen:
+            seen.add(key)
+            total += st.st_size
+    return total
 
 
 async def _run(cmd: list[str]) -> str:
     """Runs an ffmpeg (or ffmpeg-adjacent) command; returns decoded stderr (ffmpeg's own log/
     stream-info output always goes to stderr, success or failure) for callers that need to
     parse it (see _probe_duration/_probe_dimensions)."""
+    if _render_scope.get() is not None and cmd[0] == FFMPEG_BIN:
+        # Scope only managed Reel subprocesses. Bound both decoders and filters;
+        # otherwise FFmpeg sizes thread pools to host CPU count, not Railway quotas.
+        limited = [cmd[0], "-filter_threads", "1", "-filter_complex_threads", "1"]
+        for arg in cmd[1:-1]:
+            if arg == "-i":
+                limited += ["-threads", "2"]
+            limited.append(arg)
+        cmd = [*limited, "-threads", "2", cmd[-1]]
     proc = await asyncio.create_subprocess_exec(
         *cmd,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
     )
-    _, stderr = await proc.communicate()
+    if _render_scope.get() is None:
+        _, stderr = await proc.communicate()
+    else:
+        directory, limit = _render_scope.get()
+        task = asyncio.create_task(proc.communicate())
+        try:
+            while not task.done():
+                await asyncio.wait({task}, timeout=0.25)
+                if _directory_bytes(directory) > limit:
+                    raise RuntimeError("Reel temporary rendering exceeded the existing job size limit.")
+            _, stderr = task.result()
+        except BaseException:
+            if proc.returncode is None:
+                proc.kill()
+            await task
+            raise
     text = stderr.decode(errors="replace")
     if proc.returncode != 0:
         raise RuntimeError(f"FFmpeg failed (code {proc.returncode}): {text[-800:]}")
@@ -44,7 +99,8 @@ async def _run(cmd: list[str]) -> str:
 
 
 def _out(user_id: int, suffix: str) -> Path:
-    d = Path(settings.UPLOAD_DIR) / str(user_id)
+    scope = _render_scope.get()
+    d = scope[0] if scope else Path(settings.UPLOAD_DIR) / str(user_id)
     d.mkdir(parents=True, exist_ok=True)
     return d / f"{uuid.uuid4().hex}.{suffix}"
 
@@ -1151,6 +1207,20 @@ async def concat_runs_with_gaps(parts: list[tuple[str | None, int]], cw: int, ch
     return out
 
 
+async def composite_alpha_frames(input_path: str, frames: dict, user_id: int, duration: float) -> Path:
+    """One full-canvas alpha image sequence over the existing timeline. Video clock is
+    the shared timeline FPS; prior mixed audio is copied unchanged. Frame files already
+    belong to the scoped temporary job and have validated canvas size and order."""
+    out = _out(user_id, "mp4")
+    graph = "[0:v][1:v]overlay=x=0:y=0:eof_action=pass:repeatlast=0:format=auto,format=yuv420p[v]"
+    await _run([FFMPEG_BIN, "-y", "-filter_complex_threads", "1", "-i", input_path,
+                "-framerate", str(timeline_plan.FPS), "-i", str(Path(frames["directory"]) / "frame_%06d.png"),
+                "-filter_complex", graph, "-map", "[v]", "-map", "0:a?", "-c:v", "libx264",
+                "-threads", "2", "-preset", "veryfast", "-crf", "20", "-c:a", "copy",
+                "-t", f"{duration:.6f}", "-movflags", "+faststart", str(out)])
+    return out
+
+
 async def render_project(project: dict, user_id: int) -> Path:
     """The single entry point the router calls. `project` shape (all paths already resolved to
     real files on disk by the router, via each item's assetId — this function never touches the
@@ -1181,7 +1251,8 @@ async def render_project(project: dict, user_id: int) -> Path:
     and still used as-is by the separate, older /process/export endpoint.
     """
     clips = project["video_clips"]
-    if not clips:
+    alpha_frames = project.get("alpha_frames")
+    if not clips and not alpha_frames:
         raise RuntimeError("Add at least one video clip to the timeline before exporting.")
 
     cw, ch = project["canvas_width"], project["canvas_height"]
@@ -1193,9 +1264,9 @@ async def render_project(project: dict, user_id: int) -> Path:
     # V1 clips -> contiguous runs. A gap between runs (or before the first clip) is black video and silence, exactly as the editor shows it; a project without a gap is one run and takes
     # the unchanged path.
     runs = timeline_plan.split_runs(clips)
-    lead = timeline_plan.to_frames(clips[0]["start_time"])
+    lead = timeline_plan.to_frames(clips[0]["start_time"]) if clips else 0
     requested_frames = timeline_plan.to_frames(project.get("timeline_duration") or 0)
-    footage_end = timeline_plan.to_frames(clips[-1]["end_time"])
+    footage_end = timeline_plan.to_frames(clips[-1]["end_time"]) if clips else 0
     behind_shapes = [s for s in (project.get("shapes") or []) if s.get("behind_footage")]
     run_plans: list = []
     if len(runs) == 1 and lead < 1 and requested_frames <= footage_end:
@@ -1262,6 +1333,13 @@ async def render_project(project: dict, user_id: int) -> Path:
         current = next_path
 
     _cleanup(rendered_pngs)
+
+    if alpha_frames:
+        if base_frames != alpha_frames["frames"]:
+            raise RuntimeError("The rendered timeline length differs from the saved Reel frame sequence.")
+        next_path = await composite_alpha_frames(str(current), alpha_frames, user_id, timeline_seconds)
+        intermediates.append(str(current))
+        current = next_path
 
     if project.get("audio_tracks"):
         next_path = await mix_audio_tracks(str(current), project["audio_tracks"], user_id)

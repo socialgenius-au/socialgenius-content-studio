@@ -15,11 +15,11 @@ from app.models.carousel_document import CarouselDocument
 from app.models.reference_video import ReferenceVideo, ReferenceReconstructionHandoff
 from app.services.reel_master import (
     STRATEGY_ID, ReelError, approved_calendar_context, brand_snapshot, initial_draft,
-    link_calendar_master, validate_native_draft,
+    link_calendar_master, validate_native_draft, validate_reel_design, validate_saved_takes,
 )
 from app.services.media_access import create_media_token, rewrite_media_urls, strip_media_tokens
 from app.schemas.video_studio_draft import (
-    VideoStudioDraftCreate, VideoStudioDraftUpdate, VideoStudioDraftSummary, VideoStudioDraftResponse, ReelMasterCreate,
+    VideoStudioDraftCreate, VideoStudioDraftUpdate, VideoStudioDraftSummary, VideoStudioDraftResponse, ReelMasterCreate, ReelReviewAction,
 )
 
 router = APIRouter()
@@ -223,17 +223,24 @@ async def update_draft(
         native = body.project_json.get("draft")
         try:
             validate_native_draft(native)
+            design_ids, design_paths = validate_reel_design(native)
+            take_ids = validate_saved_takes(native)
         except ReelError as exc:
             raise _reel_error(exc) from exc
         if len(json.dumps(native, ensure_ascii=False).encode()) > 2_000_000:
             raise HTTPException(413, "The native timeline is too large.")
-        ids = {int(clip["asset"][7:]) for clip in native["clips"] if clip.get("asset")}
+        ids = {int(clip["asset"][7:]) for clip in native["clips"] if clip.get("asset")} | design_ids | take_ids
         if ids:
             found = (await db.execute(select(Asset.id).where(Asset.user_id == user.id, Asset.id.in_(ids)))).scalars().all()
             if set(found) != ids:
                 raise HTTPException(422, "A timeline asset is missing or inaccessible.")
+        if design_paths:
+            filenames = {p.rsplit("/",1)[1] for p in design_paths}
+            found = (await db.execute(select(Asset.stored_filename).where(Asset.user_id == user.id, Asset.stored_filename.in_(filenames), Asset.file_type == "image"))).scalars().all()
+            if any(not p.startswith(f"/uploads/{user.id}/") for p in design_paths) or set(found) != filenames:
+                raise HTTPException(422, "A native scene image is missing or not owned by this account.")
         # Source context and brand snapshot are server-controlled. Generic V2/V3 updates cannot change them.
-        meta = {**meta, "revision": meta["revision"] + 1, "status": "in-progress"}
+        meta = {**meta, "revision": meta["revision"] + 1, "status": "in-progress", "approvedRevision": None, "reviewRevision": None}
         draft.name = "V3 · " + str(native.get("title", "Untitled reel"))[:100]
         draft.project_json = strip_media_tokens({**draft.project_json, "draft": native, "reel": meta})
         if meta.get("topicId"):
@@ -252,6 +259,49 @@ async def update_draft(
     await db.commit()
     await db.refresh(draft)
     return _present(draft, user)
+
+
+@router.post("/{draft_id}/reel-review", response_model=VideoStudioDraftResponse)
+async def review_reel(draft_id: int, body: ReelReviewAction, db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
+    draft = (await db.execute(select(VideoStudioDraft).where(
+        VideoStudioDraft.id == draft_id, VideoStudioDraft.user_id == user.id
+    ).with_for_update())).scalar_one_or_none()
+    if draft is None:
+        raise HTTPException(404, "Reel master not found.")
+    meta = draft.project_json.get("reel")
+    if not meta or meta.get("revision") != body.revision:
+        raise HTTPException(409, "The Reel revision has changed. Reopen and review it.")
+    if body.action == "review":
+        meta = {**meta, "status": "ready-for-review", "reviewRevision": body.revision, "approvedRevision": None}
+    else:
+        if meta.get("reviewRevision") != body.revision or meta.get("status") not in {"ready-for-review", "approved"}:
+            raise HTTPException(409, "Review the saved revision before approving it.")
+        meta = {**meta, "status": "approved", "approvedRevision": body.revision, "approvedAt": datetime.now(timezone.utc).isoformat()}
+    draft.project_json = {**draft.project_json, "reel": meta}
+    if meta.get("topicId"):
+        row = await _strategy_record(db, user.id)
+        if row is None:
+            raise HTTPException(409, "Calendar link unavailable.")
+        try:
+            _set_calendar_link(row, meta["topicId"], draft.id, meta["status"])
+        except ReelError as exc:
+            raise _reel_error(exc) from exc
+    await db.commit()
+    await db.refresh(draft)
+    return _present(draft, user)
+
+
+async def mark_rendered_reel(db: AsyncSession, owner_id: int, draft_id: int, revision: int):
+    """Record output evidence only after a successful render of a still-approved revision."""
+    draft = (await db.execute(select(VideoStudioDraft).where(
+        VideoStudioDraft.id == draft_id, VideoStudioDraft.user_id == owner_id
+    ).with_for_update().execution_options(populate_existing=True))).scalar_one_or_none()
+    meta = draft.project_json.get("reel") if draft else None
+    if not meta or meta.get("revision") != revision or meta.get("approvedRevision") != revision or meta.get("status") != "approved":
+        raise HTTPException(409, "The master changed during rendering. Review and render the current revision.")
+    draft.project_json = {**draft.project_json, "reel": {**meta,
+        "lastRenderedRevision": revision, "lastRenderedAt": datetime.now(timezone.utc).isoformat()}}
+    await db.commit()
 
 
 @router.delete("/{draft_id}", status_code=status.HTTP_204_NO_CONTENT)

@@ -77,6 +77,7 @@ const styles=[
  ['Industrial and Manufacturing','#3F6212','Raw material / process / quality / product','Factory intro|Raw materials|Manufacturing|Quality check','Process hook|Machinery|Assembly|Finished product','Behind the scenes|People|Production|Quality','Product breakdown|Material|How made|Application','Industrial explainer|Inputs|Process steps|Final output'],
  ['Business Coaching and Personal Branding','#854D0E','Insight / framework / practical action / CTA','Insight hook|Business challenge|Framework|Action step','Personal story|Challenge|Lesson|Takeaway','Coaching tip|Why it matters|Practical example|Try it','Framework intro|First principle|Application|Next step','Expert viewpoint|Evidence|Recommendation|Learn more']
 ];
+window.sgReelStyleFamilies=styles.map(s=>({name:s[0],accent:s[1],direction:s[2],variations:s.slice(3).map(v=>v.split("|"))}));
 const dlg=document.createElement('dialog');dlg.style.cssText='width:min(760px,94vw);max-height:90vh;overflow:auto;padding:20px';
 const heading=document.createElement('h2');heading.textContent='Production styles';
 const intro=document.createElement('p');intro.textContent='Choose an editable storyboard and title starter. Add your own licensed media, narration, and supporting graphics; no footage is fabricated.';

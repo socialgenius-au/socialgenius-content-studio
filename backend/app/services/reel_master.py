@@ -113,3 +113,87 @@ def validate_native_draft(draft):
         raise ReelError("Invalid timeline structure.")
     if draft.get("aspect") not in ASPECTS.values():
         raise ReelError("Unsupported master aspect.")
+
+
+def validate_reel_design(native):
+    """Keep the scene document natively editable; return referenced owned media identities.
+    Paths are canonicalised, never accepted as arbitrary server paths or remote URLs.
+    """
+    from urllib.parse import urlsplit
+    doc = native.get("reelDesign")
+    if doc is None:
+        return set(), set()
+    if not isinstance(doc, dict) or doc.get("kind") != "post" or doc.get("schemaVersion") != 1:
+        raise ReelError("Invalid native Reel design.")
+    size = {"9:16 (Social Reel)": (1080,1920), "16:9": (1920,1080), "1:1": (1080,1080)}[native["aspect"]]
+    fmt = doc.get("format") or {}
+    if (fmt.get("width"), fmt.get("height")) != size:
+        raise ReelError("Native graphics dimensions do not match the master.")
+    pages = doc.get("pages")
+    if not isinstance(pages, list) or not 1 <= len(pages) <= 60:
+        raise ReelError("Use between 1 and 60 native graphics scenes.")
+    ids, paths = set(), set()
+    elements = 0
+    def walk(node, depth=0):
+        nonlocal elements
+        if depth > 20:
+            raise ReelError("Native scene nesting is too deep.")
+        if isinstance(node, list):
+            for v in node: walk(v, depth+1)
+        elif isinstance(node, dict):
+            if node.get("type") in {"text","image","shape","group"}:
+                elements += 1
+                if elements > 600:
+                    raise ReelError("Too many native graphics elements.")
+            for key, v in list(node.items()):
+                if key == "assetId" and v is not None:
+                    if type(v) is not int or v <= 0: raise ReelError("Invalid native media reference.")
+                    ids.add(v)
+                elif key in {"url","sourceUrl"} and isinstance(v,str) and v:
+                    path = urlsplit(v).path
+                    if not re.fullmatch(r"/uploads/[1-9]\d*/[A-Za-z0-9._-]+", path):
+                        raise ReelError("Choose a saved image from the owned media library.")
+                    paths.add(path)
+                    node[key] = path
+                elif isinstance(v,(dict,list)): walk(v,depth+1)
+    for page in pages:
+        if not isinstance(page,dict) or not isinstance(page.get("elements"),list):
+            raise ReelError("Invalid native scene elements.")
+        d=page.get("durationMs",3000)
+        if type(d) not in (int,float) or not math.isfinite(d) or not 1000 <= d <= 60000:
+            raise ReelError("Invalid native scene duration.")
+    walk(doc)
+    return ids, paths
+
+
+def validate_saved_takes(native):
+    takes = native.get("reelTakes", [])
+    if not isinstance(takes, list) or len(takes) > 30:
+        raise ReelError("Use at most 30 saved recording takes in a master.")
+    ids = set()
+    seen = set()
+    for take in takes:
+        if not isinstance(take, dict) or not isinstance(take.get("id"), str) or not re.fullmatch(r"[a-f0-9-]{36}",take["id"]) or take["id"] in seen:
+            raise ReelError("Invalid recording take identity.")
+        seen.add(take["id"])
+        if not isinstance(take.get("name"),str) or len(take["name"])>100 or not isinstance(take.get("script",""),str) or len(take.get("script",""))>20000:
+            raise ReelError("Invalid saved recording take.")
+        sources=take.get("sources")
+        if not isinstance(sources,list) or not 1<=len(sources)<=4:
+            raise ReelError("Invalid recording take sources.")
+        roles=set()
+        for source in sources:
+            if not isinstance(source,dict) or source.get("role") not in {"camera","screen","mic","system"} or source["role"] in roles:
+                raise ReelError("Invalid recording source role.")
+            roles.add(source["role"])
+            asset=source.get("id")
+            if not isinstance(asset,str) or not re.fullmatch(r"server-[1-9]\d*",asset):raise ReelError("Save all recorded sources first.")
+            ids.add(int(asset[7:]))
+            for field in ("offset","duration"):
+                n=source.get(field)
+                if type(n) not in (int,float) or not math.isfinite(n) or n<0 or n>300 or (field=="duration" and n<=0):
+                    raise ReelError("Invalid recorded source timing.")
+        marks=take.get("marks",[])
+        if not isinstance(marks,list) or len(marks)>300 or any(type(n) not in (int,float) or not math.isfinite(n) or not 0<=n<=300 for n in marks):
+            raise ReelError("Invalid recorded markers.")
+    return ids

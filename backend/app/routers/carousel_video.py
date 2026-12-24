@@ -23,6 +23,7 @@ import struct
 import tempfile
 import time
 import uuid
+import weakref
 from pathlib import Path
 from typing import Literal
 
@@ -36,7 +37,11 @@ from app.database import get_db
 from app.deps import current_user
 from app.models.asset import Asset
 from app.models.user import User
-from app.routers.video_export import _resolve_asset_path
+from app.models.video_studio_draft import VideoStudioDraft
+from app.schemas.video_export import ExportProjectRequest
+from app.services import reel_frames
+from app.routers.video_export import _resolve_asset_path, resolve_project
+from app.routers.video_studio_drafts import mark_rendered_reel
 from app.services import ffmpeg_svc
 
 router = APIRouter()
@@ -52,6 +57,30 @@ JOB_TTL_SECONDS = 2 * 60 * 60
 ENCODE_TIMEOUT_SECONDS = 900
 JOB_ID_RE = re.compile(r"^[0-9a-f]{32}$")
 _encode_lock = asyncio.Semaphore(1)
+_alpha_locks = weakref.WeakValueDictionary()
+_alpha_tasks: dict[str, asyncio.Task] = {}
+
+
+def _alpha_lock(directory: Path):
+    return _alpha_locks.setdefault(str(directory), asyncio.Lock())
+
+
+class ReelFrameProject(BaseModel):
+    draft_id: int = Field(gt=0)
+    revision: int = Field(gt=0)
+    project: ExportProjectRequest
+
+
+async def _require_reel_revision(db, user, draft_id, revision):
+    draft = (await db.execute(select(VideoStudioDraft).where(
+        VideoStudioDraft.id == draft_id, VideoStudioDraft.user_id == user.id
+    ))).scalar_one_or_none()
+    if not draft:
+        raise HTTPException(404, "Reel master not found.")
+    meta = draft.project_json.get("reel") or {}
+    if meta.get("revision") != revision or meta.get("approvedRevision") != revision or meta.get("status") != "approved":
+        raise HTTPException(409, "Review and approve the current saved Reel revision before rendering.")
+    return draft
 
 
 class AudioSpec(BaseModel):
@@ -71,6 +100,7 @@ class JobCreate(BaseModel):
     height: int = Field(ge=2, le=MAX_DIMENSION)
     frames: int = Field(ge=1, le=MAX_FRAMES)
     format: Literal["mp4", "gif"] = "mp4"
+    reel: ReelFrameProject | None = None  # only managed, saved native Reel revisions use PNG
     audio: AudioSpec | None = None                                   # ignored for GIF (a GIF has no sound)
 
 
@@ -134,6 +164,31 @@ def _prune(root: Path) -> list[Path]:
 async def create_job(body: JobCreate, db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
     if body.width % 2 or body.height % 2:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Video width and height must be even numbers.")
+    reel_meta = None
+    if body.reel is not None:
+        if body.format != "mp4" or body.audio is not None or body.fps != reel_frames.ALPHA_FPS:
+            raise HTTPException(422, "Managed Reel jobs use 30 fps MP4 and the existing timeline audio tracks.")
+        project = body.reel.project
+        if (project.canvas_width, project.canvas_height) != (body.width, body.height) or (body.width, body.height) not in {(1080, 1920), (1920, 1080), (1080, 1080)}:
+            raise HTTPException(422, "Reel frame dimensions must match the supported master canvas.")
+        draft = await _require_reel_revision(db, user, body.reel.draft_id, body.reel.revision)
+        native = draft.project_json["draft"]
+        expected_size = {"9:16 (Social Reel)": (1080,1920), "16:9": (1920,1080), "1:1": (1080,1080)}.get(native.get("aspect"))
+        if expected_size != (body.width, body.height):
+            raise HTTPException(409, "Save the current master canvas before rendering.")
+        raw = project.model_dump()
+        try:
+            reel_frames.validate_project_timing(raw, body.frames)
+        except reel_frames.ReelFrameError as exc:
+            raise HTTPException(exc.status, str(exc)) from exc
+        saved_ids = {int(c["asset"][7:]) for c in native["clips"] if c.get("asset")}
+        requested_ids = {a["asset_id"] for key in ("video_clips", "additional_video_clips", "media_overlays", "audio_tracks") for a in raw[key]}
+        if not requested_ids.issubset(saved_ids):
+            raise HTTPException(409, "Cloud-save all assigned timeline media before rendering.")
+        # Resolve ownership and file presence ahead of expensive frame uploads, then again at render.
+        await resolve_project(project, db, user)
+        raw["timeline_duration"] = body.frames / body.fps
+        reel_meta = {"draft_id": body.reel.draft_id, "revision": body.reel.revision, "project": raw}
     audio_meta = None
     if body.audio is not None and body.format == "mp4":
         if body.audio.trim_end_ms and body.audio.trim_end_ms <= body.audio.trim_start_ms:
@@ -152,7 +207,7 @@ async def create_job(body: JobCreate, db: AsyncSession = Depends(get_db), user: 
     job_id = uuid.uuid4().hex
     d = root / job_id
     d.mkdir()
-    _write(d, {"fps": body.fps, "width": body.width, "height": body.height, "frames": body.frames, "format": body.format, "next": 0, "bytes": 0, "state": "receiving", "audio": audio_meta})
+    _write(d, {"fps": body.fps, "width": body.width, "height": body.height, "frames": body.frames, "format": body.format, "next": 0, "bytes": 0, "state": "receiving", "audio": audio_meta, **({"reel": reel_meta} if reel_meta else {})})
     return JobCreated(job_id=job_id)
 
 
@@ -160,6 +215,22 @@ async def create_job(body: JobCreate, db: AsyncSession = Depends(get_db), user: 
 async def put_frames(job_id: str, request: Request, start: int, user: User = Depends(current_user)):
     d = _job_dir(user, job_id)
     meta = _read(d)
+    if meta.get("reel"):
+        async with _alpha_lock(d):
+            if not d.exists():
+                raise HTTPException(404, "Reel render cancelled.")
+            meta = _read(d)
+            data = bytearray()
+            async for chunk in request.stream():
+                if len(data) + len(chunk) > reel_frames.MAX_ALPHA_BATCH:
+                    raise HTTPException(413, "Send fewer Reel frames per request.")
+                data.extend(chunk)
+            try:
+                received = reel_frames.accept_alpha_batch(d, meta, bytes(data), start)
+            except reel_frames.ReelFrameError as exc:
+                raise HTTPException(exc.status, str(exc)) from exc
+            _write(d, meta)
+            return FramesAccepted(received=received, next_frame=meta["next"])
     cl = request.headers.get("content-length")
     if cl and cl.isdigit() and int(cl) > MAX_REQUEST_BYTES:
         raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="Send fewer frames per request.")
@@ -243,9 +314,52 @@ def _encode_args(meta: dict, d: Path, out: Path) -> list[str]:
 
 
 @router.post("/jobs/{job_id}/render", response_model=Rendered)
-async def render(job_id: str, user: User = Depends(current_user)):
+async def render(job_id: str, db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
     d = _job_dir(user, job_id)
     meta = _read(d)
+    if meta.get("reel"):
+        async with _alpha_lock(d):
+            if not d.exists():
+                raise HTTPException(404, "Reel render cancelled.")
+            meta = _read(d)
+            reel = meta["reel"]
+            try:
+                await _require_reel_revision(db, user, reel["draft_id"], reel["revision"])
+                if meta["state"] == "done":
+                    return Rendered(status="done", size=(d / "out.mp4").stat().st_size, format="mp4")
+                if meta["next"] != meta["frames"]:
+                    raise HTTPException(409, "The Reel frame sequence is incomplete.")
+                project = await resolve_project(ExportProjectRequest.model_validate(reel["project"]), db, user)
+                project["alpha_frames"] = {"directory": str(d), "frames": meta["frames"]}
+                owner_id = user.id
+                # Do not retain a database transaction/connection during FFmpeg work.
+                await db.rollback()
+                meta["state"] = "encoding"
+                _write(d, meta)
+                task = asyncio.current_task()
+                _alpha_tasks[str(d)] = task
+                try:
+                    async with _encode_lock:
+                        with ffmpeg_svc.temporary_render_scope(d, MAX_JOB_BYTES):
+                            out = await asyncio.wait_for(ffmpeg_svc.render_project(project, owner_id), ENCODE_TIMEOUT_SECONDS)
+                        out.rename(d / "out.mp4")
+                    await mark_rendered_reel(db, owner_id, reel["draft_id"], reel["revision"])
+                    for f in d.glob("frame_*.png"):
+                        f.unlink(missing_ok=True)
+                    meta["state"] = "done"
+                    _write(d, meta)
+                    return Rendered(status="done", size=(d / "out.mp4").stat().st_size, format="mp4")
+                finally:
+                    _alpha_tasks.pop(str(d), None)
+            except asyncio.CancelledError:
+                shutil.rmtree(d, ignore_errors=True)
+                raise
+            except HTTPException:
+                shutil.rmtree(d, ignore_errors=True)
+                raise
+            except Exception as exc:
+                shutil.rmtree(d, ignore_errors=True)
+                raise HTTPException(500, "Reel rendering failed or exceeded the existing job limits.") from exc
     if meta["state"] == "done":
         out = d / f"out.{meta['format']}"
         return Rendered(status="done", size=out.stat().st_size, format=meta["format"])
@@ -281,9 +395,12 @@ async def render(job_id: str, user: User = Depends(current_user)):
 
 
 @router.get("/jobs/{job_id}/download")
-async def download(job_id: str, user: User = Depends(current_user)):
+async def download(job_id: str, db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
     d = _job_dir(user, job_id)
     meta = _read(d)
+    if meta.get("reel"):
+        reel = meta["reel"]
+        await _require_reel_revision(db, user, reel["draft_id"], reel["revision"])
     out = d / f"out.{meta['format']}"
     if meta["state"] != "done" or not out.is_file():
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="The video is not ready yet.")
@@ -293,4 +410,11 @@ async def download(job_id: str, user: User = Depends(current_user)):
 @router.delete("/jobs/{job_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_job(job_id: str, user: User = Depends(current_user)):
     d = _job_dir(user, job_id)
+    if _read(d).get("reel"):
+        task = _alpha_tasks.get(str(d))
+        if task and not task.done():
+            task.cancel()
+        async with _alpha_lock(d):
+            shutil.rmtree(d, ignore_errors=True)
+        return
     shutil.rmtree(d, ignore_errors=True)

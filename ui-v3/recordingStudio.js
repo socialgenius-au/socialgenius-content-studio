@@ -44,7 +44,32 @@ function action(label,fn){const b=namedButton(label,fn);controls.append(b);retur
 const record=action('Record',begin),pause=action('Pause',togglePause),stopTake=action('Stop',finish),marker=action('Mark scene',()=>{marks.push(elapsed());msg.textContent='Scene marker at '+elapsed().toFixed(1)+'s'}),retake=action('Retake',()=>{if(confirm('Discard this unsaved take?')){resetTake();begin()}}),saveOnly=action('Save assets',()=>persist(false)),insert=action('Save & insert tracks',()=>persist(true)),close=action('Close',()=>{if(state==='ready'&&!confirm('Close and discard this take preview? Saved assets remain in the library.'))return;resetTake();panel.close()});
 panel.append(title,note,grid,previews,cameraMirrorLabel,guideLabel,field('Microphone input level',meter),field('Scene script',script),prompter,field('Scroll speed',speed),field('Script size',fontSize),mirrorLabel,promptRun,timer,controls,takes,msg);
 document.body.append(panel);
-const launch=namedButton('● Record',()=>{if(panel.open)return;stop();if(!script.value){script.value=$('copy').value||'';script.oninput()}panel.showModal();refreshDevices();update()});
+const archive=el('div');archive.style.cssText='display:grid;gap:6px;margin-top:8px';panel.insertBefore(archive,msg);
+function renderArchive(){
+ archive.replaceChildren();if(!managedReelContext)return;
+ archive.append(el('strong','Saved takes in this Reel master'));
+ for(const take of window.sgManagedTakes||[]){
+  const row=el('div');row.style.cssText='display:flex;flex-wrap:wrap;align-items:center;gap:6px';row.append(el('span',take.name+' · '+take.sources.length+' sources'));
+  const open=namedButton('Review',async()=>{
+   if(!['idle','ready'].includes(state))return;
+   if(state==='ready'&&results.some(r=>!r.id)&&!confirm('Replace the unsaved take preview?'))return;
+   resetTake();const missing=take.sources.filter(r=>!localAssets.has(r.id));
+   if(missing.length){state='saving';update();msg.textContent='Loading saved take…';try{
+    const request=crypto.randomUUID();const media=await new Promise((resolve,reject)=>{let timeout;const done=()=>{clearTimeout(timeout);window.removeEventListener('message',receive)};const receive=e=>{if(e.source!==parent||e.origin!==parent.location.origin||e.data?.type!=='sg-reel-take-media-result'||e.data.request!==request)return;done();e.data.error?reject(Error(e.data.error)):resolve(e.data.media)};window.addEventListener('message',receive);timeout=setTimeout(()=>{done();reject(Error('Take loading timed out.'))},120000);parent.postMessage({type:'sg-reel-take-media',request,ids:missing.map(r=>Number(r.id.slice(7)))},parent.location.origin)});
+    for(const r of media){const asset=registerServerMedia(r,r.blob);addMediaCard(asset)}
+   }catch(e){resetTake();msg.textContent=e.message;return}}
+   activeTake=take.id;marks=[...take.marks];script.value=take.script||'';script.oninput();
+   results=take.sources.map(r=>({...r,kind:roles[r.role][0],inserted:clips.some(c=>occupied(c)&&c.dataset.recordingGroup===take.id&&c.dataset.asset===r.id)}));
+   for(const r of results){const media=el(r.kind,'',{controls:true,preload:'metadata',src:localAssets.get(r.id).url});media.style.cssText='max-width:100%;max-height:120px';const view=el('div',r.role+' · '+r.duration.toFixed(1)+'s');view.append(media);takes.append(view)}
+   state='ready';msg.textContent='Saved take ready to review. Insert only if not already on the timeline.';update()
+  });
+  const rename=namedButton('Rename',()=>{if(!['idle','ready'].includes(state))return;const name=prompt('Take name',take.name)?.trim();if(name){take.name=name.slice(0,100);renderArchive();commitEdit()}});
+  const forget=namedButton('Remove from take list',()=>{if(!['idle','ready'].includes(state)||!confirm('Remove this take from the list? Existing timeline clips and original media will remain.'))return;window.sgManagedTakes=window.sgManagedTakes.filter(v=>v.id!==take.id);renderArchive();commitEdit()});
+  row.append(open,rename,forget);archive.append(row)
+ }
+}
+window.sgReelScript=script;window.addEventListener('message',e=>{if(e.source!==parent||e.origin!==parent.location.origin||e.data?.type!=='sg-reel-approved-script')return;window.sgApprovedReelScript=String(e.data.script||'');if(state==='idle'&&!script.value){script.value=window.sgApprovedReelScript;script.oninput()}});
+const launch=namedButton('● Record',()=>{if(panel.open)return;stop();if(!script.value){script.value=window.sgApprovedReelScript||$('copy').value||'';script.oninput()}renderArchive();panel.showModal();refreshDevices();update()});
 document.querySelector('main>.toolbar').append(launch);
 function update(){const recording=state==='recording'||state==='paused';record.disabled=state!=='idle';pause.disabled=!recording;pause.textContent=state==='paused'?'Resume':'Pause';stopTake.disabled=!recording;marker.disabled=!recording;retake.disabled=state!=='ready';saveOnly.disabled=insert.disabled=state!=='ready';close.disabled=state==='requesting'||state==='countdown'||state==='saving'||state==='stopping'||recording;for(const c of [screenOn,camOn,micOn,sysOn,camera,mic,resolution,fps])c.disabled=state!=='idle';sysOn.disabled=state!=='idle'||!screenOn.checked}
 screenOn.onchange=update;panel.oncancel=e=>{e.preventDefault();if(!close.disabled)close.click()};
@@ -78,7 +103,7 @@ function togglePause(){if(state==='recording'){pausedAt=performance.now();for(co
 async function finish(){
  if(!['recording','paused'].includes(state))return;const duration=elapsed();state='stopping';update();clearInterval(clockId);
  const rs=recorders.slice();try{await Promise.all(rs.map(r=>new Promise(resolve=>{if(r.recorder.state==='inactive'){resolve();return}r.recorder.addEventListener('stop',resolve,{once:true});r.recorder.stop()})));
-  results=rs.filter(r=>r.chunks.length&&duration-r.offset>.05).map(r=>{const type=r.recorder.mimeType.split(';')[0];const ext=type.includes('mp4')?(r.kind==='audio'?'m4a':'mp4'):'webm';const file=new File(r.chunks,'Take-'+takeId.slice(0,8)+'-'+r.role+'.'+ext,{type});return {...r,chunks:[],file,duration:Math.max(.05,duration-r.offset),previewUrl:URL.createObjectURL(file)}});
+  results=rs.filter(r=>r.chunks.length&&duration-r.offset>.05).map(r=>{const type=r.recorder.mimeType.split(';')[0];const ext=type.includes('mp4')?(r.kind==='audio'?'m4a':'mp4'):'webm';const file=new File(r.chunks,'Take-'+takeId+'-'+r.role+'.'+ext,{type});return {...r,chunks:[],file,duration:Math.max(.05,duration-r.offset),previewUrl:URL.createObjectURL(file)}});
   if(!results.length)throw Error('No recorded media received');
   cleanup();takes.replaceChildren();for(const r of results){const row=el('div',r.role+' · '+r.duration.toFixed(1)+'s · '+(r.file.size/1048576).toFixed(1)+' MB ');const media=el(r.kind,'',{controls:true,preload:'metadata',src:r.previewUrl});media.style.cssText='max-width:100%;max-height:120px';row.append(media);takes.append(row)}state='ready';activeTake=takeId;timer.textContent=duration.toFixed(1)+'s recorded';msg.textContent='Review the take. Save assets or insert independent tracks.';update()
  }catch(e){resetTake();msg.textContent=e.message||'Unable to finish recording'}
@@ -89,9 +114,14 @@ function groupStart(){return Math.max(0,...clips.filter(c=>occupied(c)&&results.
 async function persist(add){if(state!=='ready')return;const inserting=add&&!results.some(r=>r.inserted);if(add&&!inserting){msg.textContent='This take is already inserted.';return}
  if(inserting&&(results.some(r=>!targetLane(r))||clips.length+results.length>100)){msg.textContent='Not enough editable tracks or clip capacity for this take.';return}
  state='saving';update();try{for(const r of results){if(r.id)continue;msg.textContent='Saving '+r.role+'…';const item=await askUpload(r);const asset=registerServerMedia(item,r.file);addMediaCard(asset);r.id=asset.id}
+  if(managedReelContext){
+   const entry={id:activeTake,name:(window.sgManagedTakes.find(t=>t.id===activeTake)?.name||('Take '+takeNumber)).slice(0,100),script:script.value.slice(0,20000),marks:[...marks],sources:results.map(r=>({id:r.id,role:r.role,duration:r.duration,offset:r.offset}))};
+   if(!window.sgManagedTakes.find(t=>t.id===activeTake)&&window.sgManagedTakes.length>=30)throw Error('The master has 30 saved takes. Remove an unused take from the list before saving more.');
+   window.sgManagedTakes=[...window.sgManagedTakes.filter(t=>t.id!==activeTake),entry];renderArchive();
+  }
   if(inserting){stop();const start=groupStart();for(const r of results){const lane=targetLane(r);const props={clipMuted:r.kind==='video'?1:0,recordingGroup:activeTake};if(r.role==='camera'&&results.some(v=>v.role==='screen'))Object.assign(props,{imageX:65,imageY:65,imageWidth:34,imageHeight:34,fitMode:'fit'});insertClip({asset:r.id,duration:r.duration,properties:props},start+r.offset,lane,false);r.inserted=true}
-   for(const m of [0,...marks]){const scene=el('button','Take '+takeNumber+' · '+timeLabel(m));scene.className='scene';scene.dataset.start=String(start+m);$('scenes').append(scene)}position=start;commitEdit();msg.textContent='Take inserted into separate editable tracks. Cloud save to retain the project.'+(results.every(r=>r.kind==='audio')?' Add a video clip before MP4 export.':'');status.textContent=msg.textContent
-  }else msg.textContent='Recording assets saved to your Asset Library; no timeline change.'
+   for(const m of [0,...marks]){const scene=el('button','Take '+takeNumber+' · '+timeLabel(m));scene.className='scene';scene.dataset.start=String(start+m);$('scenes').append(scene)}position=start;commitEdit();msg.textContent='Take inserted into separate editable tracks. Cloud save to retain the project.'+(results.every(r=>r.kind==='audio')&&!managedReelContext?' Add a video clip before MP4 export.':'');status.textContent=msg.textContent
+  }else {if(managedReelContext)commitEdit();msg.textContent='Recording assets saved to your Asset Library; cloud-save the master to keep take metadata.';}
  }catch(e){msg.textContent=e.message||'Save failed; saved sources can be reused on retry.'}finally{state='ready';update()}}
 window.addEventListener('pagehide',()=>{operation++;for(const r of recorders)if(r.recorder.state!=='inactive')r.recorder.stop();cleanup()});
 update();

@@ -249,6 +249,7 @@ export const templatesApi = {
 // Step 7.9: durable "Save Draft" / "My Drafts" storage for Video Studio V2 — a project_json
 // blob (opaque to the backend, shaped entirely by the frontend) plus a name/timestamps.
 export const videoStudioDraftsApi = {
+  reviewReel: (id:number,revision:number,action:"review"|"approve") => api.post(`/video-studio-drafts/${id}/reel-review`, {revision,action}),
   listReels: () => api.get('/video-studio-drafts/reels'),
   openOrCreateReel: (body: Record<string, unknown>) => api.post('/video-studio-drafts/reel', body),
   list:   ()                                                    => api.get('/video-studio-drafts/'),

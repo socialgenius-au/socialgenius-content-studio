@@ -128,11 +128,13 @@ export interface StageCanvasProps {
   defaultColorMode?: 'theme'|'element'
   onCloseDesignTool?: ()=>void
   onOpenDesignTool?: (id:string)=>void
+  transparentUnderlay?:string
+  allowRemoteAssistance?:boolean
   commonCapabilities?: readonly CommonCapability[]
   dispatch: Dispatch<EditorAction>
 }
 
-export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap = true, professional=false, slideSelected=false, onSelectSlide, onSelectObject, onMeasure, snapOptions=defaultSnapOptions, aspectLocked=false,dimensionsLocked=false, zoomFactor = 1, fitHeight = false, safeArea, cornerHandles = false, fontTools = false, colourTools = false, colourPanelOpen = false, gradientPanelOpen = false, texturePanelOpen = false, patternPanelOpen=false, onClosePatterns, framePanelOpen=false, onCloseFrames, depthPanelOpen = false, onCloseDepth, onCloseGradients, onCloseTextures, activeDesignTool=null,defaultColorMode,onCloseDesignTool,onOpenDesignTool,commonCapabilities=COMMON_CAPABILITIES, dispatch }: StageCanvasProps) {
+export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap = true, professional=false, slideSelected=false, onSelectSlide, onSelectObject, onMeasure, snapOptions=defaultSnapOptions, aspectLocked=false,dimensionsLocked=false, zoomFactor = 1, fitHeight = false, safeArea, cornerHandles = false, fontTools = false, colourTools = false, colourPanelOpen = false, gradientPanelOpen = false, texturePanelOpen = false, patternPanelOpen=false, onClosePatterns, framePanelOpen=false, onCloseFrames, depthPanelOpen = false, onCloseDepth, onCloseGradients, onCloseTextures, activeDesignTool=null,defaultColorMode,onCloseDesignTool,onOpenDesignTool,commonCapabilities=COMMON_CAPABILITIES, transparentUnderlay, allowRemoteAssistance=true, dispatch }: StageCanvasProps) {
   const stageRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLDivElement>(null)
   const drag = useRef<Drag | null>(null)
@@ -503,7 +505,7 @@ export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap
         onPointerCancel={endDrag}
         onLostPointerCapture={endDrag}
       >
-        <SlideView doc={displayedDoc} pageId={pageId} style={{ width: '100%', height: '100%', aspectRatio: 'auto' }} />
+        <SlideView doc={displayedDoc} pageId={pageId} style={{ width: '100%', height: '100%', aspectRatio: 'auto', ...(transparentUnderlay?{background:transparentUnderlay}:{}) }} />
         {safeArea&&<div aria-hidden data-testid="platform-safe-area" style={{position:"absolute",inset:`${safeArea.top*100}% ${safeArea.right*100}% ${safeArea.bottom*100}% ${safeArea.left*100}%`,border:"1px dashed #E5B96B",pointerEvents:"none"}}/>}
         {editing && (()=>{const el=findElementDeep(page.elements,editing);if(el?.type!=='text')return null;return <textarea autoFocus aria-label="Edit text on canvas" value={draft} onChange={e=>setDraft(e.target.value)} onPointerDown={e=>e.stopPropagation()} onKeyDown={e=>{e.stopPropagation();if(e.key==='Escape'){cancelEdit.current=true;setEditing(null)}else if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.currentTarget.blur()}}} onBlur={()=>{if(!cancelEdit.current&&draft!==el.content)dispatch({type:'updateElement',id:el.id,patch:{content:draft} as ElementPatch});setEditing(null)}} style={{position:'absolute',zIndex:50,left:(outlines.find(o=>o.id===el.id)?.x??el.x*box.w),top:(outlines.find(o=>o.id===el.id)?.y??el.y*box.h),width:Math.max(50,outlines.find(o=>o.id===el.id)?.w??el.width*box.w),minHeight:Math.max(32,typeof el.height==='number'?el.height*box.h:el.style.fontSize*Math.min(box.w,box.h)*2),fontSize:el.style.fontSize*Math.min(box.w,box.h),fontWeight:el.style.fontWeight,textAlign:el.style.align,background:'#211d17',color:'#fff5e5',border:'2px solid #d6aa58',resize:'vertical',userSelect:'text'}}/>})()}
         {professional&&slideSelected&&<div data-testid="slide-selection" className="pointer-events-none absolute inset-0" style={{border:'1px solid #d6aa58'}}/>}
@@ -539,7 +541,7 @@ export default function StageCanvas({ doc, pageId, selectedId, selectedIds, snap
       </div>
       {(registeredPanel||fontTarget||colourTarget||gradientPanelOpen||texturePanelOpen||patternPanelOpen||framePanelOpen||depthPanelOpen)&&<div className="sg-context-picker" onPointerDown={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()} onPointerLeave={()=>{setFontPreview(null);setColourPreview(null);setPalettePreview(null)}}>
         {paletteOpen&&<PaletteIntelligence key={pageId+':'+selectedId} doc={doc} pageId={pageId} owner={selectedId} tokens={tokens} onPreview={d=>setPalettePreview(d?{base:doc,next:d}:null)} onApply={d=>{setPalettePreview(null);dispatch({type:'commitDoc',doc:touch(d),activeSlideId:pageId,selectIds:ids})}} onClose={()=>{setPalettePreview(null);onCloseDesignTool?.()}}/>}
-        {registeredPanel&&!paletteOpen&&<RegisteredDesignPanel id={activeDesignTool} capabilities={commonCapabilities} doc={doc} onApplyDocument={d=>{setColourPreview(null);dispatch({type:'commitDoc',doc:touch(d),activeSlideId:pageId,selectIds:ids})}} page={page} format={doc.format} defaultMode={defaultColorMode} owner={slideSelected?null:selectedId} onClose={()=>{previewColours(null);onCloseDesignTool?.()}} onPreview={previewColours} onApply={applyColours}/>}
+        {registeredPanel&&!paletteOpen&&<RegisteredDesignPanel allowRemoteAssistance={allowRemoteAssistance} id={activeDesignTool} capabilities={commonCapabilities} doc={doc} onApplyDocument={d=>{setColourPreview(null);dispatch({type:'commitDoc',doc:touch(d),activeSlideId:pageId,selectIds:ids})}} page={page} format={doc.format} defaultMode={defaultColorMode} owner={slideSelected?null:selectedId} onClose={()=>{previewColours(null);onCloseDesignTool?.()}} onPreview={previewColours} onApply={applyColours}/>}
         {depthPanelOpen&&<DepthEditor key={page.id} page={page} owner={selectedId} onClose={()=>onCloseDepth?.()} onPreview={previewColours} onApply={applyColours}/>}
         {framePanelOpen&&<FrameEditor key={page.id+':'+(slideSelected?'canvas':selectedId??'canvas')} page={page} owner={selectedId} onClose={()=>onCloseFrames?.()} onPreview={previewColours} onApply={applyColours}/>}
         {patternPanelOpen&&<PatternEditor key={page.id+':'+(slideSelected?'background':selectedId??'background')} page={page} owner={selectedId} onClose={()=>onClosePatterns?.()} onPreview={previewColours} onApply={applyColours}/>}

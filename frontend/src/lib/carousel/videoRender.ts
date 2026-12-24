@@ -17,6 +17,8 @@ export interface FrameContext {
   width: number
   height: number
   tokens?: BrandTokens
+  /** Reel overlay mode: clear every surface instead of painting a black transition bed. */
+  alpha?: boolean
   images: Map<string, DrawableImage | null>
   main: RasterSurface
   a: RasterSurface
@@ -24,7 +26,7 @@ export interface FrameContext {
 }
 
 /** Loads every picture the carousel uses, once. */
-export async function prepareFrameContext(doc: PostDocument, backend: RasterBackend, opts: { scale?: number; /** exact frame size (overrides scale) */ size?: { width: number; height: number }; resolveUrl?: (u: string) => string; tokens?: BrandTokens }): Promise<FrameContext> {
+export async function prepareFrameContext(doc: PostDocument, backend: RasterBackend, opts: { scale?: number; /** exact frame size (overrides scale) */ size?: { width: number; height: number }; resolveUrl?: (u: string) => string; tokens?: BrandTokens; alpha?: boolean; strictImages?: boolean }): Promise<FrameContext> {
   await ensureCreativeFonts(doc.pages,opts.tokens)
   const scale = opts.scale ?? 1
   const width = opts.size?.width ?? Math.max(2, Math.round(doc.format.width * scale))
@@ -33,7 +35,8 @@ export async function prepareFrameContext(doc: PostDocument, backend: RasterBack
   doc.pages.forEach((_,i)=>collectImageUrls(doc,i).forEach(u=>urls.add(u)))
   const images = new Map<string, DrawableImage | null>()
   await Promise.all([...urls].map(async u => { images.set(u, await backend.loadImage(opts.resolveUrl ? opts.resolveUrl(u) : u).catch(() => null)) }))
-  return { doc, timeline: buildTimeline(doc), backend, width, height, tokens: opts.tokens, images, main: backend.createSurface(width, height), a: backend.createSurface(width, height), b: backend.createSurface(width, height) }
+  if (opts.strictImages && [...images.values()].some(image => !image)) throw new Error('A native scene image could not be loaded. Restore the asset before rendering.')
+  return { doc, timeline: buildTimeline(doc), backend, width, height, tokens: opts.tokens, alpha: opts.alpha, images, main: backend.createSurface(width, height), a: backend.createSurface(width, height), b: backend.createSurface(width, height) }
 }
 
 function composite(ctx: Ctx2D, image: unknown, l: TransitionLayer, W: number, H: number): void {
@@ -59,6 +62,15 @@ export async function drawFrame(fc: FrameContext, tMs: number): Promise<void> {
     return { width: W, height: H, tokens: fc.tokens, images: fc.images, loadImage: fc.backend.loadImage, motion: (el: PostDocument['pages'][number]['elements'][number]) => elementMotion(page, el, localMs, offsets) }
   }
   const main = fc.main.ctx
+  if (fc.alpha) {
+    for (const surface of [fc.main,fc.a,fc.b]) {
+      const ctx=surface.ctx as Ctx2D & {clearRect?: (x:number,y:number,w:number,h:number)=>void}
+      if (!ctx.clearRect) throw new Error('Alpha rendering requires a transparent canvas backend.')
+      ctx.clearRect(0,0,W,H)
+    }
+    // A native graphics track ends instead of repeating its last page over later footage.
+    if(tMs>=fc.timeline.totalMs)return
+  }
   if (plan.solo) {
     await drawSlide(main, doc, plan.solo.index, slideOpts(plan.solo.index, plan.solo.localMs))
     return
@@ -66,7 +78,7 @@ export async function drawFrame(fc: FrameContext, tMs: number): Promise<void> {
   const tr = plan.transition!
   await drawSlide(fc.a.ctx, doc, tr.out.index, slideOpts(tr.out.index, tr.out.localMs))
   await drawSlide(fc.b.ctx, doc, tr.in.index, slideOpts(tr.in.index, tr.in.localMs))
-  main.save(); main.fillStyle = '#000000'; main.fillRect(0, 0, W, H); main.restore()
+  if(!fc.alpha){main.save(); main.fillStyle = '#000000'; main.fillRect(0, 0, W, H); main.restore()}
   const layers = transitionLayers(tr.kind, tr.p, tr.direction)
   composite(main, fc.a.image, layers.out, W, H)
   composite(main, fc.b.image, layers.in, W, H)

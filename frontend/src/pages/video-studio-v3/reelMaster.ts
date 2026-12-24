@@ -8,7 +8,7 @@ export type ReelMetadata = {
  reference?: { referenceId: number; handoffId: number; allowOriginal: boolean } | null
  brief: Record<string, string | number | Record<string, string>>
  brand: ReelBrandSnapshot | null; brandMode: BrandMode
- status: 'draft' | 'in-progress' | 'ready-for-review' | 'approved'; revision: number
+ status: 'draft' | 'in-progress' | 'ready-for-review' | 'approved'; revision: number; approvedRevision?: number|null; reviewRevision?: number|null
 }
 export const REEL_BRIEF_FIELDS = [
  ['topic','Topic'], ['objective','Business objective'], ['audience','Target audience'],
@@ -32,4 +32,19 @@ export function readManagedReel(project: unknown): ReelMetadata {
 export function reelApiError(error: unknown, fallback: string) {
  const detail=(error as {response?:{data?:{detail?:unknown}}})?.response?.data?.detail
  return typeof detail==='string'?detail:error instanceof Error?error.message:fallback
+}
+
+
+// Playback position and scene selection are UI state, not changes to the approved content.
+// The compared snapshot is associated with exactly one server-owned revision.
+export function reelContentKey(value:unknown):string {
+ const clean=(v:unknown,key=''):unknown=>{
+  if(Array.isArray(v))return v.map(x=>clean(x,key==='scenes'?'scene-entry':'array-entry'))
+  if(v&&typeof v==='object')return Object.fromEntries(Object.entries(v).filter(([k])=>!(key===''&&k==='position')&&!(key==='scene-entry'&&k==='selected')).sort(([a],[b])=>a.localeCompare(b)).map(([k,x])=>[k,clean(x,k)]))
+  if(typeof v==='string'&&['url','sourceUrl'].includes(key)){
+   try{const url=new URL(v,'https://local.invalid');if(/^\/uploads\/\d+\//.test(url.pathname))return url.pathname}catch{/* not a saved media reference */}
+  }
+  return v
+ }
+ return JSON.stringify(clean(value))
 }

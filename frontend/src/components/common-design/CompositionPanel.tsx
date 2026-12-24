@@ -32,7 +32,7 @@ function Range({label,value,onChange,min=0,max=100,step=1}:{label:string;value:n
 function Slider({label,value,onChange}:{label:string;value:number;onChange:(v:number)=>void}){return <Range label={label} value={value*100} onChange={v=>onChange(v/100)}/>}
 const replaceDeep=(els:PostElement[],el:PostElement):PostElement[]=>els.map(e=>e.id===el.id?el:e.type==='group'?{...e,children:replaceDeep(e.children,el)}:e)
 const applyElement=(page:PostPage,el:PostElement):PostPage=>({...page,elements:replaceDeep(page.elements,el)})
-export default function CompositionPanel({page,format,owner,onClose,onPreview,onApply,doc,onApplyDocument}:ToolPanelProps){
+export default function CompositionPanel({page,format,owner,onClose,onPreview,onApply,doc,onApplyDocument,allowRemoteAssistance=true}:ToolPanelProps){
  const tokens=useBrandTokens()
  const [draft,setDraft]=useState<PostPage|null>(null)
  const [imageInsert,setImageInsert]=useState<ImageMode>('independent')
@@ -134,7 +134,7 @@ export default function CompositionPanel({page,format,owner,onClose,onPreview,on
  const longText=current.elements.filter((e):e is TextElement=>e.type==='text'&&!e.locked&&!e.dynamic&&e.visible&&(textNeedsSpace(e,format,tokens)||!!e.originalContent))
  const rewriteEl=longText.find(e=>e.id===rewriteId)??longText.find(e=>e.id===owner)??longText[0]
  async function proposeCompression(ai=false){
-  if(!rewriteEl||rewriteBusy)return
+  if(!rewriteEl||rewriteBusy||(ai&&!allowRemoteAssistance))return
   const source=rewriteEl;setRewrite(null);setRewriteStatus('');setRewriteBusy(true)
   try{
    const local=localCompression(source)
@@ -264,7 +264,7 @@ export default function CompositionPanel({page,format,owner,onClose,onPreview,on
    <small role="status">{analysisStatus}</small>
    <strong>Intelligent Design Assistant</strong>
    <button type="button" disabled={scopeBusy} onClick={()=>void autoCompose()}>Auto Compose · preview recommendation</button>
-   {rewriteEl&&<details><summary>Long text · wording and readability</summary><label>Text<select value={rewriteEl.id} onChange={e=>{setRewriteId(e.target.value);setRewrite(null)}}>{longText.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select></label><small>Visual wrapping does not change wording. Compression requires your approval.</small><button type="button" disabled={rewriteBusy} onClick={()=>void proposeCompression()}>Suggest shorter wording locally</button><button type="button" disabled={rewriteBusy} onClick={()=>void proposeCompression(true)}>{rewriteBusy?'Preparing…':'Ask approved Gemini for concise wording'}</button>{rewriteStatus&&<small role="status">{rewriteStatus}</small>}{rewrite&&rewrite.id===rewriteEl.id&&rewrite.original===rewriteEl.content&&<><p>{rewrite.text}</p><button type="button" onClick={()=>{change(applyElement(current,acceptCompression(rewriteEl,rewrite.text)));setRewrite(null)}}>Preview shortened wording</button></>}{rewriteEl.originalContent&&<button type="button" onClick={()=>change(applyElement(current,restoreCompression(rewriteEl)))}>Restore original wording</button>}</details>}
+   {rewriteEl&&<details><summary>Long text · wording and readability</summary><label>Text<select value={rewriteEl.id} onChange={e=>{setRewriteId(e.target.value);setRewrite(null)}}>{longText.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select></label><small>Visual wrapping does not change wording. Compression requires your approval.</small><button type="button" disabled={rewriteBusy} onClick={()=>void proposeCompression()}>Suggest shorter wording locally</button>{allowRemoteAssistance&&<button type="button" disabled={rewriteBusy} onClick={()=>void proposeCompression(true)}>{rewriteBusy?'Preparing…':'Ask approved Gemini for concise wording'}</button>}{rewriteStatus&&<small role="status">{rewriteStatus}</small>}{rewrite&&rewrite.id===rewriteEl.id&&rewrite.original===rewriteEl.content&&<><p>{rewrite.text}</p><button type="button" onClick={()=>{change(applyElement(current,acceptCompression(rewriteEl,rewrite.text)));setRewrite(null)}}>Preview shortened wording</button></>}{rewriteEl.originalContent&&<button type="button" onClick={()=>change(applyElement(current,restoreCompression(rewriteEl)))}>Restore original wording</button>}</details>}
    <label><input type="checkbox" checked={whole} onChange={e=>setWhole(e.target.checked)}/> Optimise whole composition</label>
    <small>{whole?'Editable proportion and placement alternatives, including dedicated text and image regions where safe. Glyph wrapping, spacing and visual detail inform the ranking; protected artwork stays intact.':'Four editable placement or background crop alternatives, ranked by collision, protected outline and image detail. Text and assets are preserved.'}</small>
    {alternatives.map((a,i)=><div key={a.id} className="sg-gradient-styles"><button type="button" aria-pressed={previewId===a.id} onMouseEnter={()=>{setPreviewId(a.id);onPreview(a.page)}} onMouseLeave={reset} onFocus={()=>{setPreviewId(a.id);onPreview(a.page)}} onBlur={reset} onClick={()=>{change(a.page);setPreviewId(a.id)}}>{a.label}{i===0?' · Recommended':''}</button></div>)}

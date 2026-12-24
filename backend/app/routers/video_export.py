@@ -33,15 +33,8 @@ async def _resolve_asset_path(db: AsyncSession, asset_id: int, user_id: int) -> 
 # mechanism fires the moment rendering genuinely finishes — never before, and never on failure
 # (a render error raises here as a real 4xx/5xx, which the frontend surfaces as a real error,
 # not a success toast).
-@router.post("/export")
-async def export_project(
-    body: ExportProjectRequest,
-    db: AsyncSession = Depends(get_db),
-    user: User = Depends(current_user),
-):
-    if not body.video_clips:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Add at least one video clip before exporting.")
-
+async def resolve_project(body: ExportProjectRequest, db: AsyncSession, user: User) -> dict:
+    """Resolve the existing V3/V2 timeline against owned assets. Shared with managed Reel jobs."""
     clip_asset_ids = {c.asset_id for c in body.video_clips}
     audio_asset_ids_by_clip = {a.asset_id for a in body.audio_tracks}
 
@@ -254,6 +247,18 @@ async def export_project(
         "canvas_backdrop": body.canvas_backdrop,
     }
 
+    return project
+
+
+@router.post("/export")
+async def export_project(
+    body: ExportProjectRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+):
+    if not body.video_clips:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Add at least one video clip before exporting.")
+    project = await resolve_project(body, db, user)
     try:
         out_path = await ffmpeg_svc.render_project(project, user.id)
     except RuntimeError as exc:

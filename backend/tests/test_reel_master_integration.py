@@ -5,6 +5,8 @@ No provider calls or media are created. User rows and their owned fixtures are r
 """
 import asyncio
 import secrets
+import os
+from urllib.parse import urlsplit
 import pytest
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -18,6 +20,10 @@ from app.models.video_studio_draft import VideoStudioDraft
 from app.routers import video_studio_drafts as api
 from app.schemas.video_studio_draft import ReelMasterCreate, VideoStudioDraftUpdate, VideoStudioDraftCreate
 from test_reel_master_contract import strategy
+
+# Explicit opt-in to avoid connecting to a shared acceptance/production database.
+if os.environ.get("SG_REEL_ISOLATED_TEST_DB") != "1" or urlsplit(settings.DATABASE_URL).hostname not in {"localhost", "127.0.0.1", "::1", "postgres"}:
+    pytest.skip("Requires an explicitly authorised isolated local PostgreSQL database.", allow_module_level=True)
 
 engine = create_async_engine(settings.DATABASE_URL, poolclass=NullPool)
 Session = async_sessionmaker(engine, expire_on_commit=False)

@@ -33,6 +33,9 @@ from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 from app.config import settings
+from contextvars import ContextVar
+
+render_directory: ContextVar[Path | None] = ContextVar("canvas_render_directory", default=None)
 
 _FONTS_DIR = Path(__file__).resolve().parent.parent / "assets" / "fonts"
 _FONT_CACHE: dict[tuple[str, int], ImageFont.FreeTypeFont] = {}
@@ -86,7 +89,7 @@ def _rgba(hex_color: str, opacity: float) -> tuple[int, int, int, int]:
 
 
 def _out_png(user_id: int) -> Path:
-    d = Path(settings.UPLOAD_DIR) / str(user_id)
+    d = render_directory.get() or Path(settings.UPLOAD_DIR) / str(user_id)
     d.mkdir(parents=True, exist_ok=True)
     return d / f"{uuid.uuid4().hex}.png"
 
