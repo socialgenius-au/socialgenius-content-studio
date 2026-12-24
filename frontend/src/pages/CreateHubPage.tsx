@@ -199,6 +199,7 @@ export default function CreateHubPage() {
       <PageHeader
         title="Create Hub"
         description="Every creative workflow starts with what outcome you want — AI proposes alternatives, you decide."
+        actions={can('content.reels')?<Button onClick={()=>navigate('/reel-creator')}>Reel Creator</Button>:undefined}
       />
 
       <div className="flex items-center gap-1.5 overflow-x-auto rounded-lg border border-border bg-card p-2">
@@ -464,8 +465,8 @@ export default function CreateHubPage() {
               {gate && <StatusBadge status={gate.result} />}
               {exceptionApproved && <Badge variant="warning">Tactical exception</Badge>}
             </div>
-            <Button className="mt-2 w-fit gap-1.5" onClick={() => navigate(VIDEO_STUDIO_ROUTE)}>
-              Send to Video Studio <ChevronRight className="h-4 w-4" />
+            <Button className="mt-2 w-fit gap-1.5" onClick={() => navigate(contentType==='reel'?'/reel-creator':VIDEO_STUDIO_ROUTE)}>
+              {contentType==='reel'?'Open Reel Creator':'Send to Video Studio'} <ChevronRight className="h-4 w-4" />
             </Button>
           </CardContent>
         </Card>

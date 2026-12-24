@@ -1,3 +1,4 @@
+import { videoStudioDraftsApi } from '../../api/client'
 import {independentCopy} from './directorFinalisation'
 import { useCallback, useEffect, useRef, useState, type ReactNode, type SetStateAction } from 'react'
 import { Bell, Check, ChevronDown, Cloud, Copy, Download, FolderOpen, Image, Layers, Play, Plus, Redo2, Star, Undo2, Sparkles } from 'lucide-react'
@@ -257,7 +258,13 @@ function Editor({ server, brandStore, onCreate, onOpen, onCreativeDirector }: { 
         if(restricted)throw Error('Your account role is restricted to Post Creator. Ask your administrator for Carousel Creator access.')
         window.location.assign('/carousel-creator?topic='+encodeURIComponent(entry.id));return
       }
-      if(entry.format!=='Post')throw Error('The Video Studio does not yet support this approved calendar brief handoff. No cover or Reel project was created.')
+      if(entry.format==='Reel'){
+        if(restricted)throw Error('Your account role is restricted to Post Creator. Ask your administrator for Reel Creator access.')
+        // Server reads the approved topic, snapshots its Brand Kit and atomically links one native draft.
+        const {data}=await videoStudioDraftsApi.openOrCreateReel({pathway:'calendar',request_key:'calendar:'+entry.id,topic_id:entry.id})
+        if(!Number.isSafeInteger(data.id)||data.id<=0)throw Error('The Reel master could not be opened.')
+        window.location.assign('/reel-creator?draft='+data.id);return
+      }
       const id=entry.projectId??plannedProjectId(entry.id)
       let exists=false
       try{await server.get(id);exists=true}catch(e){if((e as {kind?:string})?.kind!=='not_found')throw e}

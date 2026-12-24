@@ -8,6 +8,8 @@ import { referenceVideosApi, assetsApi, brandKitsApi, generateApi, videoStudioDr
 import editorHtml from '../../../../ui-v3/index.html?raw'
 import productionStyles from '../../../../ui-v3/productionStyles.js?raw'
 import recordingStudio from '../../../../ui-v3/recordingStudio.js?raw'
+import { kitSwatches } from '../../lib/carousel/brandKit'
+import { readManagedReel, reelApiError, type ReelMetadata } from './reelMaster'
 // Keep V3's approved DOM timeline as the single editor. Extensions execute after its initialization.
 const extendedEditorHtml = editorHtml.replace('</body></html>', () => '<script>' + productionStyles + '</script><script>' + recordingStudio + '</script></body></html>')
 type ExportMedia = {
@@ -26,8 +28,9 @@ type PreviewBridge = Omit<VideoPreviewTransport,'host'|'width'|'height'|'renderW
  open:()=>void; close:()=>void;
  snapshot:()=>Omit<VideoPreviewTransport,'setPlaying'|'seek'|'setMuted'|'setVolume'|'setSpeed'|'setLoop'>
 }
-export default function VideoStudioV3() {
+export default function VideoStudioV3({managedReelId,onManagedReel}:{managedReelId?:number;onManagedReel?:(meta:ReelMetadata)=>void} = {}) {
  const frame = useRef<HTMLIFrameElement>(null)
+ const openManaged = useRef<(()=>void)|null>(null)
  const [bridge,setBridge]=useState<PreviewBridge|null>(null)
  const [transport,setTransport]=useState<VideoPreviewTransport|null>(null)
  useEffect(()=>{
@@ -40,6 +43,36 @@ export default function VideoStudioV3() {
   let disposed = false
   let v3DraftId: number | null = null
   let draftRequestPending = false
+  let reelMeta: ReelMetadata | null = null
+  let loadedDocument: Document | null = null
+  const loadServerDraft=async(id:number)=>{
+   if(draftRequestPending)return
+   draftRequestPending=true
+   const target=frame.current?.contentWindow
+   try{
+    const result=await videoStudioDraftsApi.get(id)
+    if(result.data.project_json?.editor_version!==3)throw Error('Not a V3 draft')
+    const draft=result.data.project_json.draft
+    if(draft?.version!==1||!Array.isArray(draft.clips))throw Error('Invalid draft')
+    const meta=result.data.project_json.reel?readManagedReel(result.data.project_json):null
+    if(managedReelId!=null&&(!meta||id!==managedReelId))throw Error('Not this Reel master')
+    if(managedReelId==null&&meta){window.location.assign('/reel-creator?draft='+id);return}
+    const assigned=new Map<number,string>()
+    for(const clip of draft.clips){const match=/^server-([1-9]\d*)$/.exec(clip.asset);if(match)assigned.set(Number(match[1]),String(clip.label))}
+    const media=await Promise.all([...assigned].map(async([assetId,name])=>{const {data:blob}=await assetsApi.download(assetId);return{id:assetId,name,kind:String(blob.type).split('/')[0],blob}}))
+    if(disposed)return
+    v3DraftId=id;reelMeta=meta
+    if(meta)onManagedReel?.(meta)
+    target?.postMessage({type:'sg-v3-server-result',draft,media,managed:meta,message:meta?'Reel master #'+id+' opened':'V3 server draft loaded'},window.location.origin)
+   }catch(error){target?.postMessage({type:'sg-v3-server-result',error:true,message:reelApiError(error,'V3 draft or its assigned media unavailable')},window.location.origin)}
+   finally{draftRequestPending=false}
+  }
+  openManaged.current=()=>{
+   const doc=frame.current?.contentDocument
+   if(managedReelId==null||!doc||!doc.getElementById('app')||loadedDocument===doc)return
+   loadedDocument=doc
+   void loadServerDraft(managedReelId)
+  }
   const receive = async (event: MessageEvent) => {
    if (event.source !== frame.current?.contentWindow || event.origin !== window.location.origin) return
    const target = frame.current?.contentWindow
@@ -52,6 +85,7 @@ export default function VideoStudioV3() {
    }
 
    if (event.data?.type === 'sg-v3-radiant-demo') {
+    if(managedReelId!=null){target?.postMessage({type:'sg-v3-radiant-error',name:'Demo is not available in a managed master'},window.location.origin);target?.postMessage({type:'sg-v3-radiant-done'},window.location.origin);return}
     const sources = [
      {id:8131889,name:'Serum application'},
      {id:6810360,name:'Radiant skin cream'},
@@ -97,6 +131,7 @@ export default function VideoStudioV3() {
     return
    }
    if (event.data?.type === 'sg-v3-brand-kits') {
+    if(managedReelId!=null){const brand=reelMeta?.brand;const kits=brand?kitSwatches(brand.kit).map(s=>({name:brand.name+' · '+s.label,color:s.hex})):[];target?.postMessage({type:'sg-v3-brand-kit-list',kits},window.location.origin);return}
     try {
      const { data } = await brandKitsApi.list()
      const kits = (Array.isArray(data) ? data : []).map((item: {name: string; primary?: string}) => ({name:item.name,color:item.primary}))
@@ -107,6 +142,7 @@ export default function VideoStudioV3() {
     return
    }
    if (event.data?.type === 'sg-v3-ai') {
+    if(managedReelId!=null){target?.postMessage({type:'sg-v3-ai-result',content:'Managed Reel production uses the approved brief and editable context. No external AI request was sent.'},window.location.origin);return}
     const prompt = typeof event.data.prompt === 'string' ? event.data.prompt.trim().slice(0, 2000) : ''
     if (!prompt) return
     try {
@@ -115,6 +151,17 @@ export default function VideoStudioV3() {
     } catch {
      target?.postMessage({type:'sg-v3-ai-result',content:'The assistant could not respond. Check the acceptance AI configuration.'},window.location.origin)
     }
+    return
+   }
+   if(event.data?.type==='sg-v3-brand-assets'){
+    const kit=reelMeta?.brand?.kit
+    const ids=new Map<number,string>()
+    for(const item of [...(kit?.logos??[]),...(kit?.assets??[])])if(Number.isSafeInteger(item.asset_id)&&item.asset_id>0)ids.set(item.asset_id,item.label)
+    try{
+     const {data}=await assetsApi.list();const owned=Array.isArray(data)?data:[]
+     const assets=owned.filter(a=>ids.has(a.id)&&['image','video','audio'].includes(a.file_type)).map(a=>({id:a.id,name:ids.get(a.id)||a.original_filename,kind:a.file_type}))
+     target?.postMessage({type:'sg-v3-library-result',assets},window.location.origin)
+    }catch{target?.postMessage({type:'sg-v3-library-result',error:true},window.location.origin)}
     return
    }
    if (event.data?.type === 'sg-v3-library') {
@@ -255,6 +302,7 @@ export default function VideoStudioV3() {
     return
    }
    if (event.data?.type === 'sg-v3-list-drafts') {
+    if(managedReelId!=null){if(window.confirm('Leave this master? Cloud-save current changes first.'))window.location.assign('/reel-creator');else target?.postMessage({type:'sg-v3-draft-list',drafts:[]},window.location.origin);return}
     try {
      const { data } = await videoStudioDraftsApi.list()
      const drafts = (Array.isArray(data) ? data : [])
@@ -271,46 +319,30 @@ export default function VideoStudioV3() {
     draftRequestPending = true
     try {
      const draft = event.data.draft
+     if(managedReelId!=null&&(!reelMeta||v3DraftId!==managedReelId))throw Error('The managed master has not loaded. Reopen it before saving.')
      if (draft?.version !== 1 || !Array.isArray(draft.clips)) throw Error('Invalid draft')
      if (draft.clips.some((clip: { asset?: string }) => clip.asset && !/^server-[1-9]\d*$/.test(clip.asset))) throw Error('Upload locally attached media before cloud save')
-     const body = { name: 'V3 · '+String(draft.title).slice(0,100), project_json: { editor_version: 3, draft } }
+     const body = { name: 'V3 · '+String(draft.title).slice(0,100), project_json: { editor_version: 3, draft }, ...(reelMeta?{expected_reel_revision:reelMeta.revision}:{}) }
      const result = v3DraftId === null ? await videoStudioDraftsApi.create(body) : await videoStudioDraftsApi.update(v3DraftId,body)
      v3DraftId = result.data.id
-     target?.postMessage({type:'sg-v3-server-result',message:'Server draft '+v3DraftId+' saved'},window.location.origin)
+     if(reelMeta){reelMeta=readManagedReel(result.data.project_json);onManagedReel?.(reelMeta)}
+     target?.postMessage({type:'sg-v3-server-result',saved:true,message:'Server draft '+v3DraftId+' saved'},window.location.origin)
     } catch (error) {
-     target?.postMessage({type:'sg-v3-server-result',message:error instanceof Error ? error.message : 'Server save failed'},window.location.origin)
+     target?.postMessage({type:'sg-v3-server-result',error:true,message:reelApiError(error,'Server save failed')},window.location.origin)
     } finally { draftRequestPending = false }
     return
    }
    if (event.data?.type === 'sg-v3-open-server') {
-    if (draftRequestPending) return
-    draftRequestPending = true
-    try {
-     const id = Number(event.data.id)
-     if (!Number.isSafeInteger(id)||id<=0) throw Error('Invalid draft ID')
-     const result = await videoStudioDraftsApi.get(id)
-     if (result.data.project_json?.editor_version !== 3) throw Error('Not a V3 draft')
-     const draft = result.data.project_json.draft
-     if (draft?.version !== 1 || !Array.isArray(draft.clips)) throw Error('Invalid draft')
-     const assigned = new Map<number, string>()
-     for (const clip of draft.clips) {
-      const match = /^server-([1-9]\d*)$/.exec(clip.asset)
-      if (match) assigned.set(Number(match[1]), String(clip.label))
-     }
-     const media = await Promise.all([...assigned].map(async ([assetId, name]) => {
-      const { data: blob } = await assetsApi.download(assetId)
-      return { id:assetId, name, kind:String(blob.type).split('/')[0], blob }
-     }))
-     v3DraftId = id
-     target?.postMessage({type:'sg-v3-server-result',draft,media,message:'V3 server draft loaded'},window.location.origin)
-    } catch { target?.postMessage({type:'sg-v3-server-result',message:'V3 draft or its assigned media unavailable'},window.location.origin) }
-    finally { draftRequestPending = false }
+    const id=Number(event.data.id)
+    if(!Number.isSafeInteger(id)||id<=0)return
+    if(managedReelId!=null&&id!==managedReelId){target?.postMessage({type:'sg-v3-server-result',error:true,message:'Open another master from My Reels.'},window.location.origin);return}
+    await loadServerDraft(id)
     return
    }
    if(event.data?.type === 'sg-v3-import-analysis') {
     const params = new URLSearchParams(window.location.search)
-    const referenceId = Number(params.get('reference'))
-    const handoffId = Number(params.get('handoff'))
+    const referenceId = managedReelId!=null?reelMeta?.reference?.referenceId??0:Number(params.get('reference'))
+    const handoffId = managedReelId!=null?reelMeta?.reference?.handoffId??0:Number(params.get('handoff'))
     try {
      if (!Number.isSafeInteger(referenceId) || referenceId <= 0 || !Number.isSafeInteger(handoffId) || handoffId <= 0) throw Error('Invalid handoff reference')
      const {data:savedHandoff} = await referenceVideosApi.handoff(referenceId,handoffId)
@@ -329,9 +361,10 @@ export default function VideoStudioV3() {
      })
      const media: Array<{id:number;name:string;kind:string;blob:Blob}> = []
      const failures: string[] = []
+     const prohibitedSource=managedReelId!=null&&!reelMeta?.reference?.allowOriginal?Number((await referenceVideosApi.get(referenceId)).data.asset_id):null
      for (const item of (Array.isArray(blueprint.assets)?blueprint.assets:[]).slice(0,60)) {
       const id = Number(item.assetId)
-      if (!Number.isSafeInteger(id) || id <= 0) continue
+      if (!Number.isSafeInteger(id) || id <= 0 || id===prohibitedSource) continue
       try {
        const {data:blob} = await assetsApi.download(id)
        media.push({id,name:String(item.title||'Asset'),kind:item.type==='images'?'image':item.type==='videos'?'video':'audio',blob})
@@ -339,6 +372,7 @@ export default function VideoStudioV3() {
      }
      let sourceAssetId: number | null = null
      try {
+      if(managedReelId!=null&&!reelMeta?.reference?.allowOriginal)throw Error('Original reference footage not licensed for reuse')
       const {data:reference} = await referenceVideosApi.get(referenceId)
       const id = Number(reference.asset_id)
       if (!Number.isSafeInteger(id) || id <= 0) throw Error('Reference has no media')
@@ -369,8 +403,9 @@ export default function VideoStudioV3() {
    } catch { if (!disposed) target?.postMessage({type:'sg-v3-assets-result',assets:[],requested:0,error:true},window.location.origin) }
   }
   window.addEventListener('message',receive)
-  return () => { disposed = true; window.removeEventListener('message',receive) }
- },[])
+  openManaged.current?.()
+  return () => { disposed = true; openManaged.current=null; window.removeEventListener('message',receive) }
+ },[managedReelId,onManagedReel])
  return <div>
   <VirtualAssetPicker onMedia={async asset => {
    const { data: file } = await assetsApi.download(asset.id)
@@ -379,7 +414,7 @@ export default function VideoStudioV3() {
    }, window.location.origin)
   }} />
   {bridge&&transport&&frame.current?.contentDocument?.body&&createPortal(<UniversalLivePreview video={transport} onClose={()=>{setTransport(null);setBridge(null);bridge.close()}}/>,frame.current.contentDocument.body)}
-  <iframe ref={frame} title="Video Studio V3" allowFullScreen allow="camera; microphone; display-capture" srcDoc={extendedEditorHtml} style={{border:0,width:'100%',height:'calc(100dvh - 38px)',display:'block'}} />
+  <iframe ref={frame} onLoad={()=>openManaged.current?.()} title="Video Studio V3" allowFullScreen allow="camera; microphone; display-capture" srcDoc={extendedEditorHtml} style={{border:0,width:'100%',height:managedReelId!=null?'calc(100dvh - 86px)':'calc(100dvh - 38px)',display:'block'}} />
  </div>
 }
 

@@ -20,7 +20,7 @@ export type StorySlide = {id:string;purpose:string;headline:string;supporting:st
 export type Storyboard = {narrative:string;knowledgeReward:string;creativeDirection:string;slides:StorySlide[];approved:boolean;preference:'Free resources first'|'Intelligent mix'|'Original AI artwork'|'Manual selection'}
 export type ProductionBrief = {topic:Omit<Entry,'storyboard'>;strategy:Approved;monthlyObjective?:string;brandKit:BrandKit|null}
 
-export const productionLabel = (entry:Entry) => entry.format === 'Carousel' ? (entry.carouselProjectId ? 'Open editable carousel' : 'Create My Carousel') : entry.format === 'Post' ? (entry.projectId ? 'Open linked post' : 'Create My Post') : 'Video Studio handoff unavailable'
+export const productionLabel = (entry:Entry) => entry.format === 'Carousel' ? (entry.carouselProjectId ? 'Open editable carousel' : 'Create My Carousel') : entry.format === 'Post' ? (entry.projectId ? 'Open linked post' : 'Create My Post') : (entry.reelProjectId ? 'Open editable Reel' : 'Create My Reel')
 export const carouselProjectId = (entryId:string) => 'sg_carousel_'+entryId
 export const canProduce = (data:StrategyData,entry:Entry) => entry.approved && data.calendarVersions.includes(entry.version) && data.versions.some(v=>v.version===entry.version)
 export function productionBrief(entry:Entry,version:Approved,kit:BrandKit|null):ProductionBrief {

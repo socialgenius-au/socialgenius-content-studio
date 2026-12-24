@@ -19,7 +19,8 @@ describe('SR-14 existing-engine calendar production',()=>{
  it('routes only approved active topics by format and never labels a Reel as a cover',()=>{
    expect(productionLabel(entry)).toBe('Create My Carousel')
    expect(productionLabel({...entry,format:'Post',projectId:undefined})).toBe('Create My Post')
-   expect(productionLabel({...entry,format:'Reel'})).toContain('unavailable')
+   expect(productionLabel({...entry,format:'Reel'})).toBe('Create My Reel')
+   expect(productionLabel({...entry,format:'Reel',reelProjectId:42})).toBe('Open editable Reel')
    expect(canProduce(data,entry)).toBe(true)
    expect(canProduce(data,{...entry,approved:false})).toBe(false)
    expect(canProduce({...data,calendarVersions:[]},entry)).toBe(false)

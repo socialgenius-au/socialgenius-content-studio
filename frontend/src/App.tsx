@@ -55,6 +55,7 @@ const KnowledgePage = lazy(() => import('./pages/KnowledgePage'))
 const SettingsPage = lazy(() => import('./pages/SettingsPage'))
 const PostCreatorV2 = lazy(() => import('./pages/post-creator-v2/PostCreatorV2'))
 const VideoStudioV3 = lazy(() => import('./pages/video-studio-v3/VideoStudioV3'))
+const ReelCreator = lazy(() => import('./pages/video-studio-v3/ReelCreator'))
 const VideoStudioV2 = lazy(() => import('./pages/video-studio-v2/VideoStudioV2'))
 const PositioningLandingPage = lazy(() => import('./pages/PositioningLandingPage'))
 const DeconstructorV3 = lazy(() => import('./pages/deconstructor/DeconstructorV3'))
@@ -147,6 +148,7 @@ function AppRoutes() {
         }
       />
 
+      <Route path="/reel-creator" element={<RequireAuth><Suspense fallback={<PageFallback />}><ReelCreator /></Suspense></RequireAuth>} />
       <Route path="/video-studio-v3" element={<RequireAuth><Suspense fallback={<PageFallback />}><VideoStudioV3 /></Suspense></RequireAuth>} />
       <Route path="/deconstructor-v3/:referenceVideoId?" element={<RequireAuth><Suspense fallback={<PageFallback />}><DeconstructorV3 /></Suspense></RequireAuth>} />
       <Route path="/reconstructor/assets" element={<RequireAuth><Suspense fallback={<PageFallback />}><ReconstructorAssetFinder /></Suspense></RequireAuth>} />
