@@ -17,7 +17,7 @@ import CreateTab from './tabs/CreateTab'
 import ReviewTab from './tabs/ReviewTab'
 import PostCreatorV2 from './PostCreatorV2'
 import { exportForPlatforms, platformExports, targetFormatFor } from './postExport'
-import { checkSummary, createPostDocument, emptyBrief, emptyInsights, reviewChecks, withWorkflow, workflowOf, type PostBrief } from './workflow'
+import { checkSummary, createBlankPostDocument, createPostDocument, emptyBrief, emptyInsights, reviewChecks, withWorkflow, workflowOf, type PostBrief } from './workflow'
 
 // These editor rendering fixtures run outside the real AuthProvider.
 vi.mock('../../contexts/AuthContext',()=>({useAuth:()=>({user:{id:1,username:'acceptance-fixture',role:'admin'},loading:false,logout:()=>undefined})}))
@@ -154,7 +154,10 @@ describe('every stage shows real content and no mock data', () => {
   it('Create renders the canvas, template library and properties inspector', () => {
     const html = stage(<CreateTab onNext={noop} onBack={noop} />)
     for (const id of ['pcv2-workspace', 'stage-canvas', 'inspector']) expect(html, id).toContain(`data-testid="${id}"`)
-    for (const label of ['Design tools', 'Design library', 'Canvas tools', 'Properties', 'Add Page', 'Canvas zoom']) expect(html).toContain(label)
+    for (const label of ['Design tools', 'Design library', 'Canvas tools', 'Properties', 'Selection Pane', 'Slide Properties', 'Canvas zoom']) expect(html).toContain(label)
+    expect(html).toContain('sg-post-vertical-workspace')
+    expect(html).toContain('aria-label="Colours"')
+    expect(html).not.toContain('Add Page') // Post Creator is single-page; Carousel handles multi-page designs.
     expect(html).toContain('Tiles that last')                                        // the brief is drawn on the canvas
     for (const m of ['Generate (3 Variations)', 'AI Generated Variations', 'AI Select', 'Regenerate', 'populated once this workspace is wired', 'Modern bathroom']) expect(html, m).not.toContain(m)
   })
@@ -169,5 +172,16 @@ describe('every stage shows real content and no mock data', () => {
     const html = renderToStaticMarkup(<PostCreatorV2 storage={null} />)
     expect(html).toContain('Opening Post Creator')
     expect(html).not.toContain('pcv2-step-brief')
+  })
+})
+
+describe('manual blank post creation',()=>{
+  it('starts with one solid editable page and no locked starter artwork',()=>{
+    const doc=createBlankPostDocument(emptyBrief(),FEED,ids())
+    expect(doc.pages).toHaveLength(1)
+    expect(doc.pages[0].elements).toEqual([])
+    expect(doc.pages[0].background).toEqual({kind:'solid',color:'#FFFFFF'})
+    expect(doc.format).toEqual(FEED)
+    expect(()=>assertValidPostDocument(doc)).not.toThrow()
   })
 })

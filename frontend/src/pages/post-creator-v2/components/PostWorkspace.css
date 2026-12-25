@@ -338,3 +338,50 @@
 .sg-expanded-preview .sg-preview-properties .sg-post-property-actions button,.sg-expanded-preview .sg-preview-properties .sg-post-image-actions>button,.sg-expanded-preview .sg-preview-properties .sg-post-fit button,.sg-expanded-preview .sg-preview-properties .sg-post-image-thumb{background:#352b1c;border-color:#806638}
 .sg-preview-resizer{position:absolute;left:0;top:0;bottom:0;width:8px;cursor:col-resize;touch-action:none;z-index:20;background:#bd965044}
 @media(max-width:700px){.sg-expanded-preview{height:96dvh;width:98vw}.sg-expanded-preview-header,.sg-expanded-preview-tools{gap:4px;padding:5px}.sg-expanded-preview-header button,.sg-expanded-preview-tools button{font-size:11px;padding:4px}.sg-expanded-preview-body{flex-direction:column}.sg-expanded-preview .sg-preview-properties{width:100%!important;max-width:none;max-height:45%;flex:none}.sg-preview-resizer{display:none}}
+
+/* Five-track editor: design tools, library, canvas, canvas tools, inspector.
+   With the adjacent 46px workflow rail, both default panels share 40% minus rails. */
+.sg-post-vertical-workspace {flex:1;grid-template-columns:46px var(--sg-library-width) minmax(0,1fr) 46px var(--sg-properties-width);grid-template-rows:minmax(0,1fr);min-height:0;overflow:hidden;position:relative}
+.sg-post-vertical-workspace > :is(.sg-post-rail,.sg-post-tool-rail,.sg-post-library,.sg-post-centre,.sg-post-properties) {grid-row:1;min-height:0;min-width:0;margin:0}
+.sg-post-vertical-workspace > .sg-post-rail {grid-column:1}
+.sg-post-vertical-workspace > .sg-post-library {grid-column:2;overflow-y:auto;overflow-x:hidden;padding:8px}
+.sg-post-vertical-workspace > .sg-post-centre {grid-column:3}
+.sg-post-vertical-workspace > .sg-post-tool-rail {grid-column:4}
+.sg-post-vertical-workspace > .sg-post-properties {grid-column:5;display:flex;flex-direction:column;overflow:hidden}
+.sg-post-vertical-workspace > :is(.sg-post-rail,.sg-post-tool-rail) {display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:4px;padding:4px 3px;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;min-height:0;border-radius:0}
+.sg-post-vertical-workspace > :is(.sg-post-rail,.sg-post-tool-rail) button {display:grid;place-items:center;flex:0 0 36px;min-height:36px;width:36px;padding:0;border-radius:6px;color:inherit}
+.sg-post-vertical-workspace > :is(.sg-post-rail,.sg-post-tool-rail) button svg {width:20px;height:20px}
+.sg-post-vertical-workspace > .sg-post-rail button span {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.sg-post-vertical-workspace .sg-post-tool-rail button:hover:not(:disabled) {background:#54452b}
+.sg-post-vertical-workspace .sg-post-tool-rail button[aria-pressed=true] {background:#d9b66e;color:#211d16}
+.sg-post-vertical-workspace .sg-post-stage {padding:0}
+.sg-post-vertical-workspace .sg-post-property-tabs {flex:none;position:relative;flex-wrap:wrap;padding:6px 4px 0}
+.sg-post-vertical-workspace .sg-post-property-tabs button {font-size:13px;padding:8px 3px}
+.sg-post-vertical-workspace .sg-post-properties-content {flex:1;min-height:0;min-width:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding:10px 8px 16px;font-size:14px;scrollbar-gutter:stable}
+.sg-post-vertical-workspace .sg-post-properties-content :is(.text-xs,.text-sm,summary,label) {font-size:13px;line-height:1.4}
+.sg-post-vertical-workspace .sg-post-properties-content :is(input,select,textarea) {max-width:100%;min-width:0}
+.sg-post-vertical-workspace .sg-post-properties-content :is(button,label,summary) {overflow-wrap:anywhere}
+.sg-post-vertical-workspace .sg-post-canvas-message {top:8px}
+.sg-post-vertical-workspace.sg-post-focus {grid-template-columns:46px 0 minmax(0,1fr) 46px 0}
+.sg-post-vertical-workspace.sg-post-focus > .sg-post-centre {grid-column:3}
+.sg-post-vertical-workspace.sg-post-focus > .sg-post-rail {display:flex}
+@media(max-width:1200px) {
+  .sg-post-vertical-workspace,.sg-post-vertical-workspace.sg-post-focus {grid-template-columns:46px minmax(0,1fr) 46px}
+  .sg-post-vertical-workspace > .sg-post-centre,.sg-post-vertical-workspace.sg-post-focus > .sg-post-centre {grid-column:2}
+  .sg-post-vertical-workspace > .sg-post-tool-rail {grid-column:3}
+  .sg-post-vertical-workspace > :is(.sg-post-library,.sg-post-properties) {position:absolute!important;grid-column:auto;height:100%;top:0;width:min(340px,calc(100% - 92px));z-index:5;display:none!important;box-shadow:0 8px 22px #0008}
+  .sg-post-vertical-workspace > .sg-post-library {left:46px}
+  .sg-post-vertical-workspace > .sg-post-properties {right:46px}
+  .sg-post-vertical-workspace:not(.sg-post-focus)[data-mobile-panel=library] > .sg-post-library {display:block!important}
+  .sg-post-vertical-workspace:not(.sg-post-focus)[data-mobile-panel=properties] > .sg-post-properties {display:flex!important}
+  .sg-post-vertical-workspace > :is(.sg-post-library,.sg-post-properties) > [role=separator] {display:none}
+}
+@media(max-width:1200px) {
+  .sg-post-vertical-workspace .sg-post-property-tabs .sg-post-close-properties {display:grid;place-items:center;flex:0 0 28px}
+}
+/* Narrow inspectors remain readable instead of compressing labels and fields. */
+.sg-post-vertical-workspace .sg-post-properties-content {container-type:inline-size}
+@container (max-width:245px) {
+  .sg-post-vertical-workspace .sg-post-properties-content label.grid {grid-template-columns:minmax(0,1fr);gap:4px}
+  .sg-post-vertical-workspace .sg-post-properties-content :is(label > span.flex,label > span > span.flex,.sg-post-property-actions,.sg-post-image-actions) {flex-wrap:wrap}
+}

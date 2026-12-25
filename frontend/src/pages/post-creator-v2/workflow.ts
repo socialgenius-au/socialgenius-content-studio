@@ -6,7 +6,7 @@ import { customFormat } from '../../lib/carousel/formats'
 import { exportWarnings } from '../../lib/carousel/exporter'
 import { checkLimits } from '../../lib/carousel/platformLimits'
 import { CAROUSEL_THEMES, DEFAULT_THEME_ID } from '../../lib/carousel/layouts'
-import type { OpContext } from '../../lib/carousel/ops'
+import { newSlide, type OpContext } from '../../lib/carousel/ops'
 
 export const GOALS = ['Generate enquiries', 'Drive traffic', 'Build awareness', 'Promote an offer', 'Announce news', 'Other'] as const
 export const THEMES = CAROUSEL_THEMES.map(t => ({ id: t.id, label: t.label }))
@@ -84,6 +84,12 @@ export function createPostDocument(brief: PostBrief, format: DocumentFormat, ctx
   }, ctx)
   const withFormat: PostDocument = isCustom ? { ...base, format: customFormat(format.width, format.height) } : base
   return withWorkflow({ ...withFormat, revision: 0 }, { brief: { ...brief, title: postTitle(brief) }, insights: emptyInsights(), references: [] }, ctx?.now)
+}
+
+/** Manual creation begins with one editable, uncluttered canvas, not a sample layout. */
+export function createBlankPostDocument(brief: PostBrief, format: DocumentFormat, ctx?: OpContext): PostDocument {
+  const doc=createPostDocument(brief,format,ctx)
+  return {...doc,pages:[newSlide({kind:'solid',color:'#FFFFFF'},[],'Post',ctx)]}
 }
 
 // ── real pre-publish checks (deterministic; no scores, no predictions) ───────────────────────

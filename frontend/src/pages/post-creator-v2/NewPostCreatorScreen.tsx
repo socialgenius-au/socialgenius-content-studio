@@ -2,7 +2,7 @@ import ExternalCreativeWorkflow from '../../components/common-design/ExternalCre
 import { videoStudioDraftsApi } from '../../api/client'
 import {independentCopy} from './directorFinalisation'
 import { useCallback, useEffect, useRef, useState, type ReactNode, type SetStateAction } from 'react'
-import { Bell, Check, ChevronDown, Cloud, Copy, Download, FolderOpen, Image, Layers, Play, Plus, Redo2, Star, Undo2, Sparkles } from 'lucide-react'
+import { Bell, Check, ChevronDown, Cloud, Copy, Download, FolderOpen, Image, Layers, Play, Plus, Redo2, Star, Undo2, Sparkles, Target, Lightbulb, ListChecks, CalendarDays, Wand2 } from 'lucide-react'
 import { authApi, carouselTemplatesApi } from '../../api/client'
 import { useAuth } from '../../contexts/AuthContext'
 import type { CarouselServer, ServerCarousel, ServerCarouselSummary } from '../../lib/carousel/serverStore'
@@ -22,8 +22,8 @@ import UniversalLivePreview from '../../components/common-design/UniversalLivePr
 import ExportPanel from '../carousel-creator/components/ExportPanel'
 import { AuthBanner, ConflictBanner, RecoveryPrompt, SaveBadge } from '../carousel-creator/components/SyncStatus'
 import { usePostFormat } from './format/PostFormatContext'
-import { createPostDocument, emptyBrief } from './workflow'
-import { illustratedPage, illustratedTemplates, postBrandMark, withIllustratedStarter } from './illustratedTemplates'
+import { createPostDocument, createBlankPostDocument, emptyBrief } from './workflow'
+import { illustratedPage, illustratedTemplates, postBrandMark } from './illustratedTemplates'
 import { PostSessionProvider, usePostSession, type OpenedPost } from './session'
 import PostWorkspace from './components/PostWorkspace'
 import { platformDocumentForFormat, releaseTemporaryPlatform, previewPlatforms, previewFormat as strategyPreviewFormat } from './platformPreview'
@@ -311,20 +311,22 @@ function Editor({ server, brandStore, onCreate, onOpen, onCreativeDirector, onEx
       <AuthBanner state={s.sync}/>
       {s.sync.status === 'failed' && <div className="rounded bg-white p-3"><SaveBadge state={s.sync} onRetry={s.retry}/></div>}
     </div>}
-    <nav className="sg-strategy-nav" aria-label="Content workflow">
-      {([['brand','Brand Kit'],['strategy','Content Strategy'],['plan','Content Plan'],['calendar','Content Calendar'],['editor','Post Creator']] as const).map(([key,label])=><button key={key} type="button" aria-pressed={strategyTab===key} onClick={()=>setStrategyTab(key)}>{label}</button>)}
-      <button type="button" onClick={()=>void ensureSaved(async()=>onCreativeDirector({
+    <div className="sg-new-post-main sg-workflow-layout">
+    <nav className="sg-strategy-nav sg-workflow-rail" aria-label="Content workflow">
+      {([['brand','Brand Kit',Target],['strategy','Content Strategy',Lightbulb],['plan','Content Plan',ListChecks],['calendar','Content Calendar',CalendarDays],['editor','Post Creator',Image]] as const).map(([key,label,Icon])=><button key={key} type="button" title={label} aria-label={label} aria-pressed={strategyTab===key} onClick={()=>setStrategyTab(key)}><Icon size={20}/></button>)}
+      <button type="button" title="AI Creative Director" aria-label="AI Creative Director" onClick={()=>void ensureSaved(async()=>onCreativeDirector({
         kit:s.kit, brief:s.workflow.brief, references:s.workflow.references, brandName:directorStrategy?strategy.data.brand||undefined:undefined, visualDirection:directorStrategy?.visual,
         businessContext:[s.workflow.brief.product,s.workflow.brief.keyMessage].filter(Boolean).join(' · '),
         instructions:s.workflow.brief.instructions, objective:[s.workflow.brief.goal,directorStrategy?.objective].filter(Boolean).join(' · '),
         audience:[s.workflow.brief.audience,s.workflow.insights.audience,directorStrategy?.audience].filter(Boolean).join(' · '),
         contentStrategy:directorStrategy?[directorStrategy.positioning,directorStrategy.message,directorStrategy.pillars].filter(Boolean).join(' · '):'',
-      })).catch(e=>setNotice(e instanceof Error?e.message:'Could not save current project.'))}><Sparkles size={16}/> AI Creative Director</button>
-      {strategyTab==='editor'&&<button type="button" onClick={()=>{setRefinementInstruction(undefined);setRefinementOpen(true)}}><Sparkles size={16}/> Creative Assistant</button>}
-      {due.length>0&&<button type="button" onClick={()=>setDialog('strategy-reminder')}>Due today / overdue · {due.length}</button>}
+      })).catch(e=>setNotice(e instanceof Error?e.message:'Could not save current project.'))}><Sparkles size={20}/></button>
+      {strategyTab==='editor'&&<button type="button" title="Creative Assistant" aria-label="Creative Assistant" onClick={()=>{setRefinementInstruction(undefined);setRefinementOpen(true)}}><Wand2 size={20}/></button>}
+      {due.length>0&&<button type="button" title={'Due today / overdue · '+due.length} aria-label={'Due today / overdue · '+due.length} onClick={()=>setDialog('strategy-reminder')}><Bell size={20}/><small className="sg-rail-count">{due.length}</small></button>}
     </nav>
-    <div className="sg-new-post-main" style={strategyTab==='editor'?undefined:{paddingTop:0}}>
+    <div className="sg-workflow-content">
       {strategyTab==='editor'?(!adaptationEditing&&<PostWorkspace onLivePreview={()=>setDialog('preview')} onProjects={() => setDialog('projects')} templateRevision={templateRevision} onTemplateSelected={setSelectedTemplate} selectedTemplateId={selectedTemplate?.id ?? null}/>):strategyTab==='brand'?<BrandKitWorkspace store={brandStore} selected={strategy.data.brandKitId??s.kit?.id} onSaved={async kit=>{setActiveBrand(kit);setBrandList(await brandStore.list());strategy.change(d=>({...d,brandKitId:kit.id,brand:kit.kit.brand_names[0]?.text||kit.name}));await s.chooseKit(kit.id);if(!await strategy.save())throw Error('Brand Kit saved, but strategy selection could not be saved.');}} onContinue={()=>setStrategyTab('strategy')}/>:<StrategyRoom brandStore={brandStore} store={strategy} tab={strategyTab} onTab={setStrategyTab} kits={brandList} onCreate={entry=>void launchPlanned(entry)} onOpen={id=>void openStrategyProject(id)}/>}
+    </div>
     </div>
     <CreativeRefinement open={refinementOpen} initialInstruction={refinementInstruction} onClose={()=>setRefinementOpen(false)}/>
     <FinaliseDesign open={finaliseOpen} onClose={()=>setFinaliseOpen(false)} onEditingChange={setAdaptationEditing} onRefine={instruction=>{setFinaliseOpen(false);setRefinementInstruction(instruction);setRefinementOpen(true)}} server={server} strategy={strategy}/>
@@ -477,9 +479,8 @@ export default function NewPostCreatorScreen({ server, storage, brandStore, libr
       }
     }
     brief.title ||= templateName?.slice(0, 80) || 'Untitled Post'
-    let doc = createPostDocument(brief, { platformKey: canvas.platformKey, formatKey: canvas.formatKey, width: canvas.width, height: canvas.height, ratio: canvas.ratioLabel })
+    let doc = (fromBrief || templateName ? createPostDocument : createBlankPostDocument)(brief, { platformKey: canvas.platformKey, formatKey: canvas.formatKey, width: canvas.width, height: canvas.height, ratio: canvas.ratioLabel })
     if (template) doc = { ...doc, pages: [illustratedPage(template.id, doc.format)] }
-    else if (!fromBrief && !templateName) doc = withIllustratedStarter(doc)
     if (brief.brandKitId) doc = applyBrandKit(doc, await brandStore.get(brief.brandKitId), themeById(brief.themeId)).doc
     open(await server.create(doc, { themeId: brief.themeId }))
   }, [canvas, brandStore, server, open])
