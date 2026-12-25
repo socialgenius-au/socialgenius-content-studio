@@ -4,7 +4,7 @@ import { assetsApi, brandKitsApi, carouselsApi, generateApi, uploadApi } from '.
 import { stripMediaToken, withMediaToken } from '../../api/mediaAccess'
 import { createHttpBrandKitStore, type BrandKitStore } from '../../lib/carousel/assetsStore'
 import { createHttpCarouselServer, type CarouselServer, type ServerCarousel } from '../../lib/carousel/serverStore'
-import { kitTokens, loadKitFonts, type BrandKit, type BrandKitSummary } from '../../lib/carousel/brandKit'
+import { kitTokens, loadKitFonts, readableOn, type BrandKit, type BrandKitSummary } from '../../lib/carousel/brandKit'
 import { BrandTokensContext } from '../../lib/carousel/brandContext'
 import { themeById } from '../../lib/carousel/layouts'
 import { downloadBytes } from '../../lib/carousel/browserBackend'
@@ -13,13 +13,17 @@ import { svgFileToPng } from '../../lib/carousel/importersBrowser'
 import { validateImportFile } from '../../lib/carousel/importers'
 import { analysePixels, compositionQuality } from '../../lib/carousel/composition'
 import { customFormat, resizeDocument } from '../../lib/carousel/formats'
-import { validatePostDocument, type ImageSource, type PostDocument, type PostPage } from '../../lib/postDocument'
+import { validatePostDocument, type PostElement, type ImageSource, type PostDocument, type PostPage } from '../../lib/postDocument'
 import { readStrategy, STRATEGY_ID, type StrategyData } from '../../pages/post-creator-v2/strategyRoom'
 import SlideView from '../../pages/carousel-creator/components/SlideView'
 import { storedUrlFor } from '../../pages/carousel-creator/components/ImagePicker'
-import { FIELDS, blankCreativeBrief, brandBrief, briefText, publicBrandSummary, generateExternalPrompt, selectedFormat, topicsFor, nativeImportPage, buildExternalDocument, suggestLogoPlacement, ocrLayout, parseCreativeLayout, externalAlternatives, persistExternalMaster, requestCreativeSuggestions, type CreativeBrief, type CreativeTarget, type PromptMode, type StaticAnalysis, type ImportPage, type LayoutText } from '../../lib/creative/externalCreative'
+import { FIELDS, blankCreativeBrief, brandBrief, briefText, publicBrandSummary, generateExternalPrompt, selectedFormat, topicsFor, nativeImportPage, buildExternalDocument, suggestLogoPlacement, parseCreativeLayout, externalAlternatives, persistExternalMaster, requestCreativeSuggestions, type CreativeBrief, type CreativeTarget, type PromptMode, type StaticAnalysis, type ImportPage, type LayoutText } from '../../lib/creative/externalCreative'
 import type { Asset } from '../../types'
 import UniversalLivePreview from './UniversalLivePreview'
+import StaticMaskRefiner from './StaticMaskRefiner'
+import { approvedBriefLayouts, blockingCompositionIssues, canvasWhite, compareArtworkUrls, cropForeground, hexOrWhite, nativeBackground, nativeBackgroundPhoto, recomposeSeparated, recommendedText, reviewedTextLayouts, type ArtworkMatch, type BackgroundChoice, type RasterPlacement, type SeparatedLayer } from '../../lib/creative/staticLayerTools'
+import { contrastRatio } from '../../lib/carousel/brandKit'
+import { updateElement, type ElementPatch } from '../../lib/carousel/ops'
 
 const enc = new TextEncoder()
 const input='w-full rounded border border-border bg-background p-2 text-sm'
@@ -30,8 +34,8 @@ const box='rounded-xl border border-border bg-card p-4 space-y-3'
 const MAX_BYTES=20*1024*1024
 const MAX_BATCH=8
 type LocalImage={file:File;url:string;width:number;height:number;svgWarnings?:string[]}
-type Item=LocalImage & {id:string;selected:boolean;mode:'quick'|'intelligent';analysis?:StaticAnalysis;chosen:number[];texts:Record<number,string>;clean?:LocalImage;foreground:boolean;background:string;json:string;logo?:ImportPage['logo']}
-type Review={doc:PostDocument; files:Map<string,File>; entries:{name:string;page:PostPage}[]; selected:number; originalUrls:string[]}
+type Item=LocalImage & {id:string;selected:boolean;mode:'quick'|'intelligent';analysis?:StaticAnalysis;chosen:number[];texts:Record<number,string>;clean?:LocalImage;foreground:boolean;background:string;json:string;logo?:ImportPage['logo'];restored?:LocalImage;candidate?:LocalImage;pairMatch?:ArtworkMatch;pairChoice?:'match'|'recompose';allowComplex:boolean;merge:boolean;useBrief:boolean;split:boolean;maskReviewed:boolean;method:'auto'|'flat'|'complex';tolerance:number;raster:RasterPlacement;bgKind:BackgroundChoice['kind'];bgSecond:string;bgOpacity:number;bgPhoto?:LocalImage;logoConfirmed:boolean;contrast:boolean}
+type Review={doc:PostDocument; files:Map<string,File>; variants:{name:string;page:PostPage}[][]; selected:number[];originalUrls:string[]}
 type Props={target:CreativeTarget;server?:CarouselServer;brandStore?:BrandKitStore;onCreated?:(c:ServerCarousel)=>void;onClose?:()=>void}
 function errorText(e:unknown){const d=(e as {response?:{data?:{detail?:unknown}}})?.response?.data?.detail;return typeof d==='string'?d:e instanceof Error?e.message:'Operation failed. Please retry.'}
 const localSource=(url:string):ImageSource=>({kind:'asset',url})
@@ -46,20 +50,6 @@ async function loadLocal(file:File, makeUrl:(b:Blob)=>string):Promise<LocalImage
  img.src=url;await img.decode()
  if(img.naturalWidth*img.naturalHeight>8_000_000||Math.min(img.naturalWidth,img.naturalHeight)<32||Math.max(img.naturalWidth,img.naturalHeight)/Math.min(img.naturalWidth,img.naturalHeight)>10)throw Error('Images must have sides of at least 32 px, at most 8 megapixels, and a practical aspect ratio.')
  return {file,url,width:img.naturalWidth,height:img.naturalHeight,svgWarnings}
-}
-async function restoreFlatPatches(item:Item,makeUrl:(b:Blob)=>string):Promise<LocalImage>{
- if(!item.analysis||!item.chosen.length)throw Error('Select detected text that has a safe flat-area candidate, or supply separate artwork.')
- if(item.analysis.width!==item.width||item.analysis.height!==item.height)throw Error('Image orientation differs from OCR. Supply separate artwork.')
- const image=new Image();image.src=item.url;await image.decode()
- const canvas=document.createElement('canvas');canvas.width=item.width;canvas.height=item.height
- const ctx=canvas.getContext('2d');if(!ctx)throw Error('Canvas is unavailable.')
- ctx.drawImage(image,0,0)
- for(const i of item.chosen){const line=item.analysis.lines[i];if(!line?.flatFill)throw Error('This text is embedded in a complex region. Use text-free artwork instead.')
-  const p=line.patch;ctx.fillStyle=line.flatFill;ctx.fillRect(Math.floor(p.x*item.width),Math.floor(p.y*item.height),Math.ceil((p.x+p.width)*item.width)-Math.floor(p.x*item.width),Math.ceil((p.y+p.height)*item.height)-Math.floor(p.y*item.height))}
- const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(v=>v?resolve(v):reject(Error('Cannot encode restored artwork.')),'image/png'))
- const file=new File([blob],'restored-'+item.file.name.replace(/\.[^.]+$/,'')+'.png',{type:'image/png'})
- if(file.size>MAX_BYTES)throw Error('Restored image exceeds 20 MB; use separately prepared artwork.')
- return {file,url:makeUrl(file),width:item.width,height:item.height}
 }
 function formatOf(img:LocalImage){
  const scale=Math.min(4096/Math.max(img.width,img.height),Math.max(1,100/Math.min(img.width,img.height))),w=Math.round(img.width*scale),h=Math.round(img.height*scale)
@@ -103,6 +93,8 @@ function CreativeSession({target,server:serverProp,brandStore:storeProp,onCreate
  const [items,setItems]=useState<Item[]>([]),[review,setReview]=useState<Review|null>(null),[livePreview,setLivePreview]=useState<PostDocument|null>(null)
  const [aiOptions,setAiOptions]=useState<{label:string;text:string;reason:string}[]>([])
  const [busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[rights,setRights]=useState(false),[approved,setApproved]=useState(false)
+ const [activeAction,setActiveAction]=useState(''),[actionErrors,setActionErrors]=useState<Record<string,string>>({}),[maskItem,setMaskItem]=useState(''),[previewPage,setPreviewPage]=useState(0),[previewElement,setPreviewElement]=useState('')
+ const actionError=(key:string)=>actionErrors[key]?<p role="alert" className="text-sm text-destructive">{actionErrors[key]}</p>:null
  const [created,setCreated]=useState<ServerCarousel|null>(null),[pending,setPending]=useState<PostDocument|null>(null)
  const reviewUrls=useRef(new Set<string>()),urls=useRef(new Set<string>()),uploaded=useRef(new Map<File,ImageSource>()),alive=useRef(true),lock=useRef(false),kitRequest=useRef(0)
  const {user}=useAuth(),ownerNow=useRef(user?.id);ownerNow.current=user?.id
@@ -122,7 +114,7 @@ function CreativeSession({target,server:serverProp,brandStore:storeProp,onCreate
   const version=strategy.versions.filter(v=>v.brandKitId===kit.id).slice(-1)[0]
   if(version)setBrief(old=>{const enriched=brandBrief(target,kit,version);return {...old,...Object.fromEntries(FIELDS.flatMap(([k])=>!old[k].trim()&&enriched[k]?[ [k,enriched[k]] ]:[]))}})
  },[kit,strategy,pathway,entryId,target])
- const resetReview=()=>{for(const u of reviewUrls.current){URL.revokeObjectURL(u);urls.current.delete(u)}reviewUrls.current.clear();setReview(null);setApproved(false);setPending(null);setCreated(null)}
+ const resetReview=()=>{for(const u of reviewUrls.current){URL.revokeObjectURL(u);urls.current.delete(u)}reviewUrls.current.clear();setReview(null);setApproved(false);setPending(null);setCreated(null);setPreviewPage(0);setPreviewElement('');setActionErrors(e=>({...e,review:'',save:''}))}
  const updateBrief=(patch:Partial<CreativeBrief>)=>{setBrief(b=>({...b,...patch}));setPrompt('');setShare(false);resetReview()}
  const changeKit=async(id:string)=>{
   const request=++kitRequest.current
@@ -139,7 +131,8 @@ function CreativeSession({target,server:serverProp,brandStore:storeProp,onCreate
   const topic=topics.find(t=>t.id===id),v=strategy?.versions.find(s=>s.version===topic?.version)??strategy?.versions.filter(s=>s.brandKitId===kit.id).slice(-1)[0]
   setEntryId(id);setAssetIds(kit.kit.logos[0]?[kit.kit.logos[0].asset_id]:[]);setBrief(brandBrief(target,kit,v,topic));setPrompt('');setShare(false);resetReview()
  }
- const run=async(fn:()=>Promise<void>)=>{if(lock.current)return;lock.current=true;setBusy(true);setNotice('');try{checkOwner();await fn();checkOwner()}catch(e){if(alive.current)setNotice(errorText(e))}finally{lock.current=false;if(alive.current)setBusy(false)}}
+ const run=async(fn:()=>Promise<void>,key='general')=>{if(lock.current)return;lock.current=true;setBusy(true);setActiveAction(key);setActionErrors(old=>({...old,[key]:''}));setNotice('');try{checkOwner();await fn();checkOwner()}catch(e){if(alive.current){let message=errorText(e);const detail=(e as {response?:{data?:unknown}})?.response?.data;if(detail instanceof Blob){try{message=JSON.parse(await detail.text()).detail||message}catch{/* preserve error */}}setActionErrors(old=>({...old,[key]:message}));if(key==='general')setNotice(message)}}finally{lock.current=false;if(alive.current){setBusy(false);setActiveAction('')}}}
+ const actionLabel=(key:string,label:string,working:string)=>activeAction===key?working:label
  const approvedStrategy=kit?(entry?strategy?.versions.find(v=>v.version===entry.version&&v.brandKitId===kit.id):strategy?.versions.filter(v=>v.brandKitId===kit.id).slice(-1)[0]):undefined
  const referenceAssets=approvedStrategy?.references.flatMap(r=>r.assetId&&Number.isSafeInteger(r.assetId)?[{id:r.id,label:'Strategy reference · '+r.name,asset_id:r.assetId,url:r.url}]:[])??[]
  const assets=kit?[...kit.kit.logos,...kit.kit.assets,...referenceAssets].filter((a,i,all)=>all.findIndex(v=>v.asset_id===a.asset_id)===i):[]
@@ -165,19 +158,41 @@ function CreativeSession({target,server:serverProp,brandStore:storeProp,onCreate
   checkOwner();downloadBytes(includePrompt?'SG-Creative-Generation-Pack.zip':'SG-Selected-Brand-Assets.zip','application/zip',buildZip(entries));setNotice('Download prepared.')
  }
  const changeItem=(id:string,patch:Partial<Item>)=>{setItems(old=>old.map(i=>i.id===id?{...i,...patch}:i));resetReview()}
+ const invalidateLayers=(id:string,patch:Partial<Item>)=>{changeItem(id,{restored:undefined,candidate:undefined,foreground:false,maskReviewed:false,...patch});setMaskItem('')}
+ const preparedFile=async(blob:Blob,name:string)=>loadLocal(new File([blob],name,{type:'image/png'}),makeUrl)
  const uploadLocal=async(files:File[])=>{
   if(!kit)throw Error('Select a Brand Kit first.')
   if(files.length+items.length>MAX_BATCH||[...items.map(i=>i.file),...files].reduce((n,f)=>n+f.size,0)>60*1024*1024)throw Error('Choose at most eight images and 60 MB total per batch.')
   const added:Item[]=[]
-  for(const file of files){const img=await loadLocal(file,makeUrl);added.push({...img,id:crypto.randomUUID(),selected:target==='carousel'||(!items.length&&!added.length),mode:'quick',chosen:[],texts:{},foreground:false,background:kit.kit.colors.background||'#FFFFFF',json:''})}
+  for(const file of files){const img=await loadLocal(file,makeUrl);added.push({...img,id:crypto.randomUUID(),selected:target==='carousel'||(!items.length&&!added.length),mode:'quick',chosen:[],texts:{},foreground:false,background:kit.kit.colors.background||canvasWhite,json:'',allowComplex:false,merge:true,useBrief:false,split:false,maskReviewed:false,method:'auto',tolerance:24,raster:'extend',bgKind:'solid',bgSecond:kit.kit.colors.secondary||canvasWhite,bgOpacity:1,logoConfirmed:false,contrast:true})}
   setItems(v=>[...v,...added]);resetReview();setRights(false);setNotice('Images loaded locally. Only chosen, approved artwork will be uploaded.')
  }
  const doAnalysis=async(item:Item)=>{
   const {data}=await assetsApi.analyseStaticCreative(item.file);checkOwner()
   const a=data as StaticAnalysis
   if(!Array.isArray(a.lines)||a.width!==item.width||a.height!==item.height)throw Error('Could not align OCR results with the original image.')
-  changeItem(item.id,{analysis:a,chosen:[],texts:{}})
-  setNotice(a.lines.length?'Review OCR text and select only suitable components.':'No text detected. Quick Import or artwork + JSON remains available.')
+  invalidateLayers(item.id,{analysis:a,chosen:a.lines.map((l,i)=>recommendedText(l)?i:-1).filter(i=>i>=0),texts:{},pairChoice:undefined})
+  setNotice(a.lines.length?'Review suggested copy, deselect product markings and false detections.':'No text detected. Background-only reconstruction, paired artwork and Quick Import remain available.')
+ }
+ const loadPair=async(item:Item,file:File)=>{
+  const clean=await loadLocal(file,makeUrl),pairMatch=await compareArtworkUrls(item,clean,item.analysis?.lines.map(l=>l.patch)??[])
+  checkOwner();invalidateLayers(item.id,{clean,pairMatch,pairChoice:undefined,json:''})
+ }
+ const prepare=async(item:Item,separate:boolean)=>{
+  if(item.clean&&!item.pairChoice)throw Error('Compare the pair and choose matching artwork or recomposition first.')
+  const base=item.clean??item
+  let restored:LocalImage=item.restored??base
+  if(!item.clean&&item.chosen.length&&!item.restored){
+   const regions=item.chosen.map(i=>{const l=item.analysis?.lines[i];if(!l)throw Error('Analyse and review text first.');return {...l.patch,color:l.color}})
+   const {data}=await assetsApi.prepareStaticLayers(item.file,{regions,allowComplex:item.allowComplex,separate:false});checkOwner()
+   restored=await preparedFile(data,'reviewed-text-free.png')
+  }
+  changeItem(item.id,{restored,candidate:undefined,foreground:false,maskReviewed:false})
+  if(separate){
+   const {data}=await assetsApi.prepareStaticLayers(restored.file,{regions:[],separate:true,method:item.method,tolerance:item.tolerance});checkOwner()
+   const candidate=await preparedFile(data,'reviewed-alpha.png')
+   changeItem(item.id,{restored,candidate,foreground:false,maskReviewed:false})
+  }
  }
  const preview=async()=>{
   if(!kit)throw Error('Select a Brand Kit.')
@@ -186,42 +201,99 @@ function CreativeSession({target,server:serverProp,brandStore:storeProp,onCreate
   if(!chosen.length||target!=='carousel'&&chosen.length!==1)throw Error('Select the artwork to import.')
   for(const u of reviewUrls.current){URL.revokeObjectURL(u);urls.current.delete(u)}reviewUrls.current.clear();setReview(null);setApproved(false)
   const temporaryUrl=(blob:Blob)=>{const u=makeUrl(blob);reviewUrls.current.add(u);return u}
-  const files=new Map<string,File>(),pages:PostPage[]=[],format=selectedFormat(brief)
+  const files=new Map<string,File>(),pages:PostPage[]=[],variants:Review['variants']=[],format=selectedFormat(brief)
   for(const item of chosen){
    files.set(item.url,item.file)
-   let art:LocalImage|undefined,texts:LayoutText[]=[]
-   const originalFormat=formatOf(item)
-   if(item.mode==='intelligent'){
-    if(item.clean)art=item.clean
-    else art=await restoreFlatPatches(item,temporaryUrl)
-    if(!item.foreground&&Math.abs(art.width/art.height-item.width/item.height)>.025)throw Error('Clean full-canvas artwork must match the original proportions. For isolated product artwork, choose independent artwork.')
+   let art:LocalImage|undefined,texts:LayoutText[]=[],separated:SeparatedLayer[]|undefined
+   const originalFormat=formatOf(item),pairMismatch=item.clean&&item.pairChoice==='recompose'
+   const isIntelligent=item.mode==='intelligent'
+   if(item.logo&&!item.logoConfirmed)throw Error(item.file.name+': confirm the original contains no duplicate logo or additional branding is intentional.')
+   if(isIntelligent){
+    if(item.clean&&!item.pairChoice)throw Error(item.file.name+': review matching artwork or choose recomposition.')
+    if(item.chosen.length&&!item.clean&&!item.restored)throw Error(item.file.name+': prepare the selected text removal, then review the resulting artwork.')
+    if(item.json.trim()&&!item.clean)throw Error(item.file.name+': JSON requires separately supplied artwork.')
     if(item.json.trim())texts=parseCreativeLayout(item.json,originalFormat)
-    else texts=item.chosen.map((i,index)=>{const line=item.analysis?.lines[i];if(!line)throw Error('Review the detected text before reconstruction.');return {...ocrLayout(line,originalFormat,index),text:item.texts[i]??line.text}}).filter(t=>t.text.trim())
-    if(!item.clean&&item.json.trim())throw Error('JSON import needs separately supplied clean artwork; use detected text for flat patches.')
-    if(!texts.length&&!item.clean)throw Error('Select at least one reconstructable text layer.')
-    files.set(art.url,art.file)
+    else if(item.useBrief){
+     if(!item.clean&&item.chosen.length===0)throw Error('Use approved brief copy with reviewed text-free artwork or selected text removal first, to avoid duplicate copy.')
+     texts=approvedBriefLayouts(brief,originalFormat,kit.kit.font_roles,kit.kit.colors.text||readableOn(item.background))
+    }else texts=reviewedTextLayouts(item.analysis?.lines??[],item.chosen,item.texts,originalFormat,brief,kit.kit.font_roles,item.merge)
+    if(item.candidate&&item.maskReviewed){
+     const cropped=await cropForeground(item.candidate.url,item.split)
+     separated=cropped.map((layer,index)=>{
+      if(layer.blob.size>MAX_BYTES)throw Error('Prepared foreground exceeds 20 MB.')
+      const file=new File([layer.blob],'foreground-'+(index+1)+'.png',{type:'image/png'}),url=temporaryUrl(file);files.set(url,file)
+      return {source:localSource(url),rect:layer.rect,name:cropped.length>1?'Separated foreground region '+(index+1):'Separated foreground (reviewed group)'}
+     })
+    }else if(item.candidate&&!item.maskReviewed)throw Error(item.file.name+': inspect and approve the alpha candidate, refine it or discard it.')
+    else art=item.restored?.url===item.url?item.clean:item.restored??item.clean
+    if(art)files.set(art.url,art.file)
    }
+   const independent=!!separated?.length
+   // A mismatched clean pair is deliberately treated as independent artwork,
+   // not placed behind OCR positions under an inaccurate "exact match" claim.
+   if(pairMismatch&&!independent&&art){
+    separated=[{source:localSource(art.url),rect:{x:0,y:0,width:1,height:1},name:'Independent text-free artwork (opaque)'}]
+    art=undefined
+   }
+   const artworkFormat=pairMismatch&&item.clean?formatOf(item.clean):originalFormat
+   const bgChoice:BackgroundChoice={kind:item.bgKind,color:item.background,second:item.bgSecond,opacity:item.bgOpacity,image:item.bgPhoto?localSource(item.bgPhoto.url):undefined}
+   if(independent&&item.bgKind==='image'&&!item.bgPhoto)throw Error(item.file.name+': select a replacement background image.')
+   if(item.bgPhoto&&item.bgKind==='image'&&independent)files.set(item.bgPhoto.url,item.bgPhoto.file)
+   if(independent&&item.contrast&&item.bgKind==='solid')texts=texts.map(t=>contrastRatio(t.color,item.background)<4.5?{...t,color:readableOn(item.background)}:t)
    let logo=item.logo
    if(logo?.position==='auto'){
-    const samples=await localDetail(art??item,item.mode==='intelligent'&&item.foreground,item.background)
+    const samples=await localDetail(item.candidate??art??item,false,item.background)
     const ink=await logoInk(logo.assetId,makeUrl);checkOwner()
-    logo={...logo,rect:suggestLogoPlacement(originalFormat,texts,samples,ink,item.foreground)}
+    logo={...logo,rect:suggestLogoPlacement(originalFormat,texts,samples,ink,false)}
    }
    texts=texts.map(t=>({...t,role:brief.cta.trim()&&t.text.trim()===brief.cta.trim()?'primary_cta':brief.headline.trim()&&t.text.trim()===brief.headline.trim()?'primary_headline':t.role}))
-   const source:ImportPage={original:localSource(item.url),artwork:art?localSource(art.url):undefined,texts,name:item.file.name,foreground:item.mode==='intelligent'&&item.foreground,background:item.background,logo}
-   const page=nativeImportPage(originalFormat,source,kit)
+   const source:ImportPage={original:localSource(item.url),artwork:art?localSource(art.url):undefined,texts,name:item.file.name,separated,foreground:independent,background:item.raster==='fit'?canvasWhite:item.background,nativeBackground:independent?nativeBackground(bgChoice):undefined,backgroundLayer:independent?nativeBackgroundPhoto(bgChoice):undefined,logo}
+   // Crop is explicit and only available for opaque raster without native text.
+   if(item.raster==='crop'&&!separated?.length&&texts.length)throw Error(item.file.name+': crop would misalign native text. Choose whole-image fit / extension or separate the foreground.')
+   if(item.raster==='crop'&&!separated?.length&&!texts.length)source.rasterFit='cover'
+   const page=nativeImportPage(artworkFormat,source,kit)
    const temporary=buildExternalDocument(brief,kit,[page])
-   // Fit the COMPLETE original canvas, including OCR coordinates, to the target.
-   pages.push(resizeDocument({...temporary,format:originalFormat},format,'fit').pages[0])
+   const differentRatio=Math.abs(artworkFormat.width/artworkFormat.height-format.width/format.height)>.025
+   let fitted=source.rasterFit==='cover'?page:resizeDocument({...temporary,format:artworkFormat},format,'fit').pages[0]
+   // Native backgrounds (including an independently opaque/transparent image)
+   // fill the target canvas, never the shrunk source rectangle.
+   if(independent)fitted={...fitted,elements:fitted.elements.map(e=>e.name==='Independent background photograph'?{...e,x:0,y:0,width:1,height:1}:e)}
+   const allocations=separated?.length&&(differentRatio||pairMismatch||texts.length)?recomposeSeparated(fitted,format):[]
+   if(pairMismatch&&texts.length&&!allocations.length)throw Error(item.file.name+': the mismatched pair cannot be safely recomposed with these elements. Refine one grouped foreground, shorten reviewed copy or use matching artwork.')
+   // Prefer a real proportional allocation when the target ratio differs;
+   // retain a reviewed preserve-layout alternative for optional comparison.
+   const best=(differentRatio||pairMismatch)&&allocations.length?allocations[0]:{name:independent?(differentRatio?'No safe reflow · proportional fit':'Preserve reviewed layout'):source.rasterFit==='cover'?'Reviewed crop':art?'Reviewed reconstruction':'Flattened original · whole image',page:fitted}
+   const choices=[best]
+   if(separated?.length&&texts.length){
+    const one=buildExternalDocument(brief,kit,[best.page])
+    for(const alt of [...allocations,...externalAlternatives(one,kit,brief.brandMode)]){
+     if(choices.length>=4)break
+     const safeForeground=alt.page.elements.filter(e=>e.visible&&e.type==='image'&&(e.name.startsWith('Separated foreground')||e.name.startsWith('Independent text-free artwork'))).every(e=>e.type==='image'&&e.fit==='contain'&&!e.mask&&e.composition?.mode!=='background')
+     const nativeArtworkCount=best.page.elements.filter(e=>e.visible&&e.type==='image'&&e.role!=='brand_logo'&&e.composition?.mode!=='background').length
+     const altArtworkCount=alt.page.elements.filter(e=>e.visible&&e.type==='image'&&e.role!=='brand_logo'&&e.composition?.mode!=='background').length
+     if(safeForeground&&nativeArtworkCount===altArtworkCount&&!choices.some(c=>JSON.stringify(c.page)===JSON.stringify(alt.page))&&!blockingCompositionIssues(alt.page,format).length)choices.push(alt)
+    }
+   }
+   if(differentRatio&&independent&&choices.length<4&&!pairMismatch&&!choices.some(c=>JSON.stringify(c.page)===JSON.stringify(fitted)))choices.push({name:'Preserve original layout (fit)',page:fitted})
+   pages.push(best.page);variants.push(choices)
   }
   const doc=buildExternalDocument(brief,kit,pages,entry)
-  const alternatives=pages.length===1&&chosen[0].mode==='intelligent'&&chosen[0].foreground?externalAlternatives(doc,kit,brief.brandMode):[{name:'Reviewed import',page:pages[0]}]
   const errors=validatePostDocument(doc)
   if(!errors.ok)throw Error(errors.errors.slice(0,3).join('; '))
-  setApproved(false);setPending(null);setReview({doc,files,entries:alternatives,selected:0,originalUrls:chosen.map(i=>i.url)})
-  setNotice('Review the complete composition and choose the permanent master. No project or assets have been saved yet.')
+  setApproved(false);setPending(null);setPreviewPage(0);setPreviewElement('');setReview({doc,files,variants,selected:pages.map(()=>0),originalUrls:chosen.map(i=>i.url)})
+  setNotice('Review and try the editable layers below. Only the selected master will be saved. Raster interiors are not independently editable.')
  }
- const chosenDoc=review?{...review.doc,pages:review.doc.pages.map((p,i)=>i===0?review.entries[review.selected].page:p)}:null
+ const chosenDoc=review?{...review.doc,pages:review.doc.pages.map((p,i)=>review.variants[i]?.[review.selected[i]]?.page??p)}:null
+ const revisePreview=(patch:(p:PostPage)=>PostPage)=>{
+  setReview(r=>{if(!r)return r;return {...r,variants:r.variants.map((list,i)=>i===previewPage?list.map((v,j)=>j===r.selected[i]?{...v,page:patch(v.page)}:v):list)}})
+  setApproved(false)
+ }
+ const editPreview=(el:PostElement,patch:ElementPatch)=>{
+  if(!chosenDoc)return
+  const page=chosenDoc.pages[previewPage]
+  const next=updateElement(chosenDoc,page.id,el.id,patch)
+  revisePreview(()=>next.pages[previewPage])
+ }
  async function uploadSource(url:string,file:File):Promise<ImageSource>{
   const existing=uploaded.current.get(file);if(existing)return existing
   checkOwner();const {data}=await uploadApi.upload(file);checkOwner()
@@ -238,7 +310,10 @@ function CreativeSession({target,server:serverProp,brandStore:storeProp,onCreate
   let doc=pending
   if(!doc){
    const sources=new Map<string,ImageSource>()
-   for(const [url,file] of review.files)sources.set(url,await uploadSource(url,file))
+   const used=new Set<string>()
+   const collect=(v:unknown)=>{if(Array.isArray(v)){v.forEach(collect);return}if(v&&typeof v==='object'){const r=v as Record<string,unknown>;if(r.kind==='asset'&&typeof r.url==='string')used.add(r.url);Object.values(r).forEach(collect)}}
+   collect(chosenDoc)
+   for(const [url,file] of review.files)if(used.has(url))sources.set(url,await uploadSource(url,file))
    const replace=(v:unknown):unknown=>{
     if(Array.isArray(v))return v.map(replace)
     if(v&&typeof v==='object'){const r=v as Record<string,unknown>;if(r.kind==='asset'&&typeof r.url==='string'&&sources.has(r.url))return sources.get(r.url);return Object.fromEntries(Object.entries(r).map(([k,x])=>[k,replace(x)]))}
@@ -299,42 +374,92 @@ function CreativeSession({target,server:serverProp,brandStore:storeProp,onCreate
     <p className="text-sm">Open WhatsApp Meta AI manually, paste the copied prompt and attach only approved assets. Review the result, download the chosen images, and import below. No Meta AI automation or ChatGPT subscription API is used.</p>
    </section>
    <section className={box}><h2 className="font-semibold">3. Select imported artwork</h2>
-    <label className={label}>External creatives (PNG, JPEG, WebP, SVG → PNG)<input className={input} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg" multiple disabled={!kit} onChange={e=>{const files=Array.from(e.target.files??[]);e.target.value='';if(files.length)void run(()=>uploadLocal(files))}}/></label>
+    <label className={label}>External creatives (PNG, JPEG, WebP, SVG → PNG)<input className={input} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg" multiple disabled={!kit} onChange={e=>{const files=Array.from(e.target.files??[]);e.target.value='';if(files.length)void run(()=>uploadLocal(files),'upload')}}/></label>
+    {actionError('upload')}
     {items.map(item=><article key={item.id} className="rounded border border-border p-3 space-y-2">
      <div className="flex gap-3 items-start"><img className="w-28 max-h-40 object-contain" src={item.url} alt={item.file.name}/><div className="flex-1 min-w-0"><strong className="break-words text-sm">{item.file.name}</strong><p className="text-xs">{item.width} × {item.height}</p>{item.svgWarnings?.map(w=><p className="text-xs" key={w}>{w} Original SVG remains on your device.</p>)}<label className="flex gap-2 text-sm"><input type={target==='carousel'?'checkbox':'radio'} name="creative-selection" checked={item.selected} onChange={e=>{if(target==='carousel')changeItem(item.id,{selected:e.target.checked});else{setItems(v=>v.map(i=>({...i,selected:i.id===item.id})));resetReview()}}}/> {target==='carousel'?'Include as slide':'Select preferred creative'}</label>
-      <label className={label}>Import method<select className={input} value={item.mode} onChange={e=>changeItem(item.id,{mode:e.target.value as Item['mode']})}><option value="quick">Quick Import · flattened artwork</option><option value="intelligent">Intelligent Import · reviewed editable components</option></select></label>
+      <label className={label}>Import method<select className={input} value={item.mode} onChange={e=>invalidateLayers(item.id,{mode:e.target.value as Item['mode']})}><option value="quick">Quick Import · flattened artwork</option><option value="intelligent">Intelligent Import · reviewed editable components</option></select></label>
       <button className={btn} onClick={()=>{setItems(v=>v.filter(i=>i.id!==item.id));resetReview()}}>Remove from batch</button></div></div>
-     {item.mode==='intelligent'&&<div className="space-y-2"><p className="text-xs">Local OCR identifies text; font, colour and placement are approximate. Flat-area replacement may obscure surrounding details. Complex text requires a separate text-free artwork.</p>
-      <button className={btn} onClick={()=>void run(()=>doAnalysis(item))}>Analyse static creative</button>
-      {item.analysis&&<><p className="text-xs">{item.analysis.lines.length} detected lines · measured OCR confidence</p><div className="flex gap-1">{item.analysis.palette.map(c=><span className="border border-border w-8 h-6" key={c} style={{background:c}} title={c}/>)}</div>
-       {item.analysis.lines.map((line,i)=><div className="border border-border rounded p-2 grid gap-1" key={i}><label className="text-sm flex gap-2"><input type="checkbox" disabled={!item.clean&&!line.flatFill} checked={item.chosen.includes(i)} onChange={e=>changeItem(item.id,{chosen:e.target.checked?[...item.chosen,i]:item.chosen.filter(v=>v!==i)})}/> {Math.round(line.confidence*100)}% OCR · {line.flatFill?'Approximate flat-area candidate':item.clean?'Use separate artwork':'Complex raster region — unavailable'}</label><input className={input} value={item.texts[i]??line.text} onChange={e=>changeItem(item.id,{texts:{...item.texts,[i]:e.target.value}})}/></div>)}
-       {item.analysis.limitations.map(l=><p className="text-xs text-muted-foreground" key={l}>{l}</p>)}</>}
-      <label className={label}>Optional separate text-free artwork / transparent product image<input className={input} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg" onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void run(async()=>changeItem(item.id,{clean:await loadLocal(f,makeUrl)}))}}/></label>
-      {item.clean&&<button className={btn} onClick={()=>void run(async()=>{
-       const {data}=await assetsApi.separateStaticArtwork(item.clean!.file);checkOwner()
-       const result=await loadLocal(new File([data],'separated-'+item.clean!.file.name.replace(/\.[^.]+$/,'')+'.png',{type:'image/png'}),makeUrl)
-       changeItem(item.id,{clean:result,foreground:true});setNotice('Approximate foreground separation ready for review. Original source remains on your device; the uploaded original creative remains unchanged.')
-      })}>Attempt local foreground separation (approximate)</button>}
-      {item.clean&&<div className="flex gap-2 items-center"><img src={item.clean.url} className="w-20 max-h-24 object-contain" alt="Separate artwork"/><button className={btn} onClick={()=>changeItem(item.id,{clean:undefined,chosen:item.chosen.filter(i=>item.analysis?.lines[i]?.flatFill),foreground:false,json:''})}>Remove separate artwork</button></div>}
-      {item.clean&&<><label className="flex gap-2 text-sm"><input type="checkbox" checked={item.foreground} onChange={e=>changeItem(item.id,{foreground:e.target.checked})}/> Isolated artwork (native independent image and editable solid background)</label><label className={label}>Optional artwork + JSON layout<textarea className={input} rows={3} value={item.json} onChange={e=>changeItem(item.id,{json:e.target.value})} placeholder='{"layers":[{"text":"Headline","x":0.1,"y":0.08,"width":0.8,"fontSize":0.06,"fontWeight":700,"color":"#122233","align":"left","fontFamily":"Arial"}]}'/></label></>}
+     {item.mode==='intelligent'&&<div className="space-y-3">
+      <div className="rounded border p-3 space-y-2">
+       <h3 className="font-medium">Identify copy and visual layers</h3>
+       <button className={btn} onClick={()=>void run(()=>doAnalysis(item),item.id+'-analyse')}>{actionLabel(item.id+'-analyse','Analyse visual elements','Analysing with local OCR…')}</button>
+       {actionError(item.id+'-analyse')}
+       {item.analysis&&<>
+        <div className="flex gap-2"><button className={btn} onClick={()=>invalidateLayers(item.id,{chosen:[]})}>Deselect all markings</button><button className={btn} onClick={()=>invalidateLayers(item.id,{chosen:item.analysis!.lines.map((l,i)=>recommendedText(l)?i:-1).filter(i=>i>=0)})}>Select likely copy</button></div>
+        <p className="text-xs">{item.analysis.lines.length} detected markings · review confidence, likely copy and approximate removal support. Background and grouped foreground are not editable until separated. Logos, product printing, borders, shapes and shadows remain raster unless isolated.</p>
+        <div className="flex gap-1">{item.analysis.palette.map(c=><span className="border border-border w-8 h-6" key={c} style={{background:c}} title={c}/>)}</div>
+        <div className="relative w-fit max-w-full overflow-hidden border rounded"><img src={item.url} alt="Detected text location reference" className="block max-h-80 w-auto max-w-full"/>{item.analysis.lines.map((l,i)=><span key={i} aria-hidden="true" className={'absolute border '+(item.chosen.includes(i)?'border-primary':'border-muted-foreground opacity-60')} style={{left:(l.x*100)+'%',top:(l.y*100)+'%',width:(l.width*100)+'%',height:(l.height*100)+'%'}}><span className="absolute -top-4 left-0 rounded bg-background text-foreground px-0.5 text-[10px]">{i+1}</span></span>)}</div>
+        {!!item.analysis.visualRegions?.length&&<div className="space-y-1 text-sm"><p className="font-medium">Estimated visual regions (not yet independent layers)</p>{item.analysis.visualRegions.map((r,i)=><p key={i}>{r.label} · {r.status==='approximate'?'candidate, review mask':'not reliably isolated'} · {Math.round(r.width*100)}% × {Math.round(r.height*100)}%</p>)}</div>}
+        {item.analysis.lines.map((line,i)=><div className="border border-border rounded p-2 grid gap-1" key={i}><label className="text-sm flex gap-2"><input type="checkbox" checked={item.chosen.includes(i)} onChange={e=>invalidateLayers(item.id,{chosen:e.target.checked?[...item.chosen,i]:item.chosen.filter(v=>v!==i)})}/> {i+1}. {Math.round(line.confidence*100)}% OCR · {line.suspect?'Possible false text / product marking':line.restoration==='complex'?'Complex raster · review':'Plausible copy · approximate '+(line.restoration??(line.flatFill?'flat':'unknown'))+' removal'}</label><input aria-label={'Correct text '+(i+1)} className={input} value={item.texts[i]??line.text} onChange={e=>changeItem(item.id,{texts:{...item.texts,[i]:e.target.value}})}/><p className="text-xs text-muted-foreground">{line.reviewReason??'Confirm wording and whether this is actual marketing text.'}</p></div>)}
+        <label className="flex gap-2 text-sm"><input type="checkbox" checked={item.merge} onChange={e=>changeItem(item.id,{merge:e.target.checked})}/> Group nearby compatible lines into multiline headlines or paragraphs</label>
+       </>}
+       <label className="flex gap-2 text-sm"><input type="checkbox" checked={item.useBrief} onChange={e=>changeItem(item.id,{useBrief:e.target.checked})}/> Use exact approved brief headline, supporting copy and CTA instead (requires text-free artwork or reviewed removal)</label>
+      </div>
+      <div className="rounded border p-3 space-y-2">
+       <h3 className="font-medium">Matching text-free artwork (optional)</h3>
+       <label className={label}>Upload matching text-free / transparent product artwork<input className={input} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg" onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void run(()=>loadPair(item,f),item.id+'-pair')}}/></label>
+       {activeAction===item.id+'-pair'&&<p role="status">Comparing proportions and visual arrangement…</p>}{actionError(item.id+'-pair')}
+       {item.clean&&<>
+        <div className="grid grid-cols-2 gap-2"><div><p className="text-xs">Completed reference</p><img src={item.url} className="max-h-56 object-contain" alt="Original completed reference"/></div><div><p className="text-xs">Text-free candidate</p><img src={item.clean.url} className="max-h-56 object-contain" alt="Paired artwork"/></div></div>
+        {item.pairMatch&&<p className="text-sm">{item.pairMatch.aspectMatches?'Similar aspect ratio':'Different aspect ratio'} · {Math.round(item.pairMatch.similarity*100)}% sampled visual similarity outside detected copy. {item.pairMatch.likelyMatch?'Potential matching pair; inspect alignment.':'Arrangement differs, transparent or too little visual detail; use recomposition.'} This is not proof of exact correspondence.</p>}
+        <label className={label}>How should we use the pair?<select className={input} value={item.pairChoice??''} onChange={e=>invalidateLayers(item.id,{pairChoice:(e.target.value||undefined) as Item['pairChoice']})}><option value="">Review the two images</option><option value="match" disabled={!item.pairMatch?.likelyMatch}>I confirm matching artwork and positions</option><option value="recompose">Recompose using independent artwork</option></select></label>
+        <label className={label}>Optional existing artwork + JSON layout<textarea className={input} rows={3} value={item.json} onChange={e=>changeItem(item.id,{json:e.target.value})} placeholder='{"layers":[{"text":"Headline","x":0.1,"y":0.08,"width":0.8,"fontSize":0.06,"fontWeight":700,"color":"#122233","align":"left","fontFamily":"Arial"}]}'/></label>
+        <button className={btn} onClick={()=>invalidateLayers(item.id,{clean:undefined,pairMatch:undefined,pairChoice:undefined,json:''})}>Remove paired artwork</button>
+       </>}
+      </div>
+      <div className="rounded border p-3 space-y-2">
+       <h3 className="font-medium">Reconstruct text and actual background</h3>
+       <p className="text-xs text-muted-foreground">Select only copy to remove. Smooth restoration estimates hidden pixels; complex regions may alter detail. If removal is unsuitable, use paired artwork or leave that text embedded. Background-only separation is allowed even with no selected text.</p>
+       {!item.clean&&<label className="flex gap-2 text-sm"><input type="checkbox" checked={item.allowComplex} onChange={e=>invalidateLayers(item.id,{allowComplex:e.target.checked})}/> Allow approximate complex text removal; I will inspect the result carefully</label>}
+       <button className={btn} onClick={()=>void run(()=>prepare(item,false),item.id+'-prepare')}>{actionLabel(item.id+'-prepare','Prepare reviewed artwork / text removal','Preparing selected text regions…')}</button>
+       {item.restored&&<div className="grid grid-cols-2 gap-2"><div><p className="text-xs">Original (unchanged)</p><img src={item.url} alt="Original unchanged" className="max-h-52 object-contain"/></div><div><p className="text-xs">Prepared artwork (review before replacing)</p><img src={item.restored.url} alt="Prepared artwork after text removal" className="max-h-52 object-contain"/></div></div>}
+       <div className="grid sm:grid-cols-2 gap-2"><label className={label}>Separation method<select className={input} value={item.method} onChange={e=>invalidateLayers(item.id,{method:e.target.value as Item['method']})}><option value="auto">Automatic · smooth or complex</option><option value="flat">Smooth / near-uniform backdrop</option><option value="complex">Complex foreground (approximate)</option></select></label><label className={label}>Smooth background tolerance ({item.tolerance})<input type="range" min="8" max="60" step="2" value={item.tolerance} onChange={e=>invalidateLayers(item.id,{tolerance:Number(e.target.value)})}/></label></div>
+       <div className="flex flex-wrap gap-2"><button className={primary} onClick={()=>void run(()=>prepare(item,true),item.id+'-prepare')}>{actionLabel(item.id+'-prepare','Separate actual background','Processing local image and mask…')}</button><button className={btn} disabled={item.clean&&!item.pairChoice||!!item.chosen.length&&!item.clean&&!item.restored} onClick={()=>setMaskItem(item.id)}>Refine / draw mask manually</button></div>
+       {actionError(item.id+'-prepare')}
+       {item.candidate&&<><p className="text-sm font-medium">Approximate foreground · inspect actual transparency against selected paint</p><div className="grid grid-cols-2 gap-2"><img src={item.candidate.url} alt="Separated foreground on neutral background" className="max-h-64 bg-muted object-contain"/><div className="flex justify-center" style={{background:hexOrWhite(item.background)}}><img src={item.candidate.url} alt="Separated foreground on selected colour" className="max-h-64 object-contain"/></div></div>
+        <label className="flex gap-2 text-sm"><input type="checkbox" checked={item.maskReviewed} onChange={e=>changeItem(item.id,{maskReviewed:e.target.checked,foreground:e.target.checked})}/> I reviewed the alpha edges, product lettering and shadows; use this independent foreground</label>
+        <label className="flex gap-2 text-sm"><input type="checkbox" checked={item.split} onChange={e=>changeItem(item.id,{split:e.target.checked})}/> Separate disconnected substantial regions when reliable; otherwise retain a grouped foreground</label>
+        <button className={btn} onClick={()=>changeItem(item.id,{candidate:undefined,maskReviewed:false,foreground:false})}>Discard mask and keep raster artwork</button></>}
+       {maskItem===item.id&&<StaticMaskRefiner source={(item.restored??item.clean??item).url} candidate={(item.candidate??item.restored??item.clean??item).url} onClose={()=>setMaskItem('')} onApply={async blob=>{const candidate=await preparedFile(blob,'refined-foreground.png');checkOwner();changeItem(item.id,{candidate,maskReviewed:false,foreground:false});setMaskItem('')}}/>}
+       <p className="text-xs">{item.maskReviewed?'Independent background and foreground are proposed; only the visible alpha cutout can be moved or resized.':'The visible backdrop is still part of the raster unless an alpha candidate is approved.'}</p>
+      </div>
      </div>}
-     <div className="grid gap-2 sm:grid-cols-2"><label className={label}>Canvas background<input type="color" value={/^#[\da-f]{6}$/i.test(item.background)?item.background:'#FFFFFF'} onChange={e=>changeItem(item.id,{background:e.target.value})}/></label>
-     <label className={label}>Add original approved logo<select className={input} value={item.logo?.assetId??''} onChange={e=>changeItem(item.id,{logo:e.target.value?{assetId:Number(e.target.value),position:'auto'}:undefined})}><option value="">Do not add an overlay logo</option>{kit?.kit.logos.map(l=><option key={l.id} value={l.asset_id}>{l.label}</option>)}</select></label>
-     {item.logo&&<label className={label}>Logo placement (review visually)<select className={input} value={item.logo.position} onChange={e=>changeItem(item.id,{logo:{...item.logo!,position:e.target.value as NonNullable<Item['logo']>['position']}})}><option value="auto">Recommend on clear space & contrast</option>{['top-left','top-center','top-right','bottom-left','bottom-center','bottom-right'].map(p=><option key={p}>{p}</option>)}</select></label>}</div>
-     {item.logo&&<p className="text-xs">The official logo is a separate proportional image. Automatic placement considers detected text, local image detail and contrast; check the preview. Baked-in logos cannot be removed automatically.</p>}
+     <div className="rounded border p-3 grid gap-2 sm:grid-cols-2">
+      <label className={label}>{item.maskReviewed?'Editable background colour':'Canvas / margin colour (not embedded backdrop)'}<input type="color" value={hexOrWhite(item.background)} onChange={e=>changeItem(item.id,{background:e.target.value})}/></label>
+      {item.maskReviewed?<><label className={label}>Background treatment<select className={input} value={item.bgKind} onChange={e=>changeItem(item.id,{bgKind:e.target.value as Item['bgKind']})}><option value="solid">Solid colour</option><option value="gradient">Gradient</option><option value="pattern">Grain texture</option><option value="image">Replacement image</option></select></label>
+       {(item.bgKind==='gradient'||item.bgKind==='pattern')&&<label className={label}>Secondary colour<input type="color" value={hexOrWhite(item.bgSecond)} onChange={e=>changeItem(item.id,{bgSecond:e.target.value})}/></label>}
+       {item.bgKind==='image'&&<><label className={label}>Authorised replacement background<input className={input} type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void run(async()=>changeItem(item.id,{bgPhoto:await loadLocal(f,makeUrl)}),item.id+'-background')}}/></label>{actionError(item.id+'-background')}{item.bgPhoto&&<img src={item.bgPhoto.url} alt="Replacement background" className="max-h-28"/>}</>}
+       <label className={label}>Background opacity ({Math.round(item.bgOpacity*100)}%)<input type="range" min="0" max="1" step=".05" value={item.bgOpacity} onChange={e=>changeItem(item.id,{bgOpacity:Number(e.target.value)})}/></label>
+       <label className="flex gap-2 text-sm"><input type="checkbox" checked={item.contrast} onChange={e=>changeItem(item.id,{contrast:e.target.checked})}/> Adjust reconstructed text ink for readability on the new solid background</label>
+      </>:<label className={label}>Format adaptation (raster)<select className={input} value={item.raster} onChange={e=>changeItem(item.id,{raster:e.target.value as RasterPlacement})}><option value="fit">Fit whole artwork (neutral margins)</option><option value="crop">Crop to fill (review important content)</option><option value="extend">Fit + extend with canvas colour</option></select></label>}
+      <label className={label}>Branding treatment<select className={input} value={item.logo?.assetId??''} onChange={e=>changeItem(item.id,{logo:e.target.value?{assetId:Number(e.target.value),position:'auto'}:undefined,logoConfirmed:false})}><option value="">Retain integrated product / existing logos (no duplicate)</option>{kit?.kit.logos.map(l=><option key={l.id} value={l.asset_id}>Add approved native logo · {l.label}</option>)}</select></label>
+      {item.logo&&<><label className="flex gap-2 text-sm"><input type="checkbox" checked={item.logoConfirmed} onChange={e=>changeItem(item.id,{logoConfirmed:e.target.checked})}/> I confirmed no remaining standalone logo will be duplicated, or additional approved branding is intentional</label><label className={label}>Logo placement<select className={input} value={item.logo.position} onChange={e=>changeItem(item.id,{logo:{...item.logo!,position:e.target.value as NonNullable<Item['logo']>['position']}})}><option value="auto">Recommend clear space & contrast</option>{['top-left','top-center','top-right','bottom-left','bottom-center','bottom-right'].map(p=><option key={p}>{p}</option>)}</select></label><p className="text-xs">The original Brand Kit logo is an independent proportional image. Embedded branding stays raster; perspective-correct product replacement is not inferred.</p></>}
+     </div>
     </article>)}
     <label className="text-sm flex gap-2"><input type="checkbox" checked={rights} onChange={e=>setRights(e.target.checked)}/> I have rights to use the imported creative, references and artwork commercially.</label>
-    <button className={primary} disabled={!kit||!items.some(i=>i.selected)||!rights} onClick={()=>void run(preview)}>Review import before saving</button>
+    <button className={primary} disabled={!kit||!items.some(i=>i.selected)||!rights} onClick={()=>void run(preview,'review')}>{actionLabel('review','Generate and review native reconstruction','Preparing native canvas and composition…')}</button>{actionError('review')}
    </section>
   </fieldset>
   {review&&chosenDoc&&<section className={box}><h2 className="font-semibold">4. Compare original and proposed native master</h2>
-   <div className="grid gap-3 sm:grid-cols-2">{chosenDoc.pages.map((page,i)=><div className="grid grid-cols-2 gap-2 border border-border rounded p-2" key={page.id}><div><p className="text-xs">Original {i+1}</p><img src={review.originalUrls[i]} className="w-full object-contain" alt="Original uploaded creative"/></div><div><p className="text-xs">Proposed {i+1}</p><SlideView doc={chosenDoc} pageId={page.id}/></div></div>)}</div>
-   {review.entries.length>1&&<div className="grid gap-2 grid-cols-2 md:grid-cols-4">{review.entries.map((alt,i)=><button key={i} disabled={busy||!!pending||!!created} aria-pressed={review.selected===i} className={'rounded border p-2 '+(i===review.selected?'border-primary':'border-border')} onClick={()=>{setReview(r=>r?{...r,selected:i}:r);setApproved(false)}}><SlideView doc={{...chosenDoc,pages:[alt.page]}} pageId={alt.page.id}/><span className="text-xs">{alt.name}</span></button>)}</div>}
+   <div className="grid gap-3 sm:grid-cols-2">{chosenDoc.pages.map((page,i)=><div className="grid grid-cols-2 gap-2 border border-border rounded p-2" key={page.id}><div><p className="text-xs">Original {i+1}</p><img src={review.originalUrls[i]} className="w-full object-contain" alt="Original uploaded creative"/></div><div><p className="text-xs">Proposed {i+1} · {review.variants[i]?.[review.selected[i]]?.name}</p><SlideView doc={chosenDoc} pageId={page.id}/></div></div>)}</div>
+   {chosenDoc.pages.length>1&&<label className={label}>Review slide<select className={input} value={previewPage} onChange={e=>{setPreviewPage(Number(e.target.value));setPreviewElement('')}}>{chosenDoc.pages.map((p,i)=><option key={p.id} value={i}>Slide {i+1} · {p.name}</option>)}</select></label>}
+   {review.variants[previewPage]?.length>1&&<div className="grid gap-2 grid-cols-2 md:grid-cols-4">{review.variants[previewPage].map((alt,i)=><button key={i} disabled={busy||!!pending||!!created} aria-pressed={review.selected[previewPage]===i} className={'rounded border p-2 '+(i===review.selected[previewPage]?'border-primary':'border-border')} onClick={()=>{setReview(r=>r?{...r,selected:r.selected.map((v,j)=>j===previewPage?i:v)}:r);setPreviewElement('');setApproved(false)}}><SlideView doc={{...chosenDoc,pages:[alt.page]}} pageId={alt.page.id}/><span className="text-xs">{alt.name}</span></button>)}</div>}
+   {!pending&&!created&&<div className="rounded border p-3 space-y-2">
+    <h3 className="font-medium">Try native editing before approving</h3>
+    <label className={label}>Editable layer<select className={input} value={previewElement} onChange={e=>setPreviewElement(e.target.value)}><option value="">Select an available native layer</option>{chosenDoc.pages[previewPage]?.elements.filter(e=>e.visible&&!e.locked).map(e=><option key={e.id} value={e.id}>{e.name} · {e.type}</option>)}</select></label>
+    {chosenDoc.pages[previewPage]?.elements.filter(e=>e.id===previewElement&&e.visible&&!e.locked).map(el=><div key={el.id} className="grid sm:grid-cols-2 gap-2">
+     {el.type==='text'&&<><label className={label}>Wording<textarea className={input} value={el.content} onChange={e=>editPreview(el,{content:e.target.value} as ElementPatch)}/></label><label className={label}>Font family<select className={input} value={typeof el.style.fontFamily==='string'?el.style.fontFamily:el.style.fontFamily.fallback} onChange={e=>editPreview(el,{style:{...el.style,fontFamily:e.target.value}} as ElementPatch)}>{[...new Set([typeof el.style.fontFamily==='string'?el.style.fontFamily:el.style.fontFamily.fallback,kit?.kit.font_roles.heading,kit?.kit.font_roles.body,'Arial, sans-serif','Georgia, serif','Inter'].filter(Boolean))].map(f=><option key={f}>{f}</option>)}</select></label><label className={label}>Font size<input type="range" min=".012" max=".15" step=".002" value={el.style.fontSize} onChange={e=>editPreview(el,{style:{...el.style,fontSize:Number(e.target.value)}} as ElementPatch)}/></label><label className={label}>Text colour<input type="color" value={hexOrWhite(typeof el.style.color==='string'?el.style.color:el.style.color.fallback)} onChange={e=>editPreview(el,{style:{...el.style,color:e.target.value}} as ElementPatch)}/></label></>}
+     <label className={label}>Horizontal position<input type="range" min="0" max={Math.max(0,1-el.width)} step=".005" value={el.x} onChange={e=>editPreview(el,{x:Number(e.target.value)} as ElementPatch)}/></label><label className={label}>Vertical position<input type="range" min="0" max={Math.max(0,1-(typeof el.height==='number'?el.height:.1))} step=".005" value={el.y} onChange={e=>editPreview(el,{y:Number(e.target.value)} as ElementPatch)}/></label><label className={label}>Opacity<input type="range" min="0" max="1" step=".05" value={el.opacity} onChange={e=>editPreview(el,{opacity:Number(e.target.value)} as ElementPatch)}/></label>
+     {el.type==='image'&&typeof el.height==='number'&&el.role!=='background_graphic'&&<><label className={label}>Proportional size<input type="range" min=".03" max={Math.min(1-el.x,(1-el.y)*el.width/Math.max(.001,el.height))} step=".005" value={el.width} onChange={e=>{const w=Number(e.target.value);editPreview(el,{width:w,height:w*Number(el.height)/el.width} as ElementPatch)}}/></label><label className={label}>Rotation<input type="range" min="-180" max="180" step="1" value={el.rotation} onChange={e=>editPreview(el,{rotation:Number(e.target.value)} as ElementPatch)}/></label></>}
+    </div>)}
+    <p className="text-xs text-muted-foreground">Only visible native layers are shown. A raster image's internal objects and content are not editable. The full Common Design Engine offers further controls and undo/redo after save.</p>
+   </div>}
    {chosenDoc.pages.flatMap((p,i)=>compositionQuality(p,chosenDoc.format,brandTokens).map(issue=><p className="text-xs text-muted-foreground" key={p.id+issue}>Slide {i+1} · {issue}</p>))}
    <p className="text-xs">Alternatives are temporary. Only independently separated artwork supports reliable layout variations; baked pixels remain raster. Preview and manually refine in the Common Design Engine after saving.</p>
    <button className={btn} disabled={busy} onClick={()=>setLivePreview(chosenDoc)}>Open Universal Live Preview</button>
    <label className="flex gap-2 text-sm"><input type="checkbox" checked={approved} disabled={busy||!!pending||!!created} onChange={e=>setApproved(e.target.checked)}/> Approve this selected composition as the permanent master.</label>
-   {!created&&<button className={primary} disabled={busy||!approved||!rights} onClick={()=>void run(saveMaster)}>{busy?'Saving…':pending?'Retry saving master / Calendar link':'Save approved master'}</button>}
+   {!created&&<button className={primary} disabled={busy||!approved||!rights} onClick={()=>void run(saveMaster,'save')}>{busy?'Saving…':pending?'Retry saving master / Calendar link':'Save approved master'}</button>}{actionError('save')}
    {pending&&!created&&<p className="text-xs">Upload references are retained for retry. If Calendar linking fails, the saved master is not overwritten. Retry before leaving.</p>}
    {created&&<div className="flex flex-wrap gap-2"><a className={primary} href={target==='carousel'?'/carousel-creator?doc='+encodeURIComponent(created.id):'/post-creator-v2?draft='+encodeURIComponent(created.id)}>Open editable master</a>{target==='reel'&&<span className="text-xs self-center">Artwork master ID: <code>{created.id}</code></span>}{target==='reel'&&<a className={btn} href="/reel-creator">Open Reel Creator → import this saved native artwork in the scene editor</a>}</div>}
   </section>}

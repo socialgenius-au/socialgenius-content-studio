@@ -1,11 +1,13 @@
 """Global asset management — list, download individual files, and bulk ZIP export."""
 import io
+import asyncio
+import json
 import zipfile
 from pathlib import Path
 
 from app.services.ffmpeg_svc import _has_audio_stream
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
@@ -62,6 +64,41 @@ async def analyse_static_creative_upload(
     try:
         content = await file.read(MAX_BYTES + 1)
         return await analyse_static_creative(content)
+    except StaticCreativeError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    finally:
+        await file.close()
+
+
+@router.post("/prepare-static-layers")
+async def prepare_static_layers_upload(
+    file: UploadFile = File(...),
+    options: str = Form(...),
+    user: User = Depends(current_user),
+):
+    """Reviewed text removal and alpha separation, never persisted by this endpoint."""
+    from app.services.static_creative import MAX_BYTES, StaticCreativeError, analysis_slot
+    from app.services.static_layers import prepare_static_layers
+    try:
+        if len(options) > 24_000:
+            raise StaticCreativeError("Too many reconstruction options.")
+        try:
+            parsed = json.loads(options)
+        except ValueError as exc:
+            raise StaticCreativeError("Invalid reviewed reconstruction options.") from exc
+        content = await file.read(MAX_BYTES + 1)
+        if analysis_slot.locked():
+            raise StaticCreativeError("Another static analysis is running. Retry shortly.")
+        async with analysis_slot:
+            # A cancelled HTTP request does not permit a second heavy worker
+            # to run concurrently while its thread is still processing.
+            work = asyncio.create_task(asyncio.to_thread(prepare_static_layers, content, parsed))
+            try:
+                output = await asyncio.shield(work)
+            except asyncio.CancelledError:
+                await asyncio.gather(work, return_exceptions=True)
+                raise
+        return StreamingResponse(io.BytesIO(output), media_type="image/png", headers={"Cache-Control":"no-store"})
     except StaticCreativeError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     finally:

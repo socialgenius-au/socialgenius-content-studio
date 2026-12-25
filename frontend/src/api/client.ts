@@ -141,6 +141,12 @@ export const aiUsageApi = {
 }
 
 export const assetsApi = {
+  prepareStaticLayers: (file: File, options: {regions: (Record<string, unknown>)[]; allowComplex?: boolean; separate?: boolean; method?: 'auto'|'flat'|'complex'; tolerance?: number}) => {
+    const form = new FormData()
+    form.append('file', file)
+    form.append('options', JSON.stringify(options))
+    return api.post('/assets/prepare-static-layers', form, { headers: { 'Content-Type': undefined }, responseType: 'blob', timeout: 60_000 })
+  },
   separateStaticArtwork: (file: File) => {
     const form = new FormData()
     form.append('file', file)

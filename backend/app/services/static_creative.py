@@ -84,9 +84,19 @@ def analyse_detections(image: Image.Image, detections: list[dict]) -> dict:
             q=other["patch"]
             if p["x"]<q["x"]+q["width"] and q["x"]<p["x"]+p["width"] and p["y"]<q["y"]+q["height"] and q["y"]<p["y"]+p["height"]:
                 line["flatFill"]=None
-    return {"width":w,"height":h,"palette":colors,"lines":lines,
+    from app.services.static_layers import text_review, visual_regions
+    for line in lines:
+        line.update(text_review(image,line))
+        if any(line is not other and line["patch"]["x"]<other["patch"]["x"]+other["patch"]["width"] and other["patch"]["x"]<line["patch"]["x"]+line["patch"]["width"] and line["patch"]["y"]<other["patch"]["y"]+other["patch"]["height"] and other["patch"]["y"]<line["patch"]["y"]+line["patch"]["height"] for other in lines):
+            line.update({"suspect":True,"restoration":"complex","reviewReason":"Overlapping bounds; select one reviewed region or use paired artwork."})
+    regions=visual_regions(image,lines)
+    for line in lines:
+        cx,cy=line["x"]+line["width"]/2,line["y"]+line["height"]/2
+        if any(r["kind"]=="foreground_candidate" and r["label"].startswith("Potential foreground") and r["x"]<=cx<=r["x"]+r["width"] and r["y"]<=cy<=r["y"]+r["height"] for r in regions):
+            line.update({"suspect":True,"reviewReason":"Possible product printing, logo or copy over foreground; leave embedded unless explicitly reviewed."})
+    return {"width":w,"height":h,"palette":colors,"lines":lines,"visualRegions":regions,
             "limitations":["OCR boxes and recognizer confidence are measured; fonts and colours are estimates.",
-                           "A uniform-edge patch is only an approximate replacement and may hide other pixels.",
+                           "Flat or smooth text removal is approximate; complex removal requires extra review. OCR can confuse product markings and decoration with copy.",
                            "Photographs, logos, borders, shapes, gradients and shadows remain raster unless separately supplied."]}
 
 

@@ -6,7 +6,7 @@ import { allFormatOptions, customFormat, resizeDocument } from '../carousel/form
 import { cloneElement, makeImage, makeText, makeShape, newSlide, touch } from '../carousel/ops'
 import { wholeCompositionAlternatives, compositionQuality, compositionTextHeight, compositionSafeArea, type DetailSample } from '../carousel/composition'
 import { palettePage, paletteSuggestions, type PaletteMode } from '../carousel/paletteIntelligence'
-import type { DocumentFormat, ImageSource, PostDocument, PostElement, PostPage, TextElement } from '../postDocument'
+import type { Background, DocumentFormat, ImageSource, PostDocument, PostElement, PostPage, TextElement } from '../postDocument'
 import { emptyBrief, emptyInsights, withWorkflow } from '../../pages/post-creator-v2/workflow'
 import type { Approved, Entry, StrategyData } from '../../pages/post-creator-v2/strategyRoom'
 import { plannedProjectId, STRATEGY_ID, readStrategy } from '../../pages/post-creator-v2/strategyRoom'
@@ -79,9 +79,9 @@ export function generateExternalPrompt(b:CreativeBrief,kit:BrandKit,mode:PromptM
  'Render only the explicitly approved headline, supporting copy and call to action verbatim. Leave empty fields absent. Never invent prices, claims, certifications, testimonials, contact details, product appearances or brand marks. If facts are missing, ask for clarification instead of inventing them. Deliver the actual artwork, not captions or mockups.'].join('\n\n')
 }
 export type Rect = {x:number;y:number;width:number;height:number}
-export type Detection = Rect & {text:string;confidence:number;color:string;flatFill:string|null;patch:Rect}
-export type StaticAnalysis = {width:number;height:number;palette:string[];lines:Detection[];limitations:string[]}
-export type LayoutText = Rect & {text:string;fontSize:number;fontFamily:string;fontWeight:number;color:string;align:'left'|'center'|'right';role?:TextElement['role']}
+export type Detection = Rect & {text:string;confidence:number;color:string;flatFill:string|null;patch:Rect;suspect?:boolean;restoration?:'flat'|'smooth'|'complex';reviewReason?:string;estimatedWeight?:number}
+export type StaticAnalysis = {width:number;height:number;palette:string[];lines:Detection[];visualRegions?:{kind:string;label:string;status:'approximate'|'unavailable';x:number;y:number;width:number;height:number;color?:string}[];limitations:string[]}
+export type LayoutText = Rect & {text:string;fontSize:number;fontFamily:string;fontWeight:number;color:string;align:'left'|'center'|'right';role?:TextElement['role'];lineHeight?:number}
 const hex=(c:unknown):c is string=>typeof c==='string'&&/^#[\da-f]{6}$/i.test(c)
 const clamp=(v:number,min:number,max:number)=>Math.min(max,Math.max(min,v))
 export function ocrLayout(line:Detection,format:DocumentFormat,index:number):LayoutText{
@@ -104,9 +104,9 @@ export function parseCreativeLayout(raw:string,format:DocumentFormat):LayoutText
 }
 export function nativeText(format:DocumentFormat,t:LayoutText):TextElement {
  return makeText(format,{name:'Reconstructed text',content:t.text,x:t.x,y:t.y,width:t.width,height:'auto',role:t.role??'supporting_text',origin:'imported',
-  style:{fontFamily:t.fontFamily,fontSize:t.fontSize,fontWeight:t.fontWeight,lineHeight:1.12,align:t.align,color:t.color}})
+  style:{fontFamily:t.fontFamily,fontSize:t.fontSize,fontWeight:t.fontWeight,lineHeight:t.lineHeight??1.12,align:t.align,color:t.color}})
 }
-export type ImportPage = { original:ImageSource; artwork?:ImageSource; texts:LayoutText[]; name:string; foreground?:boolean; background?:string; logo?:{assetId:number;position:'auto'|'top-left'|'top-right'|'bottom-left'|'bottom-right'|'top-center'|'bottom-center';rect?:Rect} }
+export type ImportPage = { original:ImageSource; artwork?:ImageSource; texts:LayoutText[]; name:string; foreground?:boolean; background?:string; nativeBackground?:Background; backgroundLayer?:PostElement; separated?:{source:ImageSource;rect:Rect;name:string}[]; rasterFit?:'contain'|'cover'; logo?:{assetId:number;position:'auto'|'top-left'|'top-right'|'bottom-left'|'bottom-right'|'top-center'|'bottom-center';rect?:Rect} }
 export function suggestLogoPlacement(format:DocumentFormat,texts:LayoutText[],samples:DetailSample[],logoInk?:number,foreground=false):Rect{
  const safe=compositionSafeArea(format),width=Math.min(.22,safe.w*.32),height=Math.min(.115,safe.h*.16)
  const xs=[safe.x+.02,safe.x+(safe.w-width)/2,safe.x+safe.w-width-.02]
@@ -125,12 +125,14 @@ export function suggestLogoPlacement(format:DocumentFormat,texts:LayoutText[],sa
  return rects.sort((a,b)=>score(a)-score(b))[0]
 }
 export function nativeImportPage(format:DocumentFormat,source:ImportPage,kit:BrandKit):PostPage {
- const reconstructed=!!source.artwork
+ const reconstructed=!!source.artwork||!!source.separated?.length
  const background=hex(source.background)?source.background:'#FFFFFF'
  const elements:PostElement[]=[]
  if(reconstructed)elements.push(makeImage({name:'Original external creative · hidden for comparison',source:source.original,visible:false,locked:true,fit:'contain',x:0,y:0,width:1,height:1,origin:'imported',role:'background_graphic'}))
- elements.push(makeImage({name:reconstructed?(source.foreground?'Separated artwork':'Reconstructed raster artwork'):'Original flattened external creative',
-  source:source.artwork??source.original,fit:'contain',x:source.foreground?.1:0,y:source.foreground?.25:0,width:source.foreground?.8:1,height:source.foreground?.6:1,lockAspect:true,maintainAspectRatio:true,origin:'imported'}))
+ if(source.backgroundLayer)elements.push(source.backgroundLayer)
+ if(source.separated?.length){for(const layer of source.separated)elements.push(makeImage({name:layer.name,source:layer.source,...layer.rect,fit:'contain',lockAspect:true,maintainAspectRatio:true,origin:'imported',composition:{mode:'independent'}}))}
+ else elements.push(makeImage({name:reconstructed?(source.foreground?'Separated artwork':'Reconstructed raster artwork'):'Original flattened external creative',
+  source:source.artwork??source.original,fit:source.rasterFit??'contain',x:source.foreground?.1:0,y:source.foreground?.25:0,width:source.foreground?.8:1,height:source.foreground?.6:1,lockAspect:true,maintainAspectRatio:true,origin:'imported'}))
  elements.push(...source.texts.map(t=>nativeText(format,t)))
  const logo=kit.kit.logos.find(l=>l.asset_id===source.logo?.assetId)
  if(logo&&source.logo){
@@ -138,7 +140,7 @@ export function nativeImportPage(format:DocumentFormat,source:ImportPage,kit:Bra
   const rect=source.logo.rect??(position==='auto'?suggestLogoPlacement(format,source.texts,[],undefined,source.foreground):{x:center?.39:right?.72:.06,y:bottom?.84:.05,width:.22,height:.11})
   elements.push(makeBrandLogo({...logo,url:stripMediaToken(logo.url)},{...rect,fit:'contain',maintainAspectRatio:true}))
  }
- return newSlide({kind:'solid',color:background},elements,source.name.slice(0,80))
+ return newSlide(source.nativeBackground??{kind:'solid',color:background},elements,source.name.slice(0,80))
 }
 export function buildExternalDocument(b:CreativeBrief,kit:BrandKit,pages:PostPage[],entry?:Entry):PostDocument{
  const title=(b.topic.trim()||'External creative').slice(0,80)

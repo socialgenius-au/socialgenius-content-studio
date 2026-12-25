@@ -13,6 +13,9 @@ _RULES = [
     ({"GET"}, r"/assets(?:/integrity)?"),
     ({"GET"}, r"/assets/[0-9]+/(?:audio-stream|download)"),
     ({"POST"}, r"/assets/(?:zip|[0-9]+/(?:auto-enhance|remove-flat-background|remove-complex-background))"),
+    # These uploads are temporary local analysis of the caller's own bytes.
+    # No stored asset access or broad asset permissions are granted.
+    ({"POST"}, r"/assets/(?:analyse-static-creative|separate-static-artwork|prepare-static-layers)"),
     ({"DELETE"}, r"/assets/[0-9]+"),
     ({"GET","POST"}, r"/(?:carousels|brand-kits|carousel-templates|library-items)"),
     ({"GET","PUT","DELETE"}, r"/carousels/[A-Za-z0-9_.-]{1,64}"),
