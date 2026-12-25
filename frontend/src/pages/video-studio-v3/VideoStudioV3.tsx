@@ -11,7 +11,7 @@ import recordingStudio from '../../../../ui-v3/recordingStudio.js?raw'
 import reelCaptions from '../../../../ui-v3/reelCaptions.js?raw'
 import { kitSwatches } from '../../lib/carousel/brandKit'
 import ReelSceneEditor from './ReelSceneEditor'
-import type {ReelStyleFamily} from './reelProduction'
+import {proposeReferencePlan,type ReelStyleFamily} from './reelProduction'
 import {newReelDesign,readReelDesign,reelDesignDuration,reelSize,reelTokens,loadReelFonts,renderReelJob} from './reelScenes'
 import type { PostDocument } from '../../lib/postDocument'
 import {prepareFrameContext,drawFrame} from '../../lib/carousel/videoRender'
@@ -46,6 +46,7 @@ export default function VideoStudioV3({managedReelId,onManagedReel}:{managedReel
  const [editDesign,setEditDesign]=useState<PostDocument|null>(null)
  const [sceneMeta,setSceneMeta]=useState<ReelMetadata|null>(null)
  const activeRender=useRef<AbortController|null>(null)
+ const queueDesignSave=useRef<(()=>void)|null>(null)
  const setDesign=(doc:PostDocument|null)=>{
   sceneRef.current=doc;setSceneDesign(doc)
   const plan=doc?.context.workflow?.reelProduction as {approved?:boolean;scenes?:{script:string}[]}|undefined
@@ -53,19 +54,20 @@ export default function VideoStudioV3({managedReelId,onManagedReel}:{managedReel
  }
  const [bridge,setBridge]=useState<PreviewBridge|null>(null)
  const [adaptation,setAdaptation]=useState<VideoAdaptationTarget|null>(null)
+ const adaptationRef=useRef<VideoAdaptationTarget|null>(null)
  const [previewDesign,setPreviewDesign]=useState<PostDocument|null>(null)
  const changeAdaptation=(target:VideoAdaptationTarget|null)=>{
   if(!bridge?.setTemporaryFormat)return
   try {
    const doc=target&&sceneRef.current&&sceneMeta?adaptReelGraphics(sceneRef.current,target,sceneMeta):null
-   setPreviewDesign(doc);bridge.setTemporaryFormat(target);setAdaptation(target)
+   setPreviewDesign(doc);bridge.setTemporaryFormat(target);adaptationRef.current=target;setAdaptation(target)
   }catch(e){frame.current?.contentWindow?.postMessage({type:'sg-reel-render-progress',message:reelApiError(e,'Could not adapt the preview')},window.location.origin)}
  }
 
  const [transport,setTransport]=useState<VideoPreviewTransport|null>(null)
  useEffect(()=>{
   if(!bridge)return
-  const update=()=>setTransport({...bridge.snapshot(),adaptation,setAdaptation:managedReelId?changeAdaptation:undefined,setPlaying:bridge.setPlaying,seek:bridge.seek,setMuted:bridge.setMuted,setVolume:bridge.setVolume,setSpeed:bridge.setSpeed,setLoop:bridge.setLoop})
+  const update=()=>setTransport({...bridge.snapshot(),adaptation,setAdaptation:managedReelId?changeAdaptation:undefined,renderAdaptation:managedReelId&&adaptation&&['instagram','facebook','youtube','tiktok','linkedin'].includes(adaptation.platformKey)&&[[1080,1920],[1080,1080],[1920,1080]].some(([w,h])=>w===adaptation.width&&h===adaptation.height)?bridge.renderAdaptation:undefined,cancelAdaptationRender:managedReelId?bridge.cancelAdaptationRender:undefined,setPlaying:bridge.setPlaying,seek:bridge.seek,setMuted:bridge.setMuted,setVolume:bridge.setVolume,setSpeed:bridge.setSpeed,setLoop:bridge.setLoop})
   update();const timer=window.setInterval(update,100)
   return ()=>window.clearInterval(timer)
  },[bridge,adaptation,managedReelId,sceneMeta])
@@ -113,10 +115,15 @@ export default function VideoStudioV3({managedReelId,onManagedReel}:{managedReel
   let loadedDocument: Document | null = null
   const recordingUploads=new Map<string,Promise<any>>()
   let savedContentKey=''
+  let loaded=false, pendingDraft:any=null, autosaveTimer:number|undefined, autosaveBlocked=false
+  const notifySave=(message:string,error=false)=>frame.current?.contentWindow?.postMessage({type:'sg-v3-server-result',message,error},window.location.origin)
+  const currentSnapshot=()=> (frame.current?.contentWindow as (Window&{sgReelSnapshot?:()=>unknown})|null)?.sgReelSnapshot?.()
+  const cancelScheduled=()=>{window.clearTimeout(autosaveTimer);autosaveTimer=undefined;pendingDraft=null}
   const reviewKey=(draft:any)=>reelContentKey({...draft,reelDesign:sceneRef.current})
   const loadServerDraft=async(id:number)=>{
    if(draftRequestPending)return
    draftRequestPending=true
+   loaded=false;cancelScheduled();autosaveBlocked=false
    const target=frame.current?.contentWindow
    try{
     const result=await videoStudioDraftsApi.get(id)
@@ -146,16 +153,65 @@ export default function VideoStudioV3({managedReelId,onManagedReel}:{managedReel
    if(!reelMeta||v3DraftId!==managedReelId||!v3DraftId)throw Error('The managed master has not loaded.')
    if(draft?.version!==1||!Array.isArray(draft.clips))throw Error('Invalid draft')
    if(draft.clips.some((clip:{asset?:string})=>clip.asset&&!/^server-[1-9]\d*$/.test(clip.asset)))throw Error('Upload locally attached media before cloud save or export.')
+   // Capture the exact revision payload before awaiting the network: edits may continue meanwhile.
    const native={...draft,reelDesign:sceneRef.current}
+   const contentKey=reelContentKey(native)
+   if(contentKey===savedContentKey)return reelMeta
    const result=await videoStudioDraftsApi.update(v3DraftId,{name:'V3 · '+String(draft.title).slice(0,100),project_json:{editor_version:3,draft:native},expected_reel_revision:reelMeta.revision})
    reelMeta=readManagedReel(result.data.project_json)
-   savedContentKey=reviewKey(draft)
+   savedContentKey=contentKey
    setSceneMeta(reelMeta);onManagedReel?.(reelMeta)
    return reelMeta
   }
+  const flushAuto=async()=>{
+   autosaveTimer=undefined
+   if(disposed||!loaded||!reelMeta||autosaveBlocked||!pendingDraft)return
+   if(draftRequestPending||activeRender.current){autosaveTimer=window.setTimeout(()=>void flushAuto(),1000);return}
+   const draft=pendingDraft
+   pendingDraft=null
+   if(reviewKey(draft)===savedContentKey)return
+   draftRequestPending=true
+   notifySave('Autosaving Reel…')
+   try{await saveManagedSnapshot(draft);notifySave('Reel revision '+reelMeta.revision+' autosaved')}
+   catch(e){
+    if(!pendingDraft)pendingDraft=draft
+    autosaveBlocked=true
+    notifySave(reelApiError(e,'Autosave failed')+' — changes remain in this tab; use Cloud save to retry, or reopen on a revision conflict.',true)
+   }finally{draftRequestPending=false}
+   if(pendingDraft&&!autosaveBlocked&&autosaveTimer===undefined)autosaveTimer=window.setTimeout(()=>void flushAuto(),1500)
+  }
+  const queueAutosave=(draft:any)=>{
+   if(!loaded||!reelMeta||!draft)return
+   pendingDraft=draft
+   window.clearTimeout(autosaveTimer)
+   if(!autosaveBlocked)autosaveTimer=window.setTimeout(()=>void flushAuto(),1500)
+  }
+  queueDesignSave.current=()=>queueAutosave(currentSnapshot())
+  const preventLoss=(event:BeforeUnloadEvent)=>{
+   if(!loaded)return
+   const current=currentSnapshot()
+   if(draftRequestPending||activeRender.current||current&&reviewKey(current)!==savedContentKey){event.preventDefault();event.returnValue=''}
+  }
+  window.addEventListener('beforeunload',preventLoss)
   const receive = async (event: MessageEvent) => {
    if (event.source !== frame.current?.contentWindow || event.origin !== window.location.origin) return
    const target = frame.current?.contentWindow
+   if(event.data?.type==='sg-reel-loaded-snapshot'&&reelMeta&&!loaded){
+    loaded=true
+    if(reviewKey(event.data.draft)!==savedContentKey)notifySave('Reel opened. Cloud save before reviewing the restored editor state.')
+    return
+   }
+   if(event.data?.type==='sg-reel-autosave'){queueAutosave(event.data.draft);return}
+   if(event.data?.type==='sg-reel-reference-imported'&&reelMeta?.reference){
+    try{
+     const size=reelSize(String(event.data.aspect)),doc=sceneRef.current??newReelDesign(reelMeta,size.width,size.height)
+     if(doc.context.workflow?.reelProduction||doc.context.workflow?.reelProductionDraft)return
+     setStyleFamilies(Array.isArray(event.data.styles)?event.data.styles:[])
+     const plan=proposeReferencePlan(reelMeta,event.data.durations)
+     setEditDesign({...doc,context:{...doc.context,workflow:{...doc.context.workflow,reelProductionDraft:plan}}})
+    }catch(e){notifySave(reelApiError(e,'Could not prepare the original reference-led storyboard'),true)}
+    return
+   }
    if(event.data?.type==='sg-reel-edit-design'&&reelMeta){
     if(activeRender.current)return
     setStyleFamilies(Array.isArray(event.data.styles)?event.data.styles:[])
@@ -190,14 +246,14 @@ export default function VideoStudioV3({managedReelId,onManagedReel}:{managedReel
     return
    }
    if(event.data?.type==='sg-reel-review' &&reelMeta&&managedReelId){
-    if(draftRequestPending||activeRender.current)return
+    if(draftRequestPending||activeRender.current){notifySave('Wait for the current save or render before reviewing.');return}
     draftRequestPending=true
     const reply=(message:string)=>target?.postMessage({type:'sg-v3-server-result',message},window.location.origin)
     try{
      const action=event.data.action
      if(action==='review'){
       if(!window.confirm('Save current Reel as a new review revision? Review it using Live Preview before approving.'))return
-      await saveManagedSnapshot(event.data.draft)
+      cancelScheduled();await saveManagedSnapshot(event.data.draft);autosaveBlocked=false
      }else if(action==='approve'){
       if(reviewKey(event.data.draft)!==savedContentKey)throw Error('The Reel has unsaved edits. Save for review again.')
       if(!window.confirm('Approve exactly revision '+reelMeta.revision+' for final MP4 rendering?'))return
@@ -364,7 +420,9 @@ export default function VideoStudioV3({managedReelId,onManagedReel}:{managedReel
     const reply = (message: string) => target?.postMessage({type:'sg-v3-export-result',message},window.location.origin)
     try {
      const { clips, width, height, texts = [] } = event.data
-     const supportedCanvas = (width === 1080 && height === 1920)
+     const adaptation=event.data.adaptation as VideoAdaptationTarget|undefined
+    if(adaptation&&(!reelMeta||!adaptationRef.current||JSON.stringify(adaptation)!==JSON.stringify(adaptationRef.current)||adaptation.width!==width||adaptation.height!==height||!['instagram','facebook','youtube','tiktok','linkedin'].includes(adaptation.platformKey)))throw Error('Choose a supported temporary Reel adaptation in Live Preview before rendering.')
+    const supportedCanvas = (width === 1080 && height === 1920)
      || (width === 1920 && height === 1080)
      || (width === 1080 && height === 1080)
     if (!Array.isArray(clips)||(!reelMeta&&!clips.length)||clips.length>100||!supportedCanvas) throw Error('Invalid export project')
@@ -459,12 +517,13 @@ export default function VideoStudioV3({managedReelId,onManagedReel}:{managedReel
       try{
        if(reelMeta.approvedRevision!==reelMeta.revision||reelMeta.status!=='approved'||reviewKey(event.data.draft)!==savedContentKey)throw Error('Save for review and approve the exact current revision before rendering.')
        const saved=reelMeta
-       blob=await renderReelJob({doc:sceneRef.current,meta:saved,draftId:managedReelId,project,width,height,duration,signal:controller.signal,onProgress:message=>target?.postMessage({type:'sg-reel-render-progress',message},window.location.origin)})
+       const outputDoc=adaptation&&sceneRef.current?adaptReelGraphics(sceneRef.current,adaptation,saved):sceneRef.current
+       blob=await renderReelJob({doc:outputDoc,adaptation:adaptation?.platformKey,meta:saved,draftId:managedReelId,project,width,height,duration,signal:controller.signal,onProgress:message=>target?.postMessage({type:'sg-reel-render-progress',message},window.location.origin)})
       }finally{draftRequestPending=false;activeRender.current=null}
      }else blob=(await videoExportApi.exportProject(project)).data
      if(disposed)return
      const url=URL.createObjectURL(blob)
-     const link=document.createElement('a');link.href=url;link.download='social-genius-v3.mp4';link.click();setTimeout(()=>URL.revokeObjectURL(url),60000)
+     const link=document.createElement('a');link.href=url;link.download=adaptation?'social-genius-reel-'+adaptation.platformKey+'-'+width+'x'+height+'.mp4':'social-genius-v3.mp4';link.click();setTimeout(()=>URL.revokeObjectURL(url),60000)
      reply('MP4 rendered — check downloads')
     } catch(e) {reply(reelApiError(e,'Export failed'))}
     return
@@ -483,14 +542,14 @@ export default function VideoStudioV3({managedReelId,onManagedReel}:{managedReel
     return
    }
    if (event.data?.type === 'sg-v3-save-server') {
-    if (draftRequestPending) return
+    if (draftRequestPending){notifySave('A save is already in progress. Wait for it to finish.');return}
     draftRequestPending = true
     try {
      const draft = event.data.draft
      if(managedReelId!=null&&(!reelMeta||v3DraftId!==managedReelId))throw Error('The managed master has not loaded. Reopen it before saving.')
      if (draft?.version !== 1 || !Array.isArray(draft.clips)) throw Error('Invalid draft')
      if (draft.clips.some((clip: { asset?: string }) => clip.asset && !/^server-[1-9]\d*$/.test(clip.asset))) throw Error('Upload locally attached media before cloud save')
-     if(reelMeta)await saveManagedSnapshot(draft)
+     if(reelMeta){cancelScheduled();await saveManagedSnapshot(draft);autosaveBlocked=false}
      else{
       const body={name:'V3 · '+String(draft.title).slice(0,100),project_json:{editor_version:3,draft}}
       const result=v3DraftId===null?await videoStudioDraftsApi.create(body):await videoStudioDraftsApi.update(v3DraftId,body)
@@ -498,6 +557,7 @@ export default function VideoStudioV3({managedReelId,onManagedReel}:{managedReel
      }
      target?.postMessage({type:'sg-v3-server-result',saved:true,message:'Server draft '+v3DraftId+' saved'},window.location.origin)
     } catch (error) {
+     if(reelMeta){autosaveBlocked=true;pendingDraft=currentSnapshot()}
      target?.postMessage({type:'sg-v3-server-result',error:true,message:reelApiError(error,'Server save failed')},window.location.origin)
     } finally { draftRequestPending = false }
     return
@@ -520,15 +580,20 @@ export default function VideoStudioV3({managedReelId,onManagedReel}:{managedReel
      const matches = cached?.version === 1 && cached.referenceId === referenceId && cached.handoffId === handoffId && Array.isArray(cached.scenes)
      const sourceScenes = matches ? cached.scenes : savedHandoff.scenes
      if (!Array.isArray(sourceScenes) || !sourceScenes.length) throw Error('Handoff contains no scenes')
-     const blueprint = matches ? cached : {version:1,referenceId,handoffId,direction:{},replacement:{},assets:[],scenes:sourceScenes}
+     const sourceBlueprint = matches ? cached : {version:1,referenceId,handoffId,direction:{},replacement:{},assets:[],scenes:sourceScenes}
+     // Retain reviewed timing, transitions and explicit replacement media; never copy reference wording,
+     // reference brand graphics or audio directions into a managed original client Reel.
+     const blueprint = reelMeta ? {...sourceBlueprint,direction:Object.fromEntries(Object.entries(sourceBlueprint.direction??{}).filter(([key])=>/^Scene \d+ · (Transitions|Transition duration|Overlay asset|Overlay size|Overlay animation|Overlay duration)$/.test(key)))} : sourceBlueprint
      let cursor = 0
      const scenes = sourceScenes.map((item: {number:number;plannedDuration?:number;role:string;story:string;start:number;end:number}) => {
       const sourceStart = Number(item.start), sourceEnd = Number(item.end)
       const duration = matches ? Number(item.plannedDuration ?? sourceEnd-sourceStart) : sourceEnd-sourceStart
       if (![sourceStart,sourceEnd,duration].every(Number.isFinite) || sourceStart < 0 || sourceEnd <= sourceStart || duration <= 0) throw Error('Invalid reconstruction scene timing')
       const start = cursor; cursor += duration
-      return {...item,sourceStart,sourceEnd,start,end:cursor}
+      return reelMeta?{number:item.number,role:'Scene',sourceStart,sourceEnd,start,end:cursor}:{...item,sourceStart,sourceEnd,start,end:cursor}
      })
+     if(reelMeta&&sceneRef.current?.context.workflow?.reelProduction)throw Error('This master already has an approved storyboard. Edit its scenes instead of reimporting the reference.')
+     if(reelMeta)proposeReferencePlan(reelMeta,scenes.map(s=>s.end-s.start))
      const media: Array<{id:number;name:string;kind:string;blob:Blob}> = []
      const failures: string[] = []
      const prohibitedSource=managedReelId!=null&&!reelMeta?.reference?.allowOriginal?Number((await referenceVideosApi.get(referenceId)).data.asset_id):null
@@ -574,10 +639,10 @@ export default function VideoStudioV3({managedReelId,onManagedReel}:{managedReel
   }
   window.addEventListener('message',receive)
   openManaged.current?.()
-  return () => { disposed = true; activeRender.current?.abort(); openManaged.current=null; window.removeEventListener('message',receive) }
+  return () => { disposed = true; cancelScheduled(); queueDesignSave.current=null; activeRender.current?.abort(); openManaged.current=null; window.removeEventListener('beforeunload',preventLoss); window.removeEventListener('message',receive) }
  },[managedReelId,onManagedReel])
  return <div>
-  {editDesign&&sceneMeta&&<ReelSceneEditor doc={editDesign} meta={sceneMeta} styles={styleFamilies} onApply={setDesign} onClose={()=>setEditDesign(null)}/>}
+  {editDesign&&sceneMeta&&<ReelSceneEditor doc={editDesign} meta={sceneMeta} styles={styleFamilies} onApply={doc=>{setDesign(doc);queueDesignSave.current?.()}} onClose={()=>setEditDesign(null)}/>}
   <VirtualAssetPicker onMedia={async asset => {
    const { data: file } = await assetsApi.download(asset.id)
    frame.current?.contentWindow?.postMessage({

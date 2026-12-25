@@ -53,7 +53,7 @@ def pixel(p,t,w,h):
     return np.frombuffer(b,dtype=np.uint8).reshape(h,w,3)
 
 
-async def sample(root,w,h,with_video,seconds):
+async def sample(root,w,h,with_video,seconds,caption=False):
     job=root/("job-"+str(w));job.mkdir()
     count=seconds*30
     # Moving blue/green diagnostic clip. Actual encoded video, not a mocked renderer.
@@ -93,6 +93,11 @@ async def sample(root,w,h,with_video,seconds):
     project={"canvas_width":w,"canvas_height":h,"timeline_duration":seconds,
              "video_clips":[{"path":str(footage),"start_time":0,"end_time":seconds,"trim_in":0,"speed":1,"color_grade":"none","brightness":0,"contrast":0,"saturation":0,"transition":"cut","transition_duration":0,"has_separated_audio":False,"muted":False,"volume":0.25,"fit_mode":"fit","crop_x":50,"crop_y":50}] if with_video else [],
              "audio_tracks":tracks,"alpha_frames":{"directory":str(job),"frames":count}}
+    if caption:
+        # Place a magenta caption directly over the otherwise opaque white alpha ellipse.
+        # Its visible pixels prove captions are not hidden by the native artwork pass.
+        project["text_overlays"] = [{"text":"TEST", "start_time":.2,"end_time":1.2,"x":68,"y":31,
+            "font_size":max(28,w//25),"color":"#FF00FF","width_pct":16,"align":"left","order":0}]
     render_start=time.perf_counter()
     with ffmpeg_svc.temporary_render_scope(job,reel_frames.MAX_ALPHA_JOB):
         output=await ffmpeg_svc.render_project(project,999)
@@ -102,9 +107,16 @@ async def sample(root,w,h,with_video,seconds):
     # opaque region, and blended partial-alpha red. Probe actual audio and frame count.
     run("-v","error","-i",output,"-f","null","")
     pix=pixel(output,.5,w,h)
-    under=tuple(map(int,pix[h*2//3,w//4]));partial=tuple(map(int,pix[h//4,w//4]));opaque=tuple(map(int,pix[h*3//8,w*3//4]))
+    under=tuple(map(int,pix[h*2//3,w//4]));partial=tuple(map(int,pix[h//4,w//4]));opaque=tuple(map(int,pix[h*44//100 if caption else h*3//8,w*3//4]))
     assert partial[0]>100 and partial[0]>under[0]+70,(under,partial)
     assert min(opaque)>225,opaque
+    caption_pixels=0
+    if caption:
+        roi=pix[h*30//100:h*40//100,w*67//100:w*85//100]
+        caption_pixels=int(((roi[:,:,0]>150)&(roi[:,:,1]<100)&(roi[:,:,2]>150)).sum())
+        assert caption_pixels>50,caption_pixels
+        later=pixel(output,1.5,w,h)[h*30//100:h*40//100,w*67//100:w*85//100]
+        assert int(((later[:,:,0]>150)&(later[:,:,1]<100)&(later[:,:,2]>150)).sum())<10
     if with_video:assert under[2]>130 and under[0]<60,under
     else:assert max(under)<15,under
     streams={s["codec_type"]:s for s in facts["streams"]}
@@ -125,7 +137,7 @@ async def sample(root,w,h,with_video,seconds):
     early=energy(.1,.4,550);mid=energy(.65,.9,550);second_early=energy(.65,.9,770);second_late=energy(1.15,1.4,770)
     assert mid>max(100,early*5) and second_late>max(100,second_early*5),(early,mid,second_early,second_late)
     if with_video: assert energy(.1,.4,330)>100
-    result={"size":[w,h],"source_video":with_video,"frames":count,"video_duration":float(v["duration"]),"audio_duration":float(a["duration"]),"png_unique_frames":unique,"png_logical_bytes":raw,"png_stored_bytes":job_bytes,"png_preparation_seconds":round(prepare,3),"compositor_seconds":round(render_seconds,3),"mp4_bytes":output.stat().st_size,"child_peak_rss_kib":resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss,"pixel_under":under,"pixel_partial":partial,"pixel_opaque":opaque,"audio_first_before_after":[round(early),round(mid)],"audio_second_before_after":[round(second_early),round(second_late)],"decode":"pass"}
+    result={"size":[w,h],"source_video":with_video,"frames":count,"video_duration":float(v["duration"]),"audio_duration":float(a["duration"]),"png_unique_frames":unique,"png_logical_bytes":raw,"png_stored_bytes":job_bytes,"png_preparation_seconds":round(prepare,3),"compositor_seconds":round(render_seconds,3),"mp4_bytes":output.stat().st_size,"child_peak_rss_kib":resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss,"pixel_under":under,"pixel_partial":partial,"pixel_opaque":opaque,"audio_first_before_after":[round(early),round(mid)],"audio_second_before_after":[round(second_early),round(second_late)],"decode":"pass","caption_above_native_pixels":caption_pixels}
     print(json.dumps(result),flush=True)
     shutil.rmtree(job)
     assert not job.exists() and (not with_video or footage.exists())
@@ -135,7 +147,11 @@ async def sample(root,w,h,with_video,seconds):
 async def main():
     with tempfile.TemporaryDirectory(prefix="sg-reel-alpha-test-") as directory:
         root=Path(directory)
-        if "--representative" in sys.argv:
+        if "--caption-stack" in sys.argv:
+            await sample(root,1080,1920,True,30,True)
+            await sample(root,1080,1080,False,2,True)
+            await sample(root,1920,1080,False,2,True)
+        elif "--representative" in sys.argv:
             await sample(root,1080,1920,True,30)
         elif "--square" in sys.argv:
             await sample(root,1080,1080,False,2)

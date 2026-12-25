@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { brandKitsApi, videoStudioDraftsApi } from '../../api/client'
 import type { BrandKitSummary } from '../../lib/carousel/brandKit'
 import VideoStudioV3 from './VideoStudioV3'
-import { creationRequestId, positiveId, readManagedReel, reelApiError, REEL_BRIEF_FIELDS, type BrandMode, type ReelMetadata } from './reelMaster'
+import { creationRequestId, positiveId, readManagedReel, reelApiError, REEL_BRIEF_FIELDS, REEL_PURPOSES, type BrandMode, type ReelMetadata } from './reelMaster'
 
 type ReelSummary = { id:number; name:string; status:string; pathway:string; brand?:string; updated_at:string }
 const platforms=['Instagram Reels','Facebook Reels','TikTok','YouTube Shorts','LinkedIn video']
@@ -12,12 +12,15 @@ export default function ReelCreator(){
  const referenceId=positiveId(params.get('reference')),handoffId=positiveId(params.get('handoff'))
  const reference=referenceId!==null&&handoffId!==null
  const key=useRef(creationRequestId(params,()=>crypto.randomUUID()))
+ const [calendarOptions,setCalendarOptions]=useState<{id:string;title:string;brand_kit_id:number;date:string}[]>([])
+ const [calendarTopic,setCalendarTopic]=useState('')
+ const [calendarError,setCalendarError]=useState(false)
  const [kits,setKits]=useState<BrandKitSummary[]>([])
  const [reels,setReels]=useState<ReelSummary[]>([])
  const [meta,setMeta]=useState<ReelMetadata|null>(null)
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState('')
  const [kitId,setKitId]=useState(''),[mode,setMode]=useState<BrandMode>('respect')
- const [brief,setBrief]=useState<Record<string,string>>({topic:'',platform:platforms[0]})
+ const [brief,setBrief]=useState<Record<string,string>>({topic:'',purpose:REEL_PURPOSES[0],platform:platforms[0]})
  const [aspect,setAspect]=useState('9:16')
  const lock=useRef(false)
  useEffect(()=>{
@@ -29,6 +32,7 @@ export default function ReelCreator(){
     else {
      const [brands,drafts]=await Promise.all([brandKitsApi.list(),videoStudioDraftsApi.listReels()])
      if(active){setKits(Array.isArray(brands.data)?brands.data:[]);setReels(Array.isArray(drafts.data)?drafts.data:[])}
+     if(!reference){try{const {data}=await videoStudioDraftsApi.reelCalendarOptions();if(active)setCalendarOptions(Array.isArray(data)?data:[])}catch{if(active)setCalendarError(true)}}
     }
    }catch(e){if(active)setError(reelApiError(e,'Could not load Reel Creator.'))}
    finally{if(active)setLoading(false)}
@@ -40,7 +44,7 @@ export default function ReelCreator(){
   lock.current=true;setBusy(true);setError('')
   try{
    const {data}=await videoStudioDraftsApi.openOrCreateReel({pathway:reference?'reference':'independent',request_key:key.current,
-    brand_kit_id:Number(kitId),brand_mode:mode,aspect,brief,...(reference?{reference_id:referenceId,handoff_id:handoffId}:{})})
+    brand_kit_id:Number(kitId),brand_mode:mode,aspect,brief,...(reference?{reference_id:referenceId,handoff_id:handoffId}:calendarTopic?{topic_id:calendarTopic}:{})})
    const id=positiveId(data.id);if(!id)throw Error('Invalid master ID')
    window.location.assign('/reel-creator?draft='+id)
   }catch(e){setError(reelApiError(e,'Could not create the master. Retry the same request.'))}
@@ -77,15 +81,16 @@ export default function ReelCreator(){
    <h2 className="text-lg font-semibold">{reference?'Create master from reviewed reconstruction':'Define your Reel brief'}</h2>
    {reference&&<p className="text-sm">Reference #{referenceId} · saved handoff #{handoffId}. Use only licensed or owned source footage and reviewed assets; original footage is excluded unless the saved rights status permits reuse.</p>}
    <div className="grid gap-3 sm:grid-cols-2">
-    <label className="text-sm">Brand Kit<select className="block w-full border rounded p-2 bg-background" value={kitId} onChange={e=>setKitId(e.target.value)}><option value="">Select Brand Kit</option>{kits.map(k=><option value={k.id} key={k.id}>{k.name}</option>)}</select></label>
+    <label className="text-sm">Brand Kit<select className="block w-full border rounded p-2 bg-background" value={kitId} onChange={e=>{setKitId(e.target.value);setCalendarTopic('')}}><option value="">Select Brand Kit</option>{kits.map(k=><option value={k.id} key={k.id}>{k.name}</option>)}</select></label>
     <label className="text-sm">Brand direction<select className="block w-full border rounded p-2 bg-background" value={mode} onChange={e=>setMode(e.target.value as BrandMode)}><option value="respect">Brand Respect</option><option value="inspired">Brand Inspired</option><option value="freedom">Creative Freedom</option></select></label>
+    {!reference&&kitId&&<label className="text-sm">Content Calendar (optional)<select className="block w-full border rounded p-2 bg-background" value={calendarTopic} onChange={e=>setCalendarTopic(e.target.value)}><option value="">No calendar association</option>{calendarOptions.filter(o=>Number(o.brand_kit_id)===Number(kitId)).map(o=><option key={o.id} value={o.id}>{o.title} · {o.date}</option>)}</select>{calendarError&&<span>Calendar options unavailable; independent creation remains available.</span>}</label>}
     {!kits.length&&<a className="underline text-sm" href="/brands">Create a Brand Kit first</a>}
-    {REEL_BRIEF_FIELDS.map(([field,label])=><label key={field} className="text-sm">{label}{field==='platform'?<select className="block w-full border rounded p-2 bg-background" value={brief[field]} onChange={e=>setBrief(v=>({...v,[field]:e.target.value}))}>{platforms.map(p=><option key={p}>{p}</option>)}</select>:<textarea rows={field==='topic'?1:2} maxLength={5000} className="block w-full border rounded p-2 bg-background" value={brief[field]||''} onChange={e=>setBrief(v=>({...v,[field]:e.target.value}))}/>}</label>)}
+    {REEL_BRIEF_FIELDS.map(([field,label])=><label key={field} className="text-sm">{label}{field==='platform'||field==='purpose'?<select className="block w-full border rounded p-2 bg-background" value={brief[field]} onChange={e=>setBrief(v=>({...v,[field]:e.target.value}))}>{(field==='platform'?platforms:REEL_PURPOSES).map(p=><option key={p}>{p}</option>)}</select>:<textarea rows={field==='topic'?1:2} maxLength={5000} className="block w-full border rounded p-2 bg-background" value={brief[field]||''} onChange={e=>setBrief(v=>({...v,[field]:e.target.value}))}/>}</label>)}
     <label className="text-sm">Master format<select className="block w-full border rounded p-2 bg-background" value={aspect} onChange={e=>setAspect(e.target.value)}><option value="9:16">Vertical 9:16</option><option value="1:1">Square</option><option value="16:9">Landscape</option></select></label>
    </div>
    <p className="text-sm">The selected Brand Kit is captured at creation. Creative Freedom does not apply brand styling; other modes retain the snapshot and initial title/background defaults. You can edit styling in the timeline.</p>
    <button className="rounded bg-primary text-primary-foreground px-4 py-2 disabled:opacity-50" disabled={busy||!kitId||!brief.topic?.trim()} onClick={()=>void create()}>{busy?'Opening master…':'Create editable Reel master'}</button>
-   {error&&<p role="alert" className="text-red-600">{error}</p>}
+   {error&&<p role="alert" className="text-destructive">{error}</p>}
   </section>
   <section><h2 className="text-lg font-semibold mb-2">My Reel masters</h2>{!reels.length?<p>No managed Reel masters yet.</p>:<div className="grid gap-2">{reels.map(r=><a key={r.id} className="flex flex-wrap gap-4 border rounded p-3 hover:bg-muted" href={'/reel-creator?draft='+r.id}><strong>{r.name.replace(/^V3 · /,'')}</strong><span>{r.brand||'No Brand Kit'}</span><span className="text-sm ml-auto">{r.pathway} · {r.status} · #{r.id}</span></a>)}</div>}</section>
  </main>

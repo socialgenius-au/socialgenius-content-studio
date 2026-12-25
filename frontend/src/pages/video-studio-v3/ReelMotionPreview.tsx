@@ -41,12 +41,12 @@ export function ReelMotionPreview({original,candidate,meta,onApply,onCancel,labe
   void run()
   return()=>{disposed=true;cancelAnimationFrame(request);c?.remove()}
  },[source,meta])
- return <div className="fixed inset-0 z-[120] bg-black/70 grid place-items-center p-5" role="dialog" aria-modal="true" aria-label={label}>
+ return <div className="fixed inset-0 z-[120] bg-foreground/70 grid place-items-center p-5" role="dialog" aria-modal="true" aria-label={label}>
   <div className="bg-background text-foreground p-4 rounded-lg shadow-lg max-w-2xl w-full space-y-3">
    <h2 className="font-semibold text-lg">{label}</h2>
    <p className="text-sm">Temporary graphics preview from the export evaluator. Underlying footage is not changed or included in this comparison.</p>
-   <div ref={host} style={{height:'min(55vh,480px)',background:'#30343b'}}/>
-   {error&&<p role="alert" className="text-sm text-red-600">{error}</p>}
+   <div ref={host} style={{height:'min(55vh,480px)',background:'var(--panel-surface)'}}/>
+   {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
    <div className="flex flex-wrap gap-2"><button className="border rounded px-3 py-2" onClick={()=>setCompare(v=>!v)}>{compare?'Show proposed':'Show original'}</button><button className="border rounded px-3 py-2" onClick={()=>setPlaying(v=>!v)}>{playing?'Pause':'Play'}</button><button className="border rounded px-3 py-2" onClick={()=>{clock.current=0}}>Restart</button><button className="bg-primary text-primary-foreground rounded px-3 py-2 ml-auto" disabled={!!error||!ready} onClick={onApply}>Apply</button><button className="border rounded px-3 py-2" onClick={onCancel}>Cancel</button></div>
   </div>
  </div>

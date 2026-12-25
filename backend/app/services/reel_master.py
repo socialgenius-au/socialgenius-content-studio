@@ -42,6 +42,22 @@ def approved_calendar_context(document, topic_id):
     }
 
 
+def available_calendar_reel_topics(document):
+    """List only active, approved, unassigned topics; the caller scopes document ownership."""
+    data = document.get("context", {}).get("workflow", {}).get("strategyRoom", {})
+    options = []
+    for entry in data.get("entries", []):
+        topic_id = entry.get("id")
+        if not isinstance(topic_id, str) or not topic_id or entry.get("reelProjectId") is not None:
+            continue
+        try:
+            _, brief = approved_calendar_context(document, topic_id)
+        except ReelError:
+            continue
+        options.append({"id": topic_id, "title": brief["topic"], "brand_kit_id": brief["brandKitId"],
+                        "date": brief["publishDate"]})
+    return options
+
 def brand_snapshot(kit_id, name, kit, updated_at):
     # Fingerprint the immutable, token-free source payload; changed central kits do not restyle old drafts.
     payload = deepcopy(kit)

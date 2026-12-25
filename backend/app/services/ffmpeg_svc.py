@@ -1313,7 +1313,13 @@ async def render_project(project: dict, user_id: int) -> Path:
     # M2.2b: image/video overlays, shapes, lower thirds, text and subtitles are stacked by ONE shared `order`, exactly as the editor paints them (CreateEditTab's
     # visualLayers: ascending order, ties broken by that fixed type sequence, then list position). Consecutive layers of the same kind are composited together, so a
     # project that never reordered anything costs the same passes as before; a layer moved in front of / behind another kind now is in front / behind in the MP4 too.
-    for kind, items in _stack_runs({**project, "shapes": [s for s in (project.get("shapes") or []) if not s.get("behind_footage")]} if behind_shapes else project):
+    stack_project = {**project, "shapes": [s for s in (project.get("shapes") or []) if not s.get("behind_footage")]} if behind_shapes else project
+    # Managed Reel preview places timeline captions above native scene graphics. Keep the
+    # existing general Video Studio stack unchanged when there is no native alpha sequence.
+    reel_text = (project.get("text_overlays") or []) if alpha_frames else []
+    if reel_text:
+        stack_project = {**stack_project, "text_overlays": []}
+    for kind, items in _stack_runs(stack_project):
         if kind == "media":
             # STEP 7.15H: composite_media_overlays (not add_media_overlays) -- the only difference is that this one also mixes in each overlay's own audio, muted/volume-aware.
             next_path = await composite_media_overlays(str(current), items, user_id, duration=timeline_seconds)
@@ -1340,6 +1346,15 @@ async def render_project(project: dict, user_id: int) -> Path:
         next_path = await composite_alpha_frames(str(current), alpha_frames, user_id, timeline_seconds)
         intermediates.append(str(current))
         current = next_path
+
+    if reel_text:
+        pngs = await _build_text_overlay_pngs(reel_text, cw, ch, user_id)
+        try:
+            next_path = await composite_image_overlays(str(current), pngs, user_id, duration=timeline_seconds)
+            intermediates.append(str(current))
+            current = next_path
+        finally:
+            _cleanup([o["path"] for o in pngs])
 
     if project.get("audio_tracks"):
         next_path = await mix_audio_tracks(str(current), project["audio_tracks"], user_id)

@@ -85,3 +85,52 @@ describe('reversible native Reel proposals',()=>{
   expect(plan.scenes.filter(s=>s.role==='message').slice(1).every(s=>!s.script)).toBe(true)
  })
 })
+
+import {proposeReferencePlan} from './reelProduction'
+describe('managed Reel revision safety and original reference planning',()=>{
+ it('keeps the scene and native element identities, including custom artwork, during reapproval',()=>{
+  const plan=proposeReelPlan(meta),doc=approveReelPlan(newReelDesign(meta,1080,1920),plan,meta)
+  const approved=structuredClone(doc.context.workflow!.reelProduction) as ReturnType<typeof proposeReelPlan>
+  const target=doc.pages[0].elements[0]
+  if(target.type!=='text')throw Error('Expected editable headline')
+  target.content='My individually edited heading';target.locked=true
+  const before=structuredClone(doc)
+  approved.scenes[0].heading='Different script heading';approved.scenes[0].seconds=5
+  approved.scenes.reverse()
+  const revised=approveReelPlan(doc,approved,meta)
+  expect(revised.pages[revised.pages.length-1]?.id).toBe(doc.pages[0].id)
+  expect(revised.pages[revised.pages.length-1]?.elements[0]).toEqual(target)
+  expect(revised.pages[revised.pages.length-1]?.durationMs).toBe(5000)
+  expect(doc).toEqual(before)
+ })
+ it('updates an unchanged generated headline without changing geometry or identity',()=>{
+  const doc=approveReelPlan(newReelDesign(meta,1080,1920),proposeReelPlan(meta),meta)
+  const plan=structuredClone(doc.context.workflow!.reelProduction) as ReturnType<typeof proposeReelPlan>
+  plan.scenes[0].heading='New original wording'
+  const revised=approveReelPlan(doc,plan,meta)
+  expect(revised.pages[0].elements[0]).toEqual({...doc.pages[0].elements[0],content:'New original wording'})
+  expect(revised.pages[1]).toEqual(doc.pages[1])
+ })
+ it('retains original brief wording and reviewed timing without injecting reference copy',()=>{
+  const plan=proposeReferencePlan({...meta,pathway:'reference'},[2,5.5,2,4])
+  expect(plan.scenes.map(s=>s.seconds)).toEqual([2,5.5,2,4])
+  expect(plan.scenes[0].script).toBe(meta.brief.topic)
+  expect(plan.scenes[1].script).toBe(meta.brief.message)
+  expect(plan.scenes[2].script).toBe('')
+  expect(plan.scenes[3].script).toBe(meta.brief.cta)
+  expect(()=>proposeReferencePlan(meta,[0.5,3])).toThrow()
+  expect(()=>proposeReferencePlan(meta,[60,60,60,1])).toThrow()
+ })
+ it('uses purpose-specific production guidance without inventing business copy',()=>{
+  const p=proposeReelPlan({...meta,brief:{...meta.brief,purpose:'Screen-recorded tutorial'}})
+  expect(p.scenes[1].shot).toMatch(/screen or tab/)
+  expect(p.scenes[1].script).toBe(meta.brief.message)
+ })
+ it('ignores duplicate playback-derived legacy text only when native text layers are present',()=>{
+  const first={text:'Active title',style:'opacity:0.2',textLayers:[{text:'Title',style:'color:red'}]}
+  const second={...first,text:'Other selected title',style:'opacity:1'}
+  expect(reelContentKey(first)).toBe(reelContentKey(second))
+  expect(reelContentKey(first)).not.toBe(reelContentKey({...first,textLayers:[{text:'New text',style:'color:red'}]}))
+  expect(reelContentKey({text:'Original'})).not.toBe(reelContentKey({text:'Changed'}))
+ })
+})

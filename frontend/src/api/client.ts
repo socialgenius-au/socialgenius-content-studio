@@ -251,6 +251,7 @@ export const templatesApi = {
 export const videoStudioDraftsApi = {
   reviewReel: (id:number,revision:number,action:"review"|"approve") => api.post(`/video-studio-drafts/${id}/reel-review`, {revision,action}),
   listReels: () => api.get('/video-studio-drafts/reels'),
+  reelCalendarOptions: () => api.get('/video-studio-drafts/reel-calendar-options'),
   openOrCreateReel: (body: Record<string, unknown>) => api.post('/video-studio-drafts/reel', body),
   list:   ()                                                    => api.get('/video-studio-drafts/'),
   get:    (id: number)                                          => api.get(`/video-studio-drafts/${id}`),

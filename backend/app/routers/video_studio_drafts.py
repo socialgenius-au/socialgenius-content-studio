@@ -14,7 +14,7 @@ from app.models.brand_kit import BrandKit
 from app.models.carousel_document import CarouselDocument
 from app.models.reference_video import ReferenceVideo, ReferenceReconstructionHandoff
 from app.services.reel_master import (
-    STRATEGY_ID, ReelError, approved_calendar_context, brand_snapshot, initial_draft,
+    STRATEGY_ID, ReelError, approved_calendar_context, available_calendar_reel_topics, brand_snapshot, initial_draft,
     link_calendar_master, validate_native_draft, validate_reel_design, validate_saved_takes,
 )
 from app.services.media_access import create_media_token, rewrite_media_urls, strip_media_tokens
@@ -95,6 +95,14 @@ async def list_reels(db: AsyncSession = Depends(get_db), user: User = Depends(cu
             for row in rows]
 
 
+@router.get("/reel-calendar-options")
+async def reel_calendar_options(db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
+    row = (await db.execute(select(CarouselDocument).where(
+        CarouselDocument.user_id == user.id, CarouselDocument.doc_id == STRATEGY_ID,
+    ))).scalar_one_or_none()
+    return available_calendar_reel_topics(row.document_json) if row is not None else []
+
+
 @router.post("/reel", response_model=VideoStudioDraftResponse)
 async def open_or_create_reel(
     body: ReelMasterCreate, db: AsyncSession = Depends(get_db), user: User = Depends(current_user),
@@ -122,9 +130,22 @@ async def open_or_create_reel(
     else:
         key = "request:" + body.request_key
         brief = {k: v.strip()[:5000] for k, v in body.brief.items()
-                 if k in {"topic", "objective", "audience", "message", "visual", "cta", "platform", "voice", "creativeDNA", "emotion", "awareness", "style", "duration"} and isinstance(v, str)}
+                 if k in {"topic", "objective", "audience", "message", "visual", "cta", "platform", "voice", "creativeDNA", "emotion", "awareness", "style", "duration", "purpose"} and isinstance(v, str)}
         kit_id = body.brand_kit_id
         aspect = body.aspect
+        if body.topic_id:
+            if body.pathway != "independent":
+                raise HTTPException(422, "Only independent Reel creation supports an optional calendar association.")
+            strategy_row = await _strategy_record(db, user.id)
+            if strategy_row is None:
+                raise HTTPException(404, "Strategy calendar not found.")
+            try:
+                entry, calendar_brief = approved_calendar_context(strategy_row.document_json, body.topic_id)
+            except ReelError as exc:
+                raise _reel_error(exc) from exc
+            if calendar_brief["brandKitId"] != kit_id:
+                raise HTTPException(422, "Choose a calendar Reel topic for the selected Brand Kit.")
+            linked_id = entry.get("reelProjectId")
         if body.pathway == "reference":
             owned = (await db.execute(select(ReferenceVideo).where(
                 ReferenceVideo.id == body.reference_id, ReferenceVideo.user_id == user.id,
@@ -136,13 +157,21 @@ async def open_or_create_reel(
                          "allowOriginal": owned.rights_status in {"owned", "licensed"}}
         if not brief.get("topic"):
             raise HTTPException(422, "Enter a Reel topic.")
+    if body.pathway == "calendar" and linked_id is not None:
+        linked = (await db.execute(select(VideoStudioDraft).where(
+            VideoStudioDraft.id == linked_id, VideoStudioDraft.user_id == user.id,
+        ))).scalar_one_or_none()
+        lm = linked.project_json.get("reel") if linked is not None else None
+        if not lm or lm.get("topicId") != body.topic_id:
+            raise HTTPException(409, "The linked Reel master is unavailable; recover it rather than creating a duplicate.")
+        return _present(linked, user)
     existing = (await db.execute(select(VideoStudioDraft).where(
         VideoStudioDraft.user_id == user.id,
         VideoStudioDraft.project_json["reel"]["master_key"].as_string() == key,
     ))).scalar_one_or_none()
     if existing is not None:
         meta = existing.project_json["reel"]
-        if meta.get("pathway") != body.pathway or (body.pathway == "reference" and (meta.get("reference") or {}).get("handoffId") != body.handoff_id):
+        if meta.get("pathway") != body.pathway or meta.get("topicId") != body.topic_id or (body.pathway == "reference" and (meta.get("reference") or {}).get("handoffId") != body.handoff_id):
             raise HTTPException(409, "This creation request already identifies another project.")
         if linked_id is not None and linked_id != existing.id:
             raise HTTPException(409, "Calendar master link needs recovery; nothing was replaced.")
@@ -291,7 +320,7 @@ async def review_reel(draft_id: int, body: ReelReviewAction, db: AsyncSession = 
     return _present(draft, user)
 
 
-async def mark_rendered_reel(db: AsyncSession, owner_id: int, draft_id: int, revision: int):
+async def mark_rendered_reel(db: AsyncSession, owner_id: int, draft_id: int, revision: int, output: dict | None = None):
     """Record output evidence only after a successful render of a still-approved revision."""
     draft = (await db.execute(select(VideoStudioDraft).where(
         VideoStudioDraft.id == draft_id, VideoStudioDraft.user_id == owner_id
@@ -299,8 +328,11 @@ async def mark_rendered_reel(db: AsyncSession, owner_id: int, draft_id: int, rev
     meta = draft.project_json.get("reel") if draft else None
     if not meta or meta.get("revision") != revision or meta.get("approvedRevision") != revision or meta.get("status") != "approved":
         raise HTTPException(409, "The master changed during rendering. Review and render the current revision.")
+    stamp = datetime.now(timezone.utc).isoformat()
+    history = list(meta.get("renderHistory") or [])[-29:]
+    history.append({"revision": revision, "at": stamp, **(output or {})})
     draft.project_json = {**draft.project_json, "reel": {**meta,
-        "lastRenderedRevision": revision, "lastRenderedAt": datetime.now(timezone.utc).isoformat()}}
+        "lastRenderedRevision": revision, "lastRenderedAt": stamp, "renderHistory": history}}
     await db.commit()
 
 

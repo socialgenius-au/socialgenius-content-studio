@@ -10,8 +10,9 @@ export type ReelMetadata = {
  brand: ReelBrandSnapshot | null; brandMode: BrandMode
  status: 'draft' | 'in-progress' | 'ready-for-review' | 'approved'; revision: number; approvedRevision?: number|null; reviewRevision?: number|null
 }
+export const REEL_PURPOSES=['Educational','Product demonstration','Promotional','Talking head','Storytelling','Behind the scenes','Screen-recorded tutorial','Brand awareness','Problem–solution','Customer education'] as const
 export const REEL_BRIEF_FIELDS = [
- ['topic','Topic'], ['objective','Business objective'], ['audience','Target audience'],
+ ['topic','Topic'], ['purpose','Reel purpose'], ['objective','Business objective'], ['audience','Target audience'],
  ['message','Core message'], ['cta','Desired audience action / CTA'], ['visual','Visual direction'],
  ['voice','Tone of voice'], ['creativeDNA','Creative DNA'], ['emotion','Intended emotion'], ['awareness','Audience awareness'], ['duration','Target duration (seconds)'], ['style','Preferred production style'], ['platform','Intended platform'],
 ] as const
@@ -40,7 +41,7 @@ export function reelApiError(error: unknown, fallback: string) {
 export function reelContentKey(value:unknown):string {
  const clean=(v:unknown,key=''):unknown=>{
   if(Array.isArray(v))return v.map(x=>clean(x,key==='scenes'?'scene-entry':'array-entry'))
-  if(v&&typeof v==='object')return Object.fromEntries(Object.entries(v).filter(([k])=>!(key===''&&k==='position')&&!(key==='scene-entry'&&k==='selected')).sort(([a],[b])=>a.localeCompare(b)).map(([k,x])=>[k,clean(x,k)]))
+  if(v&&typeof v==='object')return Object.fromEntries(Object.entries(v).filter(([k])=>!(key===''&&(k==='position'||(['text','style'].includes(k)&&Array.isArray((v as {textLayers?:unknown}).textLayers))))&&!(key==='scene-entry'&&k==='selected')).sort(([a],[b])=>a.localeCompare(b)).map(([k,x])=>[k,clean(x,k)]))
   if(typeof v==='string'&&['url','sourceUrl'].includes(key)){
    try{const url=new URL(v,'https://local.invalid');if(/^\/uploads\/\d+\//.test(url.pathname))return url.pathname}catch{/* not a saved media reference */}
   }

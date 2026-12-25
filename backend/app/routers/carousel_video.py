@@ -69,6 +69,7 @@ class ReelFrameProject(BaseModel):
     draft_id: int = Field(gt=0)
     revision: int = Field(gt=0)
     project: ExportProjectRequest
+    adaptation: Literal["instagram", "facebook", "youtube", "tiktok", "linkedin"] | None = None
 
 
 async def _require_reel_revision(db, user, draft_id, revision):
@@ -174,7 +175,7 @@ async def create_job(body: JobCreate, db: AsyncSession = Depends(get_db), user: 
         draft = await _require_reel_revision(db, user, body.reel.draft_id, body.reel.revision)
         native = draft.project_json["draft"]
         expected_size = {"9:16 (Social Reel)": (1080,1920), "16:9": (1920,1080), "1:1": (1080,1080)}.get(native.get("aspect"))
-        if expected_size != (body.width, body.height):
+        if expected_size is None or (expected_size != (body.width, body.height) and body.reel.adaptation is None):
             raise HTTPException(409, "Save the current master canvas before rendering.")
         raw = project.model_dump()
         try:
@@ -188,7 +189,7 @@ async def create_job(body: JobCreate, db: AsyncSession = Depends(get_db), user: 
         # Resolve ownership and file presence ahead of expensive frame uploads, then again at render.
         await resolve_project(project, db, user)
         raw["timeline_duration"] = body.frames / body.fps
-        reel_meta = {"draft_id": body.reel.draft_id, "revision": body.reel.revision, "project": raw}
+        reel_meta = {"draft_id": body.reel.draft_id, "revision": body.reel.revision, "project": raw, "adaptation": body.reel.adaptation}
     audio_meta = None
     if body.audio is not None and body.format == "mp4":
         if body.audio.trim_end_ms and body.audio.trim_end_ms <= body.audio.trim_start_ms:
@@ -343,7 +344,10 @@ async def render(job_id: str, db: AsyncSession = Depends(get_db), user: User = D
                         with ffmpeg_svc.temporary_render_scope(d, MAX_JOB_BYTES):
                             out = await asyncio.wait_for(ffmpeg_svc.render_project(project, owner_id), ENCODE_TIMEOUT_SECONDS)
                         out.rename(d / "out.mp4")
-                    await mark_rendered_reel(db, owner_id, reel["draft_id"], reel["revision"])
+                    await mark_rendered_reel(db, owner_id, reel["draft_id"], reel["revision"], {
+                        "width": meta["width"], "height": meta["height"], "duration": meta["frames"] / meta["fps"],
+                        "bytes": (d / "out.mp4").stat().st_size, "adaptation": reel.get("adaptation"),
+                    })
                     for f in d.glob("frame_*.png"):
                         f.unlink(missing_ok=True)
                     meta["state"] = "done"

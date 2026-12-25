@@ -32,6 +32,7 @@ export type VideoPreviewTransport = {
   volume:number; setVolume:(volume:number)=>void; speed:number; setSpeed:(speed:number)=>void;
   loop:boolean; setLoop:(loop:boolean)=>void; available:boolean;
   adaptation?:VideoAdaptationTarget|null; setAdaptation?:(target:VideoAdaptationTarget|null)=>void;
+  renderAdaptation?:()=>void; cancelAdaptationRender?:()=>void; rendering?:boolean; renderStatus?:string;
   platformKey?:string; formatKey?:string; brandName?:string; profileUrl?:string; caption?:string; username?:string;
 }
 type Props = {doc?:PostDocument; kit?:BrandKit|null; server?:CarouselServer; video?:VideoPreviewTransport; initialPage?:number; initialPageId?:string; onClose:()=>void}
@@ -289,7 +290,7 @@ export default function LivePreview({doc,kit,server,video,initialPage=0,initialP
           <button type="button" aria-pressed={safe} onClick={()=>setSafe(v=>!v)}><Shield size={15}/> Safe zone</button>
         </div>
       </div>
-      {video?.setAdaptation&&placement.kind==='video'&&<div className="sg-live-controls"><button type="button" onClick={requestAdaptation}>Preview temporary platform adaptation</button>{adaptedVideo&&<><button type="button" onClick={()=>video.setAdaptation?.(null)}>Restore original</button><span>Temporary composition · master unchanged</span></>}</div>}
+      {video?.setAdaptation&&placement.kind==='video'&&<div className="sg-live-controls"><button type="button" onClick={requestAdaptation}>Preview temporary platform adaptation</button>{adaptedVideo&&<><button type="button" onClick={()=>video.setAdaptation?.(null)}>Restore original</button><span>Temporary composition · master unchanged</span>{video.renderAdaptation&&<button type="button" disabled={video.rendering} onClick={video.renderAdaptation}>Export adapted MP4</button>}{video.rendering&&video.cancelAdaptationRender&&<button type="button" onClick={video.cancelAdaptationRender}>Cancel render</button>}{video.renderStatus&&<span role="status">{video.renderStatus}</span>}</>}</div>}
       {video ? <div className="sg-live-controls" aria-label="Video playback controls">
         <button type="button" disabled={!video.available} aria-label={video.playing?'Pause':'Play'} onClick={()=>{setCover(false);video.setPlaying(!video.playing)}}>{video.playing?<Pause size={17}/>:<Play size={17}/>} {video.playing?'Pause':'Play'}</button>
         <button type="button" onClick={()=>video.seek(0)} disabled={!video.available}><RotateCcw size={17}/> Restart</button>
@@ -330,7 +331,7 @@ export default function LivePreview({doc,kit,server,video,initialPage=0,initialP
               <div><strong>{brandName || 'No brand selected'}</strong><small>{video?.username||'Username not saved'} · {placement.label}</small></div>
             </div>}
             {!clean&&view!=='grid'&&platform!=='Instagram'&&(!placement.vertical||view==='feed')&&caption}
-            <div ref={artworkRef} className="sg-live-artwork" data-testid="live-preview-artwork" data-slide-id={active?.id} style={{aspectRatio:String(ratio),...(artworkBox?{width:artworkBox.width}:{}),...(tikPhoto?{background:'#101010'}:{})}}
+            <div ref={artworkRef} className="sg-live-artwork" data-testid="live-preview-artwork" data-slide-id={active?.id} style={{aspectRatio:String(ratio),...(artworkBox?{width:artworkBox.width}:{}),...(tikPhoto?{background:'var(--sg-feed-video-black)'}:{})}}
               onTouchStart={e=>{const t=e.touches[0];swipe.current=t?{x:t.clientX,y:t.clientY}:null}}
               onTouchEnd={e=>{const a=swipe.current,t=e.changedTouches[0];swipe.current=null;if(!video&&a&&t){const x=t.clientX-a.x,y=t.clientY-a.y;if(Math.abs(x)>45&&Math.abs(x)>Math.abs(y)*1.25)jump(activeIndex+(x<0?1:-1))}}}
               onTouchCancel={()=>{swipe.current=null}}>

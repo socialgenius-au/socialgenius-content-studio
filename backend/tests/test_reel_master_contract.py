@@ -2,7 +2,7 @@
 import copy
 import unittest
 from app.services.reel_master import (
-    ReelError, approved_calendar_context, brand_snapshot, initial_draft,
+    ReelError, approved_calendar_context, available_calendar_reel_topics, brand_snapshot, initial_draft,
     link_calendar_master, validate_native_draft,
 )
 
@@ -46,6 +46,12 @@ class ReelContract(unittest.TestCase):
         self.assertEqual(entries[1], doc["context"]["workflow"]["strategyRoom"]["entries"][1])
         with self.assertRaises(ReelError):
             link_calendar_master(linked, "approved", 9)
+    def test_calendar_options_only_unassigned_approved_active_reels(self):
+        doc = strategy()
+        self.assertEqual(available_calendar_reel_topics(doc), [{"id":"approved","title":"Topic","brand_kit_id":9,"date":"2027-01-02"}])
+        self.assertEqual(available_calendar_reel_topics(link_calendar_master(doc,"approved",8)), [])
+        doc["context"]["workflow"]["strategyRoom"]["calendarVersions"] = []
+        self.assertEqual(available_calendar_reel_topics(doc), [])
     def test_brand_frozen_and_versioned(self):
         source = {"colors":{"background":"#112233","text":"#FFFFFF","primary":"#AA0000"},"logos":[{"asset_id":3}], "font_roles":{"heading":"Inter"}}
         saved = brand_snapshot(7, "Brand", source, "2026-12-24")

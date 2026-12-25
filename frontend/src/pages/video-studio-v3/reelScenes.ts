@@ -12,6 +12,8 @@ import { carouselVideoApi } from '../../api/client'
 import { packFrames } from '../../lib/carousel/videoSink'
 
 export const REEL_FPS=30
+/** Actual transparent native artwork colour, not a UI theme colour. */
+export const REEL_TRANSPARENT_BACKGROUND={kind:'solid' as const,color:'#00000000'}
 const MAX_FRAME=4*1024*1024
 const MAX_BATCH=6*1024*1024
 const MAX_FRAMES=20000
@@ -41,7 +43,7 @@ export const reelFramesFor=(duration:number)=>Math.max(1,Math.ceil(duration*REEL
 export function sameBytes(a:Uint8Array|null,b:Uint8Array){return !!a&&a.length===b.length&&a.every((v,i)=>v===b[i])}
 /** One timed PNG from the same CDE evaluator used by the live canvas. Static pages
  * are reused; consecutive byte-identical frames use the transport's repeat record. */
-export async function renderReelJob(opts:{doc:PostDocument|null,meta:ReelMetadata,draftId:number,project:Record<string,unknown>,width:number,height:number,duration:number,signal:AbortSignal,onProgress:(s:string)=>void}) {
+export async function renderReelJob(opts:{doc:PostDocument|null,adaptation?:string,meta:ReelMetadata,draftId:number,project:Record<string,unknown>,width:number,height:number,duration:number,signal:AbortSignal,onProgress:(s:string)=>void}) {
  const frames=reelFramesFor(opts.duration)
  if(frames>MAX_FRAMES)throw new Error('Reel is too long for the existing render job limit.')
  const doc=opts.doc
@@ -53,7 +55,7 @@ export async function renderReelJob(opts:{doc:PostDocument|null,meta:ReelMetadat
  const emptyBytes=await empty.toBytes('image/png')
  const check=()=>{if(opts.signal.aborted)throw new Error('Reel render cancelled.')}
  check()
- const {data}=await carouselVideoApi.createJob({fps:REEL_FPS,width:opts.width,height:opts.height,frames,format:'mp4',reel:{draft_id:opts.draftId,revision:opts.meta.revision,project:opts.project}})
+ const {data}=await carouselVideoApi.createJob({fps:REEL_FPS,width:opts.width,height:opts.height,frames,format:'mp4',reel:{draft_id:opts.draftId,revision:opts.meta.revision,project:opts.project,...(opts.adaptation?{adaptation:opts.adaptation}:{})}})
  const id=String(data.job_id)
  const cancel=()=>{void carouselVideoApi.delete(id).catch(()=>undefined)}
  opts.signal.addEventListener('abort',cancel,{once:true})
