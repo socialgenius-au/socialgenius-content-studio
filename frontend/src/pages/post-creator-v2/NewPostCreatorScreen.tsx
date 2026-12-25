@@ -1,3 +1,4 @@
+import ExternalCreativeWorkflow from '../../components/common-design/ExternalCreativeWorkflow'
 import { videoStudioDraftsApi } from '../../api/client'
 import {independentCopy} from './directorFinalisation'
 import { useCallback, useEffect, useRef, useState, type ReactNode, type SetStateAction } from 'react'
@@ -86,7 +87,7 @@ function Wordmark() {
   return <a className="sg-new-post-brand" href={user?.role==='post_creator_client'?'/post-creator-v2':'/dashboard'}><img src={postBrandMark} alt=""/><span><strong>Social Genius</strong><small>The Positioning People</small></span></a>
 }
 
-function Editor({ server, brandStore, onCreate, onOpen, onCreativeDirector }: { brandStore:BrandKitStore;server: CarouselServer; onCreate: () => Promise<void>; onOpen: (id: string) => Promise<void>; onCreativeDirector: (context: DirectorContext, linked?: (id:string)=>Promise<void>) => void }) {
+function Editor({ server, brandStore, onCreate, onOpen, onCreativeDirector, onExternalCreative }: { brandStore:BrandKitStore;server: CarouselServer; onCreate: () => Promise<void>; onOpen: (id: string) => Promise<void>; onCreativeDirector: (context: DirectorContext, linked?: (id:string)=>Promise<void>) => void; onExternalCreative:()=>void }) {
   const s = usePostSession()
   const { user, logout } = useAuth()
   const restricted=user?.role==='post_creator_client'
@@ -288,6 +289,7 @@ function Editor({ server, brandStore, onCreate, onOpen, onCreativeDirector }: { 
         </div>}
       </div>
       <button type="button" className="sg-new-post-ai" onClick={()=>{setPlanned(null);setPlannedKit(null);setDialog('ai')}}><Sparkles size={18}/> Create with ChatGPT</button>
+      <button type="button" onClick={()=>void ensureSaved(async()=>onExternalCreative()).catch(e=>setNotice(e instanceof Error?e.message:String(e)))}>Import External AI Creative</button>
       {s.doc.context.message?.socialCaption!==undefined&&<button type="button" onClick={()=>{setCaptionDraft(s.doc.context.message?.socialCaption??'');setHashtagDraft((s.doc.context.message?.hashtags??[]).join(' '));setDialog('social-caption')}}>Social caption</button>}
       <div className="sg-new-post-spacer"/>
       <button type="button" className="sg-post-header-icon" aria-label="Undo" disabled={!s.state.past.length} onClick={() => s.dispatch({ type: 'undo' })}><Undo2 size={23}/></button>
@@ -409,11 +411,12 @@ export default function NewPostCreatorScreen({ server, storage, brandStore, libr
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [projects, setProjects] = useState(false)
+  const [external,setExternal]=useState(false)
   const [director, setDirector] = useState<{ owner: number; context: DirectorContext; linked?: (id:string)=>Promise<void> } | null>(null)
   const [directorSession, setDirectorSession] = useState<{ owner: number; value: DirectorSession } | null>(null)
   const [directorPreview, setDirectorPreview] = useState<PostDocument | null>(null)
   useEffect(() => {
-    setDirector(null); setDirectorSession(null); setDirectorPreview(null)
+    setDirector(null); setDirectorSession(null); setDirectorPreview(null);setExternal(false)
   }, [user?.id])
   const ownerRef=useRef(user?.id);ownerRef.current=user?.id
   const createLock=useRef(false)
@@ -494,13 +497,14 @@ export default function NewPostCreatorScreen({ server, storage, brandStore, libr
   }, [load, create])
 
   return <>
-    {opened ? <PostSessionProvider key={opened.id + ':' + opened.nonce} opened={opened} server={server} buffer={storage} brandStore={brandStore} libraryStore={libraryStore} onReload={c => { discardUnsynced(storage, c.id); open(c) }}><Editor server={server} brandStore={brandStore} onCreate={() => create()} onOpen={load} onCreativeDirector={openDirector}/></PostSessionProvider>
+    {opened ? <PostSessionProvider key={opened.id + ':' + opened.nonce} opened={opened} server={server} buffer={storage} brandStore={brandStore} libraryStore={libraryStore} onReload={c => { discardUnsynced(storage, c.id); open(c) }}><Editor server={server} brandStore={brandStore} onCreate={() => create()} onOpen={load} onCreativeDirector={openDirector} onExternalCreative={()=>setExternal(true)}/></PostSessionProvider>
       : <div className="sg-new-post sg-new-post-start"><header className="sg-new-post-header"><Wordmark/><strong className="sg-new-post-studio">Content Studio</strong></header>
         <main><h1>{loading ? 'Opening Post Creator' : 'Post Creator'}</h1>{error && <p role="alert">{error}</p>}
-          {!loading && <><button type="button" onClick={() => setProjects(true)}>Open or create a project</button><button type="button" onClick={() => openDirector({kit:null})}>AI Creative Director</button></>}
+          {!loading && <><button type="button" onClick={() => setProjects(true)}>Open or create a project</button><button type="button" onClick={() => openDirector({kit:null})}>AI Creative Director</button><button type="button" onClick={()=>setExternal(true)}>Import External AI Creative</button></>}
         </main>
       </div>}
-    {projects && <PostDialog title="Projects" onClose={() => setProjects(false)}><button type="button" className="sg-post-dialog-primary" onClick={() => openDirector({kit:null})}>AI Creative Director</button><ProjectList server={server} onCreate={() => create()} onOpen={load} onDuplicate={async id=>load((await server.duplicate(id)).id)}/></PostDialog>}
+    {projects && <PostDialog title="Projects" onClose={() => setProjects(false)}><button type="button" className="sg-post-dialog-primary" onClick={() => openDirector({kit:null})}>AI Creative Director</button><button type="button" onClick={()=>{setProjects(false);setExternal(true)}}>Import External AI Creative</button><ProjectList server={server} onCreate={() => create()} onOpen={load} onDuplicate={async id=>load((await server.duplicate(id)).id)}/></PostDialog>}
+    {external&&<PostDialog title="External creative production" className="sg-aicd-dialog" onClose={()=>setExternal(false)}><ExternalCreativeWorkflow target="post" server={server} brandStore={brandStore} onClose={()=>setExternal(false)} onCreated={c=>{open(c);setExternal(false)}}/></PostDialog>}
     {director && director.owner === user?.id && <>
       <PostDialog title="AI Creative Director" className="sg-aicd-dialog" onClose={() => { setDirectorPreview(null); setDirector(null) }}>
         <ArtisticStyleSelection brandStore={brandStore} session={directorSession?.owner === user.id ? directorSession.value : emptyDirectorSession(director.context)} setSession={updateDirectorSession} onPreview={setDirectorPreview} onCreate={async doc=>{

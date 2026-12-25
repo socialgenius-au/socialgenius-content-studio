@@ -141,6 +141,17 @@ export const aiUsageApi = {
 }
 
 export const assetsApi = {
+  separateStaticArtwork: (file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    return api.post('/assets/separate-static-artwork', form, { headers: { 'Content-Type': undefined }, responseType: 'blob', timeout: 60_000 })
+  },
+  analyseStaticCreative: (file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    return api.post('/assets/analyse-static-creative', form, { headers: { 'Content-Type': undefined }, timeout: 30_000 })
+  },
+
   list:     (params?: { file_type?: string; job_id?: number }) => api.get('/assets/', { params }),
   hasAudioStream: (id: number) => api.get<{ has_audio: boolean }>(`/assets/${id}/audio-stream`),
   download: (id: number)                  => api.get(`/assets/${id}/download`, { responseType: 'blob' }),

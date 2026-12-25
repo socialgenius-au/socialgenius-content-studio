@@ -49,7 +49,7 @@ export const dueEntries=(s:StrategyData,today=dateKey())=>s.entries.filter(e=>e.
 export const plannedProjectId=(id:string)=>'sg_plan_'+id
 export function postIdea(entry:Entry,s:Approved){return ['Create the approved '+entry.format.toLowerCase()+' concept: '+entry.title,'Objective: '+entry.objective,'Message: '+entry.message,'CTA: '+entry.cta,'Visual: '+entry.visual,'Positioning: '+s.decisions.positioning,'Voice: '+s.decisions.voice,'Creative DNA: '+s.decisions.creative_dna,'Core message: '+s.decisions.message,...Object.entries(entry.enrichment??{}).map(([k,v])=>ENRICH_FIELDS[k as EnrichField]+': '+v),'Follow the brand kit. Do not invent factual claims. Research requirements are pending, not verified evidence.'].join('\n')}
 const clean=(s:StrategyData):StrategyData=>({...s,references:s.references.map(r=>({...r,url:stripMediaToken(r.url)})),versions:s.versions.map(v=>({...v,references:v.references.map(r=>({...r,url:stripMediaToken(r.url)}))}))})
-function read(doc:ServerCarousel):StrategyData {
+export function readStrategy(doc:ServerCarousel):StrategyData {
  const v=doc.document.context.workflow?.strategyRoom as StrategyData|undefined
  if(!v||!Array.isArray(v.versions)||!Array.isArray(v.entries)||!Array.isArray(v.references)||!v.decisions)throw Error('The strategy record could not be read. It has not been overwritten.')
  return clean({...blankStrategy(),...v,decisions:{...emptyDecisions(),...v.decisions}})
@@ -61,7 +61,7 @@ export function useStrategyRoom(server:CarouselServer){
  const current=useRef(data),record=useRef<ServerCarousel|null>(null),last=useRef(JSON.stringify(data)),ready=useRef(false),queue=useRef<Promise<boolean>>(Promise.resolve(true))
  const timer=useRef<ReturnType<typeof setTimeout>|null>(null)
  const load=useCallback(async()=>{setLoading(true);setStatus('loading');setError('');ready.current=false
-  try{const r=await server.get(STRATEGY_ID);const d=read(r);record.current=r;current.current=d;last.current=JSON.stringify(d);setState(d);ready.current=true;setStatus('saved')}
+  try{const r=await server.get(STRATEGY_ID);const d=readStrategy(r);record.current=r;current.current=d;last.current=JSON.stringify(d);setState(d);ready.current=true;setStatus('saved')}
   catch(e){if((e as {kind?:string})?.kind==='not_found'){const d=blankStrategy();record.current=null;current.current=d;last.current=JSON.stringify(d);setState(d);ready.current=true;setStatus('saved')}else{setError(e instanceof Error?e.message:'Could not load strategy');setStatus('error')}}
   finally{setLoading(false)}
  },[server])

@@ -5,7 +5,7 @@ from pathlib import Path
 
 from app.services.ffmpeg_svc import _has_audio_stream
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
@@ -50,6 +50,39 @@ async def media_integrity(
         for a in rows if not asset_file_present(a.file_path)
     ]
     return {"total": len(rows), "available": len(rows) - len(missing), "missing_count": len(missing), "missing": missing}
+
+
+@router.post("/analyse-static-creative")
+async def analyse_static_creative_upload(
+    file: UploadFile = File(...),
+    user: User = Depends(current_user),
+):
+    """Owner-authenticated, temporary local analysis. No persistent asset or provider call."""
+    from app.services.static_creative import MAX_BYTES, StaticCreativeError, analyse_static_creative
+    try:
+        content = await file.read(MAX_BYTES + 1)
+        return await analyse_static_creative(content)
+    except StaticCreativeError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    finally:
+        await file.close()
+
+
+@router.post("/separate-static-artwork")
+async def separate_static_artwork_upload(
+    file: UploadFile = File(...),
+    user: User = Depends(current_user),
+):
+    """Temporary, local foreground extraction. Uses existing image enhancement."""
+    from app.services.static_creative import MAX_BYTES, StaticCreativeError, separate_static_artwork
+    try:
+        content = await file.read(MAX_BYTES + 1)
+        output = await separate_static_artwork(content)
+        return StreamingResponse(io.BytesIO(output), media_type="image/png", headers={"Cache-Control": "no-store"})
+    except StaticCreativeError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    finally:
+        await file.close()
 
 
 @router.get("/{asset_id}/audio-stream")

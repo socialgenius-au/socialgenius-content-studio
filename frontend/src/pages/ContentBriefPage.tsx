@@ -1,10 +1,11 @@
+import ExternalCreativeWorkflow from '../components/common-design/ExternalCreativeWorkflow'
 import { VirtualAssetPicker } from '../components/VirtualAssetLibrary'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { brandKitsApi } from '../api/client'
 import { createHttpBrandKitStore } from '../lib/carousel/assetsStore'
 import type { BrandKitSummary } from '../lib/carousel/brandKit'
 import BrandKitManager from './carousel-creator/components/BrandKitManager'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Home, FolderKanban, FileText, Image, Images, Clapperboard, ScanSearch, Sparkles, Palette, FolderOpen, Settings, Search, Bell, ChevronLeft, ChevronRight, Lightbulb, RefreshCw, ArrowRight, Save, Menu, X } from 'lucide-react'
 import './ContentBriefPage.css'
 
@@ -40,6 +41,12 @@ type Brief = { topic:string; goal:string; audience:string; message:string; tone:
 const empty: Brief = {topic:'',goal:'',audience:'',message:'',tone:'',brand:'',platforms:['Instagram','Facebook'],contentType:'post',brandKitId:null,product:'',offer:'',cta:'',instructions:'',references:''}
 const platforms = ['Instagram','Facebook','TikTok','YouTube','LinkedIn']
 export default function ContentBriefPage(){
+  const [params]=useSearchParams()
+  const external=params.get('external')
+  if(external==='post'||external==='carousel'||external==='reel')return <ExternalCreativeWorkflow target={external}/>
+  return <LegacyContentBriefPage/>
+}
+function LegacyContentBriefPage(){
   const navigate=useNavigate()
   const [collapsed,setCollapsed]=useState(false)
   const [mobile,setMobile]=useState(false)
@@ -68,7 +75,7 @@ export default function ContentBriefPage(){
     <div className="sgb-body">
       <header className="sgb-top"><button className="sgb-menu" onClick={()=>setMobile(!mobile)} aria-label="Toggle navigation"><Menu/></button><div className="sgb-search"><Search size={20}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search projects, templates, assets, brands..." aria-label="Search"/></div><button className="sgb-ai-top" onClick={()=>setAssistantOpen(v=>!v)}><Sparkles size={19}/> AI Assistant</button><Bell size={20}/><div className="sgb-avatar">AS</div></header>
       <main className="sgb-main">
-        <div className="sgb-banner"><div><h1>Create <em>Content Brief</em></h1><p>Turn your idea into a clear, actionable content plan.</p></div><img src="/social-genius-official-logo.svg" alt="Social Genius" className="sgb-banner-logo"/></div>
+        <div className="sgb-banner"><div><h1>Create <em>Content Brief</em></h1><p>Turn your idea into a clear, actionable content plan.</p><Link to="/create-brief?external=post" className="underline">Import External AI Creative</Link></div><img src="/social-genius-official-logo.svg" alt="Social Genius" className="sgb-banner-logo"/></div>
         <div className="sgb-steps">{['Content Brief','Choose Creator','Create & Edit'].map((s,i)=><div className={'sgb-step '+(!i?'sgb-step-active':'')} key={s}><span>{i+1}</span><strong>{s}</strong></div>)}</div>
         <div className="sgb-brief-layout">
           <section className="sgb-brief-fields" aria-label="Content brief details">

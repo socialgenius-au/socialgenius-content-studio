@@ -77,6 +77,7 @@ export default function ReelCreator(){
    <a className="border rounded-lg p-4 hover:bg-muted" href="/post-creator-v2?strategyTab=calendar"><h2 className="font-semibold">Strategy-led</h2><p className="text-sm">Open an approved Reel topic in the Content Calendar.</p></a>
    <a className="border rounded-lg p-4 hover:bg-muted" href="/deconstructor-v3"><h2 className="font-semibold">Reference-led</h2><p className="text-sm">Analyse a reference and use the reviewed reconstruction.</p></a>
   </div>
+  <a className="inline-flex rounded border border-border px-4 py-3 font-semibold" href="/create-brief?external=reel">Import External AI Creative · cover / static scene artwork</a>
   <section className="border rounded-lg p-5 space-y-4">
    <h2 className="text-lg font-semibold">{reference?'Create master from reviewed reconstruction':'Define your Reel brief'}</h2>
    {reference&&<p className="text-sm">Reference #{referenceId} · saved handoff #{handoffId}. Use only licensed or owned source footage and reviewed assets; original footage is excluded unless the saved rights status permits reuse.</p>}

@@ -19,6 +19,9 @@ import PostCreatorV2 from './PostCreatorV2'
 import { exportForPlatforms, platformExports, targetFormatFor } from './postExport'
 import { checkSummary, createPostDocument, emptyBrief, emptyInsights, reviewChecks, withWorkflow, workflowOf, type PostBrief } from './workflow'
 
+// These editor rendering fixtures run outside the real AuthProvider.
+vi.mock('../../contexts/AuthContext',()=>({useAuth:()=>({user:{id:1,username:'acceptance-fixture',role:'admin'},loading:false,logout:()=>undefined})}))
+
 vi.mock('../../api/client', () => ({
   assetsApi: { list: async () => ({ data: [] }), previewUrl: (p: string) => p },
   uploadApi: { upload: async () => ({ data: {} }) },

@@ -1,3 +1,6 @@
+import { carouselsApi } from '../../api/client'
+import { createHttpCarouselServer } from '../../lib/carousel/serverStore'
+import { importExternalScene } from '../../lib/creative/externalCreative'
 import {useReducer,useState,useMemo,useEffect} from 'react'
 import type {PostDocument,ElementAnimation,MotionKeyframe} from '../../lib/postDocument'
 import {editorReducer,initialState} from '../carousel-creator/editorState'
@@ -18,6 +21,7 @@ const btn='border rounded px-2 py-1 hover:bg-muted disabled:opacity-40'
 export default function ReelSceneEditor({doc,meta,styles,onApply,onClose}:{doc:PostDocument;meta:ReelMetadata;styles:ReelStyleFamily[];onApply:(v:PostDocument)=>void;onClose:()=>void}){
  const [state,dispatch]=useReducer(editorReducer,doc,d=>initialState(d,'forest'))
  const [tool,setTool]=useState<string|null>(null)
+ const [externalId,setExternalId]=useState(''),[externalBusy,setExternalBusy]=useState(false)
  const [plan,setPlan]=useState<ReelPlan>(()=>{const saved=(doc.context.workflow?.reelProductionDraft??doc.context.workflow?.reelProduction) as ReelPlan|undefined;return saved?.scenes?structuredClone(saved):proposeReelPlan(meta)})
  const [planning,setPlanning]=useState(!!doc.context.workflow?.reelProductionDraft&&!doc.context.workflow?.reelProduction),[notice,setNotice]=useState('')
  const [safe,setSafe]=useState(false)
@@ -56,6 +60,7 @@ export default function ReelSceneEditor({doc,meta,styles,onApply,onClose}:{doc:P
 
  return <BrandTokensContext.Provider value={tokens}><div role="dialog" aria-modal="true" aria-label="Native Reel scene design" className="fixed inset-0 z-[100] bg-background text-foreground flex flex-col p-3 gap-2 overflow-hidden">
   <header className="flex items-center flex-wrap gap-2"><strong className="mr-3">Reel graphics &amp; production</strong><span>{reelDesignDuration(state.doc).toFixed(2)} s · editable design track above timeline media</span><button className={btn} onClick={()=>setPlanning(v=>!v)}>{planning?'Back to scenes':'Quick / Expert production plan'}</button><button className={btn} disabled={!state.past.length} onClick={()=>dispatch({type:'undo'})}>Undo</button><button className={btn} disabled={!state.future.length} onClick={()=>dispatch({type:'redo'})}>Redo</button><button className="ml-auto rounded bg-primary text-primary-foreground px-4 py-2" onClick={()=>{onApply(touch({...state.doc,context:{...state.doc.context,workflow:{...state.doc.context.workflow,reelProductionDraft:plan}}}));onClose()}}>Apply to Reel</button><button className={btn} onClick={onClose}>Cancel</button></header>
+  {!planning&&meta.brand&&<div className="flex flex-wrap gap-2 items-center text-sm"><a className={btn} href="/create-brief?external=reel" target="_blank" rel="noopener">Prepare external static creative</a><label>Saved artwork master ID <input className="w-48 border rounded p-1 bg-background" value={externalId} onChange={e=>setExternalId(e.target.value)} placeholder="ID from saved artwork URL"/></label><button className={btn} disabled={externalBusy||!externalId.trim()} onClick={async()=>{setExternalBusy(true);try{const source=await createHttpCarouselServer(carouselsApi).get(externalId.trim());setProposal({doc:importExternalScene(state.doc,page.id,source.document,meta.brand!.id),label:'Import editable static artwork into scene'})}catch(e){setNotice(e instanceof Error?e.message:String(e))}finally{setExternalBusy(false)}}}>Preview imported artwork</button></div>}
   {proposal&&<ReelMotionPreview meta={meta} label={proposal.label} original={state.doc} candidate={proposal.doc} onCancel={()=>setProposal(null)} onApply={()=>{dispatch({type:'commitDoc',doc:proposal.doc});if(proposal.plan)setPlan(proposal.plan);setProposal(null)}}/>}
   {(notice||state.notice)&&<p role="status" className="text-sm">{notice||state.notice}</p>}
   {planning?<div className="overflow-auto max-w-4xl w-full mx-auto space-y-3 p-3">

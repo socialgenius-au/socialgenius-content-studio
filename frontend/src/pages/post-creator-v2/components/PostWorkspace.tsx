@@ -1,3 +1,4 @@
+import { parseCreativeLayout, nativeText } from '../../../lib/creative/externalCreative'
 import {analyseComposition} from '../../../lib/carousel/compositionAnalysis'
 import {recommendAdaptiveContrast} from '../../../lib/carousel/composition'
 import {resolveColor as resolveCreativeColor} from '../../../lib/postDocument'
@@ -779,16 +780,9 @@ export default function PostWorkspace({ onProjects, onLivePreview, templateRevis
             : tool === 'Brand Kit' ? <BrandPanel kit={s.kit} missingKitId={s.missingKit} kits={s.kits} error={s.kitError} busy={s.kitBusy} report={s.kitReport} onChooseKit={id => void s.chooseKit(id)} onApply={s.applyKit} onDetach={() => void s.chooseKit(null)} onManage={() => window.open('/create-brief','_blank','noopener')} onAddLogo={logo => dispatch({ type: 'addPrepared', element: makeBrandLogo(logo) })} onAddName={name => dispatch({ type: 'addPrepared', element: makeBrandName(name, doc.format, theme) })}/>
             : tool === 'Apps' ? <PostSizes key={doc.format.width + 'x' + doc.format.height} doc={doc} onResize={d=>dispatch({type:"commitDoc",doc:d})}/>
             : tool === 'AI Tools' ? <><ExternalCreativeAssistant page={page} doc={doc} onApply={p=>{dispatch({type:'commitDoc',doc:touch({...doc,pages:doc.pages.map(q=>q.id===p.id?p:q)}),activeSlideId:p.id,selectIds:[]});setNotice('ChatGPT enhancements applied.')}}/>{!restricted&&<PromptImageCreator ratio={doc.format.width+':'+doc.format.height} onInsert={async file=>{const asset=(await uploadApi.upload(file)).data as Asset;dispatch({type:'addPrepared',element:makeImage({name:'AI artwork',source:{kind:'asset',assetId:asset.id,url:storedUrlFor(asset)},origin:'ai_generated'})});setNotice('AI image added to canvas.')}}/>}<details open><summary style={{cursor:'pointer',padding:'10px 4px',fontWeight:600}}>Creative Intelligence — Show / Hide</summary><LocalCreative key={doc.format.width+'x'+doc.format.height} doc={doc} onApply={p=>{dispatch({type:'commitDoc',doc:touch({...doc,pages:[p]}),activeSlideId:p.id,selectIds:[]});setNotice('Creative alternative applied.')}}/></details><details><summary style={{cursor:'pointer',padding:'10px 4px',fontWeight:600}}>Optional ChatGPT artwork import</summary><CreativeStudio ratio={doc.format.width+':'+doc.format.height} onImport={async (file,layout)=>{
-              const parsed = JSON.parse(layout.trim().replace(/^\x60\x60\x60(?:json)?\s*/i,'').replace(/\s*\x60\x60\x60$/,''))
-              if (!Array.isArray(parsed.layers) || parsed.layers.length<1 || parsed.layers.length>12) throw new Error('Layout must contain 1–12 text layers.')
-              const layers = parsed.layers.map((v: Record<string,unknown>)=>{
-                if (!v || typeof v.text!=='string' || !v.text.trim() || v.text.length>500) throw new Error('Invalid layer text.')
-                const num=(k:string,min:number,max:number)=>{const n=v[k];if(typeof n!=='number'||!Number.isFinite(n)||n<min||n>max)throw new Error('Invalid layer '+k);return n}
-                const x=num('x',0,.98), y=num('y',0,.98), width=num('width',.02,1), fontSize=num('fontSize',.015,.2)
-                if(x+width>1.001)throw new Error('Text layer exceeds canvas width.')
-                if(typeof v.color!=='string'||!/^#[0-9a-f]{6}$/i.test(v.color))throw new Error('Invalid text colour.')
-                return makeText(doc.format,{name:'AI text',content:v.text,x,y,width,origin:'ai_generated',style:{fontFamily:typeof v.fontFamily==='string'&&v.fontFamily.length<100?v.fontFamily:'Arial',fontSize,fontWeight:num('fontWeight',100,900),lineHeight:1.15,align:v.align==='center'||v.align==='right'?v.align:'left',color:v.color}})
-              })
+              const layoutTexts=parseCreativeLayout(layout,doc.format)
+              if(layoutTexts.length>12||layoutTexts.some(t=>t.fontSize<.015||t.fontSize>.2))throw Error('Choose 1–12 layers with font sizes from .015 to .2.')
+              const layers=layoutTexts.map(t=>nativeText(doc.format,t))
               if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>20*1024*1024)throw new Error('Choose a PNG, JPEG or WebP image under 20 MB.')
               const asset=(await uploadApi.upload(file)).data as Asset
               const current=latest.current.doc
