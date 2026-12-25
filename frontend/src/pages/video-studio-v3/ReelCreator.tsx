@@ -73,7 +73,7 @@ export default function ReelCreator(){
  return <main className="max-w-5xl mx-auto p-6 space-y-6">
   <header className="flex flex-wrap items-center justify-between gap-4"><h1 className="text-2xl font-semibold">AI Reel Creator</h1><a className="underline" href="/dashboard">Content Studio</a></header>
   <div className="grid gap-3 md:grid-cols-3">
-   <div className="border rounded-lg p-4"><h2 className="font-semibold">Independent creation</h2><p className="text-sm">Choose a brand and create your own brief below.</p></div>
+   <div className="border rounded-lg p-4"><h2 className="font-semibold">Independent creation</h2><p className="text-sm">Choose a brand and create your own brief below. Plan cinematic footage, transfer a Meta or Gemini prompt, and import the generated video into the editable master.</p></div>
    <a className="border rounded-lg p-4 hover:bg-muted" href="/post-creator-v2?strategyTab=calendar"><h2 className="font-semibold">Strategy-led</h2><p className="text-sm">Open an approved Reel topic in the Content Calendar.</p></a>
    <a className="border rounded-lg p-4 hover:bg-muted" href="/deconstructor-v3"><h2 className="font-semibold">Reference-led</h2><p className="text-sm">Analyse a reference and use the reviewed reconstruction.</p></a>
   </div>

@@ -45,6 +45,7 @@ export default function VideoStudioV3({managedReelId,onManagedReel}:{managedReel
  const [styleFamilies,setStyleFamilies]=useState<ReelStyleFamily[]>([])
  const [editDesign,setEditDesign]=useState<PostDocument|null>(null)
  const [sceneMeta,setSceneMeta]=useState<ReelMetadata|null>(null)
+ const [handoffNotice,setHandoffNotice]=useState('')
  const activeRender=useRef<AbortController|null>(null)
  const queueDesignSave=useRef<(()=>void)|null>(null)
  const setDesign=(doc:PostDocument|null)=>{
@@ -641,7 +642,14 @@ export default function VideoStudioV3({managedReelId,onManagedReel}:{managedReel
   openManaged.current?.()
   return () => { disposed = true; cancelScheduled(); queueDesignSave.current=null; activeRender.current?.abort(); openManaged.current=null; window.removeEventListener('beforeunload',preventLoss); window.removeEventListener('message',receive) }
  },[managedReelId,onManagedReel])
+ const openExistingControl=(id:string)=>{
+  if(activeRender.current){setHandoffNotice('Wait for the current Reel export to finish.');return}
+  const control=frame.current?.contentDocument?.getElementById(id)
+  if(!control){setHandoffNotice('The Reel editor is still opening. Try again in a moment.');return}
+  setHandoffNotice('');control.click()
+ }
  return <div>
+  {managedReelId!=null&&<div className="flex flex-wrap items-center gap-2 px-4 py-2 border-b text-sm bg-background text-foreground"><button type="button" disabled={!sceneMeta} className="rounded bg-primary text-primary-foreground px-3 py-1.5 disabled:opacity-40" onClick={()=>openExistingControl('sg-native-scenes')}>Open Intelligent Reel Director</button><button type="button" disabled={!sceneMeta} className="rounded border px-3 py-1.5 disabled:opacity-40" onClick={()=>openExistingControl('upload')}>Upload generated footage</button><span>Plan → transfer prompt → generate externally → upload → review/export</span>{handoffNotice&&<span role="status">{handoffNotice}</span>}</div>}
   {editDesign&&sceneMeta&&<ReelSceneEditor doc={editDesign} meta={sceneMeta} styles={styleFamilies} onApply={doc=>{setDesign(doc);queueDesignSave.current?.()}} onClose={()=>setEditDesign(null)}/>}
   <VirtualAssetPicker onMedia={async asset => {
    const { data: file } = await assetsApi.download(asset.id)
@@ -650,7 +658,7 @@ export default function VideoStudioV3({managedReelId,onManagedReel}:{managedReel
    }, window.location.origin)
   }} />
   {bridge&&transport&&frame.current?.contentDocument?.body&&createPortal(<UniversalLivePreview video={transport} onClose={()=>{changeAdaptation(null);setTransport(null);setBridge(null);bridge.close()}}/>,frame.current.contentDocument.body)}
-  <iframe ref={frame} onLoad={()=>openManaged.current?.()} title="Video Studio V3" allowFullScreen allow="camera; microphone; display-capture" srcDoc={extendedEditorHtml} style={{border:0,width:'100%',height:managedReelId!=null?'calc(100dvh - 86px)':'calc(100dvh - 38px)',display:'block'}} />
+  <iframe ref={frame} onLoad={()=>openManaged.current?.()} title="Video Studio V3" allowFullScreen allow="camera; microphone; display-capture" srcDoc={extendedEditorHtml} style={{border:0,width:'100%',height:managedReelId!=null?'calc(100dvh - 130px)':'calc(100dvh - 38px)',display:'block'}} />
  </div>
 }
 

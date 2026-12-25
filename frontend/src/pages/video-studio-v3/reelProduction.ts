@@ -1,15 +1,16 @@
 import type { PostDocument } from '../../lib/postDocument'
 import { BRAND, makeBrandLogo, readableOn } from '../../lib/carousel/brandKit'
-import { makeText, newSlide, touch } from '../../lib/carousel/ops'
+import { makeText, newSlide, touch, addElement, updateElement } from '../../lib/carousel/ops'
 import { defaultAnimation } from '../../lib/carousel/animation'
 import { reelTokens } from './reelScenes'
 import type { ReelMetadata } from './reelMaster'
+import {directorSettings,nativeLogoBox,type ReelDirectorSettings} from './reelDirector'
 
-export type ReelPlanScene={id:string,role:'hook'|'message'|'action',heading:string,script:string,visual:string,seconds:number,objective?:string,shot?:string,framing?:string,presenter?:string,broll?:string,graphic?:string,motion?:string,audio?:string,transition?:string,approved?:boolean,pageId?:string,headlineId?:string}
+export type ReelPlanScene={id:string,role:'hook'|'message'|'action',heading:string,script:string,visual:string,seconds:number,objective?:string,shot?:string,framing?:string,presenter?:string,broll?:string,graphic?:string,motion?:string,audio?:string,transition?:string,camera?:string,lighting?:string,composition?:string,continuity?:string,sound?:string,approved?:boolean,pageId?:string,headlineId?:string}
 export type ReelStyleFamily={name:string,accent:string,direction:string,variations:string[][]}
-export type ReelPlan={mode:'quick'|'expert',style:string,variation?:number,objective:string,audience:string,emotion:string,awareness:string,message:string,action:string,visual:string,platform:string,scenes:ReelPlanScene[],approved?:boolean}
+export type ReelPlan={mode:'quick'|'expert',style:string,variation?:number,objective:string,audience:string,emotion:string,awareness:string,message:string,action:string,visual:string,platform:string,scenes:ReelPlanScene[],approved?:boolean;director?:ReelDirectorSettings}
 const text=(v:unknown)=>typeof v==='string'?v.trim():''
-const duration=(v:unknown)=>{const n=Number.parseFloat(text(v));return Number.isFinite(n)?Math.max(3,Math.min(180,Math.round(n))):13}
+const duration=(v:unknown)=>{const n=typeof v==='number'?v:Number.parseFloat(text(v));return Number.isFinite(n)?Math.max(3,Math.min(180,Math.round(n))):13}
 const purposeShots:Record<string,[string,string,string]>={
  'Educational':['Introduce the question visually','Show the steps or explain the principle with a clear demonstration','Summarise the verified learning point'],
  'Product demonstration':['Establish the product and its use','Show the feature in action using owned footage and a close detail','Show the result and next step'],
@@ -23,7 +24,7 @@ const purposeShots:Record<string,[string,string,string]>={
  'Customer education':['Introduce a real customer question','Explain the supplied answer with a credible example','Invite the audience to ask a follow-up question'],
 }
 const preferredStyle=(meta:ReelMetadata)=>{
- const brief=meta.brief,identity=meta.brand?.kit.identity
+ const brief=meta.brief,identity=meta.brandMode==='freedom'?undefined:meta.brand?.kit.identity
  const description=[brief.objective,brief.topic,identity?.industry,identity?.imagery,brief.visual].map(text).join(' ').toLowerCase()
  return text(brief.style)||(/manufactur|packaging|factory|industrial/.test(description)?'Industrial and Manufacturing':/recipe|cook|chef/.test(description)?'Chef and Culinary Education':/interview|podcast/.test(description)?'Podcast and Interview':/product|promotion|sale/.test(description)?'Cinematic Commercials':'Teaching and Training')
 }
@@ -32,7 +33,7 @@ export function proposeReelPlan(meta:ReelMetadata):ReelPlan{
  const id=meta.brandMode==='freedom'?undefined:meta.brand?.kit.identity
  const topic=t('topic'),message=t('message')||text(id?.messages)||text(id?.promise),cta=t('cta'),visual=t('visual')||text(id?.imagery)
  const shots=purposeShots[t('purpose')]??purposeShots.Educational
- const total=duration(t('duration')),hook=Math.max(1,Math.round(total*.23)),action=Math.max(1,Math.round(total*.23)),main=Math.max(1,total-hook-action)
+ const total=duration(meta.brief.duration),hook=Math.max(1,Math.round(total*.23)),action=Math.max(1,Math.round(total*.23)),main=Math.max(1,total-hook-action)
  const tone=[t('voice')||text(id?.tone),text(id?.personality)].filter(Boolean).join('; ')
  const objective=t('objective')||text(id?.purpose),audience=t('audience')
  const context=[audience&&'Audience: '+audience,objective&&'Objective: '+objective,tone&&'Delivery: '+tone,t('creativeDNA')&&'Creative DNA: '+t('creativeDNA')].filter(Boolean).join(' · ')
@@ -91,11 +92,33 @@ export function styleReelDesign(doc:PostDocument,plan:ReelPlan,meta:ReelMetadata
  const saved=doc.context.workflow?.reelProduction as ReelPlan|undefined
  return touch({...doc,pages,context:{...doc.context,workflow:{...doc.context.workflow,reelProduction:saved?{...saved,style:plan.style,variation:plan.variation,scenes:saved.scenes}:undefined,reelStyle:{name:plan.style,variation:plan.variation??0}}}})
 }
+/** Explicit candidate for one scene; never moves a locked or grouped logo or silently adds duplicates. */
+export function previewNativeLogoPlacement(doc:PostDocument,pageId:string,plan:ReelPlan,meta:ReelMetadata):PostDocument {
+ const settings=directorSettings(plan,meta)
+ if(meta.brandMode==='freedom'||settings.logoTreatment==='integrated')throw Error('Choose editable branding to place the original logo.')
+ const logo=meta.brand?.kit.logos.find(l=>l.id===settings.logoId&&l.url)
+ if(!logo)throw Error('Choose an original saved Brand Kit logo first.')
+ const page=doc.pages.find(p=>p.id===pageId)
+ if(!page)throw Error('Scene not found.')
+ const nestedLogo=(items:PostDocument['pages'][number]['elements']):boolean=>items.some(e=>e.role==='brand_logo'||(e.type==='group'&&nestedLogo(e.children)))
+ if(page.elements.some(e=>e.type==='group'&&nestedLogo(e.children)))throw Error('Ungroup the existing logo before repositioning it.')
+ const originals=page.elements.filter(e=>e.role==='brand_logo')
+ if(originals.length>1)throw Error('Choose which existing logo to keep before applying a placement.')
+ const box=nativeLogoBox(doc.format,settings.logoPosition,plan.platform)
+ const existing=originals[0]
+ if(!existing)return addElement(doc,pageId,makeBrandLogo(logo,box))
+ if(existing.type!=='image'||existing.locked)throw Error('Unlock or select the existing editable image logo first.')
+ const original=makeBrandLogo(logo,box)
+ const patch={...box,source:original.source,alt:original.alt,fit:'contain' as const,lockAspect:true}
+ return updateElement(doc,pageId,existing.id,patch)
+}
+
 export function approveReelPlan(doc:PostDocument,plan:ReelPlan,meta:ReelMetadata):PostDocument{
  if(!plan.scenes.length||plan.scenes.length>60||plan.scenes.some(s=>!s.heading.trim()||!Number.isFinite(s.seconds)||s.seconds<1||s.seconds>60))throw new Error('Every scene needs an approved heading and 1–60 seconds duration.')
  const tokens=reelTokens(meta),kit=meta.brandMode==='freedom'?null:meta.brand?.kit
- const logo=kit?.logos?.find(l=>/primary/i.test(l.label)&&l.url)??kit?.logos?.find(l=>l.url)
- const alternate=kit?.logos?.find(l=>/secondary|alternate|variation/i.test(l.label)&&l.url)??logo
+ const director=directorSettings(plan,meta)
+ const logo=kit?.logos?.find(l=>l.id===director.logoId&&l.url)??kit?.logos?.find(l=>/primary/i.test(l.label)&&l.url)??kit?.logos?.find(l=>l.url)
+ const alternate=plan.director?logo:kit?.logos?.find(l=>/secondary|alternate|variation/i.test(l.label)&&l.url)??logo
  const previous=doc.context.workflow?.reelProduction as ReelPlan|undefined
  // Bind approved scene identities to native pages, rather than flattening/reconstructing them.
  // Older plans can be mapped only when their original page order/name is still identifiable.
@@ -117,13 +140,14 @@ export function approveReelPlan(doc:PostDocument,plan:ReelPlan,meta:ReelMetadata
    // A custom or locked headline remains authoritative; script changes do not destroy manual artwork.
    const elements=page.elements.map(el=>el.id===headline?.id&&el.type==='text'&&!el.locked&&el.content===old.heading?{...el,content:scene.heading}:el)
    sceneBindings.push({...scene,approved:true,pageId:page.id,headlineId:headline?.id})
-   return {...page,elements,durationMs:Math.round(scene.seconds*1000)}
+   return {...page,elements,durationMs:Math.round(scene.seconds*1000),...(plan.director?{transition:{kind:'none' as const,durationMs:0,easing:'linear' as const}}:{})}
   }
   const presenter=/Podcast and Interview|Business Coaching|Reporting|Breaking News/.test(plan.style)
   const headline=makeText(doc.format,{role:scene.role==='action'?'primary_cta':'primary_headline',content:scene.heading,style:{...makeText(doc.format).style,color:tokens?.[BRAND.text]??'#FFFFFF',fontFamily:tokens?.[BRAND.fontHeading]??'Inter',fontSize:scene.role==='message'?.055:.07,align:presenter?'left':'center'},x:.08,y:presenter?.70:.16,width:.84,animations:[defaultAnimation('entrance',scene.motion==='fade'||plan.style==='Cinematic Commercials'?'fade':'slide',crypto.randomUUID())]})
   const supporting=scene.role==='hook'&&kit?.identity?.tagline&&kit.identity.tagline!==scene.heading?makeText(doc.format,{role:'other',content:kit.identity.tagline,x:.10,y:presenter?.85:.31,width:.80,style:{...makeText(doc.format).style,fontFamily:tokens?.[BRAND.fontBody]??'Inter',fontSize:.032,color:tokens?.[BRAND.text]??'#FFFFFF',align:presenter?'left':'center'}}):null
-  const chosen=scene.role==='action'?alternate:logo
-  const page={...newSlide({kind:'solid',color:'#00000000'},[headline,...(supporting?[supporting]:[]),...(chosen?[makeBrandLogo(chosen,{x:.08,y:presenter?.08:.82,width:.18,height:.08})]:[])],scene.role+' '+(i+1)),durationMs:Math.round(scene.seconds*1000),...(i&&(scene.transition==='dissolve'||plan.style==='Cinematic Commercials')?{transition:{kind:'dissolve' as const,durationMs:400,easing:'ease-in-out' as const}}:{})}
+  const chosen=director.logoTreatment==='integrated'?undefined:scene.role==='action'?alternate:logo
+  const logoBox=plan.director?nativeLogoBox(doc.format,director.logoPosition,plan.platform):{x:.08,y:presenter?.08:.82,width:.18,height:.08}
+  const page={...newSlide({kind:'solid',color:'#00000000'},[headline,...(supporting?[supporting]:[]),...(chosen?[makeBrandLogo(chosen,logoBox)]:[])],scene.role+' '+(i+1)),durationMs:Math.round(scene.seconds*1000),...(!plan.director&&i&&(scene.transition==='dissolve'||plan.style==='Cinematic Commercials')?{transition:{kind:'dissolve' as const,durationMs:400,easing:'ease-in-out' as const}}:{})}
   sceneBindings.push({...scene,approved:true,pageId:page.id,headlineId:headline.id})
   return page
  })
