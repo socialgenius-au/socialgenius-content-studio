@@ -1,6 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { Suspense, lazy, type ReactNode } from 'react'
 import { AuthProvider, useAuth } from './contexts/AuthContext'
+import { selectedWorkspace } from './api/saasContext'
 import { ThemeProvider } from './contexts/ThemeContext'
 import { ClientProvider } from './contexts/ClientContext'
 import Login from './components/Login'
@@ -24,6 +25,8 @@ import { LEGACY_STUDIO_ROUTE } from './config/studioRoutes'
 import { legacyStudioRedirectRoutes } from './routes/studioRedirects'
 
 const GuestHome = lazy(() => import('./pages/StudioShowcase').then(module => ({ default: module.GuestHome })))
+const SaaSDashboard = lazy(() => import('./pages/SaaSDashboard'))
+const SubscriptionInvite = lazy(() => import('./pages/SubscriptionInvite'))
 const RoleDashboard = lazy(() => import('./pages/RoleDashboard'))
 const StudioHomePreview = lazy(() => import('./pages/StudioHomePreview'))
 const CollageSplitter = lazy(() => import('./components/CollageSplitter'))
@@ -81,13 +84,19 @@ function PageFallback() {
 function AppRoutes() {
   const { user, loading } = useAuth()
   const location = useLocation()
-  if (user?.role === 'post_creator_client' && location.pathname.replace(/\/$/, '') !== '/post-creator-v2') return <Navigate to="/post-creator-v2" replace />
+  const path=location.pathname.replace(/\/$/,'')
+  const accountPages=['/subscriptions','/subscription-invite','/login','/verify-email','/forgot-password','/reset-password']
+  const workspacePages=['/post-creator-v2','/carousel-creator','/reel-creator','/create-brief','/video-studio-v3','/virtual-asset-library']
+  if(user?.saas_managed && user.role!=='admin' && !accountPages.includes(path) && (!selectedWorkspace() || !workspacePages.includes(path))) return <Navigate to="/subscriptions" replace />
+  if (user?.role === 'post_creator_client' && !['/post-creator-v2','/subscriptions','/subscription-invite'].includes(path)) return <Navigate to="/post-creator-v2" replace />
 
   // Public recovery routes must render even if the backend is unavailable.
   // Protected routes retain their own RequireAuth loading guard.
 
   return (
     <Routes>
+      <Route path="/subscriptions" element={<RequireAuth><Suspense fallback={<PageFallback/>}><SaaSDashboard/></Suspense></RequireAuth>}/>
+      <Route path="/subscription-invite" element={<Suspense fallback={<PageFallback/>}><SubscriptionInvite/></Suspense>}/>
       <Route path="/login" element={user ? <Navigate to="/dashboard" replace /> : <Login />} />
       {/* Forgot Password / email verification: PUBLIC (no RequireAuth) — people reach these while signed out. The reset and verification
           links carry their one-time token in the URL fragment (#token=…), never in the path or query. */}

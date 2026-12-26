@@ -5,6 +5,7 @@
 //
 // Saved data is the PostDocument JSON plus a small envelope (theme and the slide that was open). Image elements keep the stable asset URL WITHOUT a media token; tokens
 // are short-lived and are applied when drawing (see api/mediaAccess.ts), never stored.
+import { selectedWorkspace } from '../../api/saasContext'
 import { parsePostDocument, serializePostDocument, type PostDocument, type PostElement, type PostPage } from '../postDocument'
 
 export interface KeyValueStorage {
@@ -97,9 +98,11 @@ export function deleteCarousel(storage: KeyValueStorage, id: string): void {
 /** The browser's localStorage, or null when it is unavailable or blocked (private windows, blocked site data). Every access is guarded. */
 export function browserStorage(): KeyValueStorage | null {
   try {
-    const s = globalThis.localStorage
+    const s = selectedWorkspace() ? globalThis.sessionStorage : globalThis.localStorage
     const probe = '__sg_carousel_probe__'
     s.setItem(probe, '1'); s.removeItem(probe)
+    const wid=selectedWorkspace()
+    if(wid){const prefix="sg.ws."+wid+".";return {getItem:k=>s.getItem(prefix+k),setItem:(k,v)=>s.setItem(prefix+k,v),removeItem:k=>s.removeItem(prefix+k)}}
     return s
   } catch { return null }
 }

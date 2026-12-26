@@ -3,6 +3,8 @@ import re
 ROLE = "post_creator_client"
 _RULES = [
     ({"GET"}, r"/auth/me"),
+    ({"GET"}, r"/saas/(?:me|workspaces/[A-Za-z0-9-]+|subscriptions/[A-Za-z0-9-]+)"),
+    ({"POST"}, r"/saas/invitations/accept"),
     ({"GET"}, r"/creative-collections/capabilities"),
     ({"POST"}, r"/auth/change-password"),
     ({"POST"}, r"/media/token"),

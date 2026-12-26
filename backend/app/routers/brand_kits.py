@@ -32,6 +32,8 @@ from app.services.brand_kit_validation import (
     MAX_FONT_BYTES, MAX_KITS_PER_USER, BrandKitValidationError, check_font_file, check_kit_assets, validate_kit,
 )
 from app.services.media_access import create_media_token, rewrite_media_urls
+from app.services.saas_access import native_scope
+from app.services.saas import enforce_brand_limit
 
 router = APIRouter()
 
@@ -95,6 +97,8 @@ async def upload_font(file: UploadFile = File(...), db: AsyncSession = Depends(g
 
 @router.post("/", response_model=BrandKitFull, status_code=status.HTTP_201_CREATED)
 async def create_kit(body: BrandKitBody, db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
+    if sc:=native_scope(user.id):
+        await enforce_brand_limit(db,sc)
     if await _count(db, user) >= MAX_KITS_PER_USER:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail={"code": "limit", "message": f"You can keep up to {MAX_KITS_PER_USER} Brand Kits. Delete one first."})
     try:
@@ -132,6 +136,8 @@ async def update_kit(kit_id: int, body: BrandKitBody, db: AsyncSession = Depends
 @router.post("/{kit_id}/duplicate", response_model=BrandKitFull, status_code=status.HTTP_201_CREATED)
 async def duplicate_kit(kit_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
     src = await _owned(db, user, kit_id)
+    if sc:=native_scope(user.id):
+        await enforce_brand_limit(db,sc)
     if await _count(db, user) >= MAX_KITS_PER_USER:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail={"code": "limit", "message": f"You can keep up to {MAX_KITS_PER_USER} Brand Kits. Delete one first."})
     row = BrandKit(user_id=user.id, name=f"{src.name} (copy)"[:200], kit_json=src.kit_json)

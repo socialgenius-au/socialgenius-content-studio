@@ -18,6 +18,8 @@ from app.services.reel_master import (
     link_calendar_master, validate_native_draft, validate_reel_design, validate_saved_takes,
 )
 from app.services.media_access import create_media_token, rewrite_media_urls, strip_media_tokens
+from app.services.saas_access import native_scope
+from app.services.saas import record_native_creation, digest, fail
 from app.schemas.video_studio_draft import (
     VideoStudioDraftCreate, VideoStudioDraftUpdate, VideoStudioDraftSummary, VideoStudioDraftResponse, ReelMasterCreate, ReelReviewAction,
 )
@@ -49,6 +51,8 @@ async def create_draft(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(current_user),
 ):
+    if native_scope(user.id):
+        fail("managed_reel","Use the managed Reel creation endpoint in a subscription workspace.",403)
     if "reel" in body.project_json:
         raise HTTPException(422, "Use the managed Reel master endpoint.")
     draft = VideoStudioDraft(user_id=user.id, name=body.name, project_json=strip_media_tokens(body.project_json))
@@ -199,6 +203,8 @@ async def open_or_create_reel(
                 "topicId": body.topic_id if strategy_row is not None else None,
                 "reference": reference, "brief": brief, "brand": brand, "brandMode": brand_mode,
                 "status": "draft", "revision": 1, "createdAt": datetime.now(timezone.utc).isoformat()}
+    if sc:=native_scope(user.id):
+        await record_native_creation(db,sc,tool="reel_creator",metric="reels",key="reel:"+sc.workspace.id+":"+key,fingerprint=digest(body.model_dump()))
     draft = VideoStudioDraft(user_id=user.id, name="V3 · " + title[:100],
                              project_json=strip_media_tokens({
                                  "editor_version": 3, "draft": initial_draft(title, aspect, brand, brand_mode),

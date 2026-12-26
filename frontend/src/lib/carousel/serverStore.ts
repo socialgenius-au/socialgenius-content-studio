@@ -76,6 +76,8 @@ export function toServerError(err: unknown): CarouselServerError {
   const message = detail && typeof detail === 'object' && !Array.isArray(detail) && typeof (detail as { message?: unknown }).message === 'string' ? (detail as { message: string }).message : typeof detail === 'string' ? detail : ''
   const serverVersion = detail && typeof detail === 'object' && !Array.isArray(detail) && typeof (detail as { server_version?: unknown }).server_version === 'number' ? (detail as { server_version: number }).server_version : undefined
   if (status === undefined) return new CarouselServerError('network', 'Could not reach the server. Your changes are kept in this tab and will be sent when the connection returns.')
+  if (status === 403 && code) return new CarouselServerError('limit', message || 'Your workspace does not authorise this action.', { status })
+  if (status === 429 && code === 'quota_exceeded') return new CarouselServerError('limit', message || 'Monthly allowance reached.', { status })
   if (status === 401 || status === 403) return new CarouselServerError('auth', 'Your session has ended. Sign in again; your latest edits are kept in this browser until they are saved.', { status })
   if (status === 404) return new CarouselServerError('not_found', 'That carousel was not found in your account.', { status })
   if (status === 409 && code === 'version_conflict') return new CarouselServerError('conflict', message || 'This carousel was saved from somewhere else since you opened it.', { status, serverVersion })

@@ -1,3 +1,4 @@
+import { scopedSessionKey } from '../../api/saasContext'
 import { VirtualAssetPicker } from '../../components/VirtualAssetLibrary'
 import { videoScenePresets } from '../../components/videoTemplatePresets'
 import { useEffect, useRef, useState } from 'react'
@@ -577,7 +578,7 @@ export default function VideoStudioV3({managedReelId,onManagedReel}:{managedReel
     try {
      if (!Number.isSafeInteger(referenceId) || referenceId <= 0 || !Number.isSafeInteger(handoffId) || handoffId <= 0) throw Error('Invalid handoff reference')
      const {data:savedHandoff} = await referenceVideosApi.handoff(referenceId,handoffId)
-     const cached = JSON.parse(sessionStorage.getItem('sg-reconstructor-editor-blueprint') || 'null')
+     const cached = JSON.parse(sessionStorage.getItem(scopedSessionKey('sg-reconstructor-editor-blueprint')) || 'null')
      const matches = cached?.version === 1 && cached.referenceId === referenceId && cached.handoffId === handoffId && Array.isArray(cached.scenes)
      const sourceScenes = matches ? cached.scenes : savedHandoff.scenes
      if (!Array.isArray(sourceScenes) || !sourceScenes.length) throw Error('Handoff contains no scenes')
@@ -625,7 +626,7 @@ export default function VideoStudioV3({managedReelId,onManagedReel}:{managedReel
    }
    if(event.data?.type !== 'sg-v3-import-assets') return
    try {
-    const review = JSON.parse(sessionStorage.getItem('sg-reconstructor-asset-finder-v1') || '{}')
+    const review = JSON.parse(sessionStorage.getItem(scopedSessionKey('sg-reconstructor-asset-finder-v1')) || '{}')
     const selections = Array.isArray(review.selected) ? review.selected : []
     const assets = []
     for (const item of selections.slice(0, 30)) {

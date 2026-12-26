@@ -3,6 +3,7 @@ export interface User {
   username: string
   email: string
   role: string
+  saas_managed?: boolean
 }
 
 export interface TokenResponse {

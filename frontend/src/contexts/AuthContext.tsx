@@ -2,6 +2,7 @@ import { createContext, useContext, useState, useEffect, type ReactNode } from '
 import type { User, TokenResponse } from '../types'
 import { authApi, mediaApi } from '../api/client'
 import { keepMediaTokenFresh, stopMediaAccess } from '../api/mediaAccess'
+import { selectWorkspace } from '../api/saasContext'
 
 interface AuthState {
   user: User | null
@@ -38,15 +39,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const login = async (username: string, password: string) => {
+    selectWorkspace(null)
     const { data } = await authApi.login(username, password)
     const res = data as TokenResponse
     localStorage.setItem('token', res.access_token)
     await keepMediaTokenFresh(mediaApi.token)
-    setUser({ id: res.user_id, username: res.username, email: '', role: res.role })
+    const account=await authApi.me()
+    setUser(account.data as User)
   }
 
   const logout = () => {
     localStorage.removeItem('token')
+    selectWorkspace(null)
     stopMediaAccess()
     setUser(null)
   }

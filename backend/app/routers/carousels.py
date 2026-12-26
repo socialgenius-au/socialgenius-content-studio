@@ -29,6 +29,8 @@ from app.services.carousel_validation import (
     MAX_CAROUSELS_PER_USER, MAX_DOC_BYTES, CarouselValidationError, check_asset_ownership, check_audio_asset, extract_metadata, validate_document,
 )
 from app.services.media_access import create_media_token, rewrite_media_urls
+from app.services.saas_access import native_scope
+from app.services.saas import record_native_creation, digest
 
 MAX_BODY_BYTES = MAX_DOC_BYTES + 100_000
 
@@ -95,6 +97,20 @@ async def list_carousels(db: AsyncSession = Depends(get_db), user: User = Depend
     return rows
 
 
+async def _commercial_creation(db, user, doc):
+    sc=native_scope(user.id)
+    if sc is None or doc["id"]=="sg_strategy_room_v1":
+        return
+    pages=len(doc.get("pages", []))
+    fmt=(doc.get("format") or {}).get("formatKey", "").lower()
+    carousel=pages>1 or "carousel" in fmt
+    guided=(doc.get("provenance") or {}).get("note")=="guided-post-wizard"
+    await record_native_creation(db,sc,tool="carousel_creator" if carousel else "post_creator",
+        metric="carousels" if carousel else "posts",key="native:"+sc.workspace.id+":"+doc["id"],
+        fingerprint=digest(doc),extra={"slides":pages} if carousel else None,
+        alternatives=min(4,sc.config.alternatives) if guided else 1)
+
+
 @router.post("/", response_model=CarouselFull, status_code=status.HTTP_201_CREATED)
 async def create_carousel(body: CarouselCreate, db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
     try:
@@ -109,6 +125,7 @@ async def create_carousel(body: CarouselCreate, db: AsyncSession = Depends(get_d
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail={"code": "exists", "message": "A carousel with this id already exists in your account; it was not changed.", "server_version": existing.version})
     if await _count(db, user) >= MAX_CAROUSELS_PER_USER:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail={"code": "limit", "message": f"You can keep up to {MAX_CAROUSELS_PER_USER} carousels. Delete one first."})
+    await _commercial_creation(db,user,doc)
     row = CarouselDocument(user_id=user.id, doc_id=doc_id, version=1, origin="browser_import" if body.imported_from == "browser" else "server", document_json=doc)
     _apply(row, doc, body.theme_id, body.active_slide_id)
     db.add(row)
@@ -154,6 +171,7 @@ async def duplicate_carousel(doc_id: str, db: AsyncSession = Depends(get_db), us
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail={"code": "limit", "message": f"You can keep up to {MAX_CAROUSELS_PER_USER} carousels. Delete one first."})
     new_id = f"car_{uuid.uuid4().hex[:12]}"
     doc = {**src.document_json, "id": new_id, "title": f"{src.title} (copy)"[:255]}
+    await _commercial_creation(db,user,doc)
     row = CarouselDocument(user_id=user.id, doc_id=new_id, version=1, origin="duplicate", document_json=doc)
     _apply(row, doc, src.theme_id, src.active_slide_id)
     db.add(row)

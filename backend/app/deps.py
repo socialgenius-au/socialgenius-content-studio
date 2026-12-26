@@ -29,4 +29,5 @@ async def current_user(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session no longer valid")
     if user.role == ROLE and not allows_post_creator(request.method, request.url.path):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This account is restricted to Post Creator.")
-    return user
+    from app.services.saas_access import resolve_request_user
+    return await resolve_request_user(request,db,user)

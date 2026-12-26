@@ -30,6 +30,8 @@ from app.models.creative_collection import CreativeCollection
 from app.models.carousel_template import CarouselTemplate
 from app.models.library_item import LibraryItem
 
+from app.models import saas  # register additive SG-SAAS-01 tables
+
 __all__ = [
     "User", "Brand", "Job", "Asset", "Transcript", "Template", "VideoStudioDraft",
     "ReferenceVideo", "VideoAnalysis", "Scene", "Shot", "TextElement", "VisualObject",

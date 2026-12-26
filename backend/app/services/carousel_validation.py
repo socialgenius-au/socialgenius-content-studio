@@ -386,7 +386,10 @@ async def check_asset_ownership(db: AsyncSession, user_id: int, asset_ids: set[i
     from app.services.media_access import allowed_shared_media
     user = await db.get(User, user_id)
     access = Asset.user_id == user_id
-    markers = allowed_shared_media(user)
+    # A managed workspace may use public library assets, never the actor’s private/staff-only library.
+    from app.services.saas_access import native_scope
+    from app.services.media_access import PUBLISHED_MEDIA
+    markers = {PUBLISHED_MEDIA} if native_scope(user_id) else allowed_shared_media(user)
     if markers:
         access = access | Asset.shared_workspace.in_(markers)
     rows = (await db.execute(select(Asset.id).where(Asset.id.in_(asset_ids), access))).scalars().all()

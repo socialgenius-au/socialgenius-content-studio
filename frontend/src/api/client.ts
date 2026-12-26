@@ -1,6 +1,7 @@
 import axios from 'axios'
 import { uploadUrlPath } from './uploadPaths'
 import { withMediaToken } from './mediaAccess'
+import { selectedWorkspace } from './saasContext'
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL ?? '',
@@ -10,6 +11,8 @@ const api = axios.create({
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('token')
   if (token) config.headers.Authorization = `Bearer ${token}`
+  const workspace=selectedWorkspace()
+  if(token && workspace)config.headers['X-SG-Workspace']=workspace
   return config
 })
 

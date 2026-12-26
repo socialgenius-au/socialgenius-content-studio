@@ -1,3 +1,4 @@
+import { scopedSessionKey } from '../api/saasContext'
 import ExternalCreativeWorkflow from '../components/common-design/ExternalCreativeWorkflow'
 import { VirtualAssetPicker } from '../components/VirtualAssetLibrary'
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -52,7 +53,7 @@ function LegacyContentBriefPage(){
   const [mobile,setMobile]=useState(false)
   const [assistantOpen,setAssistantOpen]=useState(true)
   const [tab,setTab]=useState('Ideas')
-  const [brief,setBrief]=useState<Brief>(()=>{try {return {...empty,...JSON.parse(sessionStorage.getItem('sg-content-brief')||'{}')}} catch{return empty}})
+  const [brief,setBrief]=useState<Brief>(()=>{try {return {...empty,...JSON.parse(sessionStorage.getItem(scopedSessionKey('sg-content-brief'))||'{}')}} catch{return empty}})
   const kitStore=useMemo(()=>createHttpBrandKitStore(brandKitsApi),[])
   const [kits,setKits]=useState<BrandKitSummary[]>([])
   const [kitEditorOpen,setKitEditorOpen]=useState(false)
@@ -63,7 +64,7 @@ function LegacyContentBriefPage(){
   const [validation,setValidation]=useState(false)
   const [query,setQuery]=useState('')
   const update=(patch:Partial<Brief>)=>{setBrief(v=>({...v,...patch}));setSaved(false)}
-  const save=()=>{sessionStorage.setItem('sg-content-brief',JSON.stringify(brief));setSaved(true)}
+  const save=()=>{sessionStorage.setItem(scopedSessionKey('sg-content-brief'),JSON.stringify(brief));setSaved(true)}
   const toggle=(p:string)=>update({platforms:brief.platforms.includes(p)?brief.platforms.filter(x=>x!==p):[...brief.platforms,p]})
   const goNext=()=>{setValidation(true);if(!brief.topic.trim()||!brief.goal||!brief.audience.trim()||!brief.message.trim()||!brief.platforms.length)return;save();const target={post:'/post-creator-v2',carousel:'/carousel-creator',video:'/video-studio-v2'}[brief.contentType];navigate(target+'?fromBrief=1',{state:{contentBrief:brief,brandKitId:brief.brandKitId}})}
   return <div className="sgb-app">

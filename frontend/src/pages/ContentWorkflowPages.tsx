@@ -1,3 +1,4 @@
+import { scopedSessionKey } from '../api/saasContext'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Home, ChevronLeft, ChevronRight, Sparkles, WandSparkles, Image, Images, Clapperboard, Settings2, Download, Upload, Play, Check, PanelRightClose, PanelRightOpen, Plus, ArrowRight, ArrowLeft, Save, MonitorPlay, Copy, Share2, Layers, Type, SlidersHorizontal, Eye, EyeOff, Maximize2, Palette, Focus, PanelLeftClose, Clock3, Volume2, Grid3X3 } from 'lucide-react'
@@ -57,8 +58,8 @@ export default function ContentWorkflowPages(){
   const [mediaFile,setMediaFile]=useState('')
   useEffect(()=>{localStorage.setItem('sg-editor-panel-widths',JSON.stringify(panelWidths))},[panelWidths])
   useEffect(()=>{localStorage.setItem('sg-editor-track-visibility',JSON.stringify(trackVisibility))},[trackVisibility])
-  const [brief]=useState<{topic?:string;goal?:string;brand?:string}>(()=>{try{return JSON.parse(sessionStorage.getItem('sg-content-brief')||'{}')}catch{return {}}})
-  const save=()=>{sessionStorage.setItem('sg-content-workflow',JSON.stringify({format,tier,prompt,ratio,scenes,headline,caption,provider,generatorType}));setSaved(true)}
+  const [brief]=useState<{topic?:string;goal?:string;brand?:string}>(()=>{try{return JSON.parse(sessionStorage.getItem(scopedSessionKey('sg-content-brief'))||'{}')}catch{return {}}})
+  const save=()=>{sessionStorage.setItem(scopedSessionKey('sg-content-workflow'),JSON.stringify({format,tier,prompt,ratio,scenes,headline,caption,provider,generatorType}));setSaved(true)}
   const next=()=>{save();if(step<3)navigate(destinations[step+1])}
   return <div className="sgw-app">
     <aside className={'sgw-nav '+(navCollapsed?'sgw-nav-mini':'')}>

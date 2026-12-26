@@ -31,6 +31,10 @@ _MEDIA_URL = re.compile(r"^(?:https?://[^\s?#]*)?/uploads/(\d+)/[A-Za-z0-9._-]+(
 
 
 def create_media_token(user_id: int, ttl: int | None = None) -> tuple[str, int]:
+    from app.services.saas_access import media_actor
+    scope = media_actor.get()
+    if scope and scope[1] == user_id:
+        user_id = scope[0]  # never issue the storage principal's identity to a seat
     ttl = int(ttl if ttl is not None else settings.MEDIA_TOKEN_TTL_SECONDS)
     token = jwt.encode({"sub": str(user_id), "typ": MEDIA_TYPE, "exp": int(time.time()) + ttl}, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
     return token, ttl
@@ -86,6 +90,9 @@ async def shared_media_allowed(uid: int, owner: int, filename: str) -> bool:
     from app.models.asset import Asset
     async with AsyncSessionLocal() as db:
         user = await db.get(User, uid)
+        from app.services.saas import workspace_media_allowed
+        if user and user.is_active and await workspace_media_allowed(db, uid, owner):
+            return True
         markers = allowed_shared_media(user)
         if not markers:
             return False

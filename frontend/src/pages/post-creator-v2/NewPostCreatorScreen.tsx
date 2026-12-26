@@ -1,3 +1,4 @@
+import { scopedSessionKey } from '../../api/saasContext'
 import ExternalCreativeWorkflow from '../../components/common-design/ExternalCreativeWorkflow'
 import { videoStudioDraftsApi } from '../../api/client'
 import {independentCopy} from './directorFinalisation'
@@ -409,7 +410,7 @@ function Editor({ server, brandStore, onCreate, onBlank, onOpen, onCreativeDirec
 export default function NewPostCreatorScreen({ server, storage, brandStore, libraryStore }: Props) {
   const { canvas } = usePostFormat()
   const {user}=useAuth()
-  const lastDraftKey='sg-last-post-draft:'+(user?.id??'anonymous')
+  const lastDraftKey=scopedSessionKey('sg-last-post-draft:'+(user?.id??'anonymous'))
   const [opened, setOpened] = useState<OpenedPost | null>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
@@ -472,7 +473,7 @@ export default function NewPostCreatorScreen({ server, storage, brandStore, libr
     const templateName = fromLaunch ? q.get('template') : null
     const template = illustratedTemplates.find(t => t.name.toLowerCase() === templateName?.toLowerCase())
     let brief = emptyBrief()
-    const raw = fromBrief ? sessionStorage.getItem('sg-content-brief') : null
+    const raw = fromBrief ? sessionStorage.getItem(scopedSessionKey('sg-content-brief')) : null
     if (raw) {
       const v = JSON.parse(raw) as Record<string, unknown>
       if (v.contentType === 'post') {
