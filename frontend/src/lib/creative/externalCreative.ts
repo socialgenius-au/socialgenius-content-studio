@@ -142,12 +142,12 @@ export function nativeImportPage(format:DocumentFormat,source:ImportPage,kit:Bra
  }
  return newSlide(source.nativeBackground??{kind:'solid',color:background},elements,source.name.slice(0,80))
 }
-export function buildExternalDocument(b:CreativeBrief,kit:BrandKit,pages:PostPage[],entry?:Entry):PostDocument{
+export function buildExternalDocument(b:CreativeBrief,kit:BrandKit,pages:PostPage[],entry?:Entry,source="manual external creative"):PostDocument{
  const title=(b.topic.trim()||'External creative').slice(0,80)
  const doc=createCarouselDocument({title,layouts:['statement'],provenance:{origin:'imported',note:'External creative; original preserved; reviewed native layers are approximate.'}})
  const format=selectedFormat(b)
  const id=entry&&b.target!=='reel'?(b.target==='carousel'?carouselProjectId(entry.id):plannedProjectId(entry.id)):b.target==='carousel'?'sg_carousel_'+doc.id:doc.id
- const master=withWorkflow({...doc,id,format,pages,context:{brand:{brandKitId:String(kit.id),clientName:kit.name},workflow:{externalCreative:{brief:b,source:'manual external creative',reconstruction:pages.every(p=>!p.elements.some(e=>!e.visible&&e.name.startsWith('Original external creative')))?'flattened original':pages.every(p=>p.elements.some(e=>!e.visible&&e.name.startsWith('Original external creative')))?'reviewed selective layers':'mixed flattened and selective layers'},...(b.target==='carousel'?{productionFormat:'Carousel'}:{}),...(entry?{strategyLink:{entryId:entry.id,strategyVersion:entry.version,creationDate:entry.createDate,publicationDate:entry.publishDate}}:{})}}}, {
+ const master=withWorkflow({...doc,id,format,pages,context:{brand:{brandKitId:String(kit.id),clientName:kit.name},workflow:{externalCreative:{brief:b,source,reconstruction:pages.every(p=>!p.elements.some(e=>!e.visible&&e.name.startsWith('Original external creative')))?'flattened original':pages.every(p=>p.elements.some(e=>!e.visible&&e.name.startsWith('Original external creative')))?'reviewed selective layers':'mixed flattened and selective layers'},...(b.target==='carousel'?{productionFormat:'Carousel'}:{}),...(entry?{strategyLink:{entryId:entry.id,strategyVersion:entry.version,creationDate:entry.createDate,publicationDate:entry.publishDate}}:{})}}}, {
   brief:{...emptyBrief(),title,brandKitId:kit.id,goal:b.objective,audience:b.audience,keyMessage:b.message,cta:b.cta,product:b.copy,instructions:briefText(b)},insights:emptyInsights(),references:[]})
  return master
 }

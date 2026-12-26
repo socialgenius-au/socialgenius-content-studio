@@ -1,0 +1,15 @@
+# Meta Image acceptance pilot (Post + Carousel)
+
+Existing feature branch and acceptance services only. No separate database, editor, SaaS subscription system, or WhatsApp automation. Official Meta Muse Image model API: https://dev.meta.ai/docs/muse-image . Confirm model access, commercial terms and current pricing before enabling.
+
+## Private server configuration (acceptance API only)
+Disabled by default. Set `META_MODEL_API_KEY` securely in Railway Variables, never in browser code or chat. Set `META_IMAGE_TEST_OWNERS=ayub` (explicitly authorised usernames only), and `META_IMAGE_PILOT_LIMIT` to the approved total number of attempted outputs (1–100 across the pilot, not resetting on deploy). Enable `META_IMAGE_ENABLED=true` only following explicit spending and provider approval. Set false to stop new calls. Verify provider-side spending limits too. No secret belongs in Git.
+
+The existing durable Post Creator quota table reserves every requested output atomically, before calling the API. Duplicate request UUIDs are rejected, failed/uncertain requests retain their reservation and are never retried automatically. The API verifies signed-in account, allowlist, consent, fixed model and bounded image inputs. Provider output remains raster. The pilot is restricted to an allowlisted legacy owner session. Managed SaaS workspace routes remain blocked by the new shared SaaS access policy; the pilot allowance is not a customer subscription allowance; production entitlement integration with the universal SaaS foundation is still required.
+
+## Acceptance
+1. Post Creator → New post / Guided wizard → complete brief → Brand & style → Generate with Meta AI. Prior brief and selected logo carry across. Review prompt and selected references, approve external sharing. Choose one or four and generate. Compare actual output and choose one. Review, then save one master, open existing editor, export and download.
+2. Carousel Creator → Import External AI Creative → select kit and complete brief → Generate Creative Prompt → approve external sharing. Enter exact text for each ordered slide (2–8 supported by existing import). Generate cover, approve it, then generate and approve each remaining slide. Cover is an image reference for every subsequent slide; check consistency and text visually. Import the full ordered approved set, review and save one carousel master. Existing export remains unchanged.
+3. Verify disabled/unauthorised accounts make zero provider calls; retry duplicate request ID and over-limit requests. Verify one/four charge reservations, provider refusal without retry, approved references only, and no stored assets before approved save. Test account changes and workspace isolation.
+
+Manual image import remains available without the API. Meta returns pixels, not separate editable text and product layers. Existing intelligent import can approximate reviewed reconstruction; do not promise exact recovery, editable photographs, or perfect logos. No additional paid generation or provider switching occurs automatically. Do not launch publicly before live provider, commercial terms, entitlement and isolated acceptance tests pass.

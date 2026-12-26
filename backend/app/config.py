@@ -49,6 +49,11 @@ class Settings(BaseSettings):
     OPENAI_API_KEY: str = ""
     # Explicitly provisioned Post Creator key; no fallback to other AI projects.
     POST_CREATOR_OPENAI_API_KEY: str = ""
+    # Meta image pilot: disabled and zero budget unless explicitly configured.
+    META_MODEL_API_KEY: str = ""
+    META_IMAGE_ENABLED: bool = False
+    META_IMAGE_TEST_OWNERS: str = ""
+    META_IMAGE_PILOT_LIMIT: int = 0
     POST_CREATOR_AI_ENABLED: bool = True
     POST_CREATOR_AI_IMAGE_ENABLED: bool = True
     POST_CREATOR_AI_TEXT_MODEL: str = "gpt-6.1-terra"

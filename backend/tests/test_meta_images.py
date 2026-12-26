@@ -1,0 +1,63 @@
+import base64
+import io
+import json
+from types import SimpleNamespace
+from uuid import uuid4
+
+import httpx
+import pytest
+from fastapi import HTTPException
+from PIL import Image
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from app.routers import meta_images as m
+
+def sample():
+    out=io.BytesIO()
+    Image.new("RGB",(64,64),"navy").save(out,format="PNG")
+    return base64.b64encode(out.getvalue()).decode()
+
+def test_reference_validation():
+    url="data:image/png;base64,"+sample()
+    assert m.checked_image(url)==(url,64,64)
+    with pytest.raises(ValueError): m.checked_image("https://example.com/logo.png")
+    with pytest.raises(ValueError): m.checked_image(url.replace("image/png","image/jpeg"))
+
+@pytest.mark.asyncio
+async def test_gate_provider_and_atomic_allowance(tmp_path,monkeypatch):
+    engine=create_async_engine("sqlite+aiosqlite:///"+str(tmp_path/"meta.db"))
+    async with engine.begin() as conn:
+        await conn.run_sync(m.PostCreatorQuota.__table__.create)
+    sessions=async_sessionmaker(engine,expire_on_commit=False)
+    owner=SimpleNamespace(id=1,username="ayub",role="admin")
+    other=SimpleNamespace(id=2,username="other",role="editor")
+    for k,v in {"META_IMAGE_ENABLED":True,"META_MODEL_API_KEY":"mock-only","META_IMAGE_TEST_OWNERS":"ayub","META_IMAGE_PILOT_LIMIT":5}.items():
+        monkeypatch.setattr(m.settings,k,v)
+    requests=[]
+    actual=httpx.AsyncClient
+    def handler(req):
+        requests.append(req)
+        body=json.loads(req.content)
+        assert body["model"]==m.MODEL
+        assert body["size"]=="1080x1350"
+        assert len(body["safety_identifier"])==64
+        assert req.headers["Authorization"]=="Bearer mock-only"
+        return httpx.Response(200,json={"data":[{"b64_json":sample()} for _ in range(body["n"])]})
+    monkeypatch.setattr(m.httpx,"AsyncClient",lambda **kw: actual(transport=httpx.MockTransport(handler),**kw))
+    body=m.Generation(request_id=uuid4(),target="post",prompt="An approved packaging campaign",size="1080x1350",count=4,approved=True)
+    async with sessions() as db:
+        with pytest.raises(HTTPException,match="disabled"):
+            await m.generate(body,other,db)
+        assert not requests
+        result=await m.generate(body,owner,db)
+        assert len(result["images"])==4 and requests[-1].url.path.endswith("generations")
+        with pytest.raises(HTTPException) as exc:
+            await m.generate(body,owner,db)
+        assert exc.value.status_code==429 and len(requests)==1
+        slide=m.Generation(request_id=uuid4(),target="carousel",prompt="Create the next slide using the cover",size="1080x1350",references=["data:image/png;base64,"+sample()],approved=True)
+        await m.generate(slide,owner,db)
+        assert requests[-1].url.path.endswith("edits")
+        assert (await m.status(owner,db))["remaining"]==0
+        with pytest.raises(HTTPException) as exc:
+            await m.generate(slide.model_copy(update={"request_id":uuid4()}),owner,db)
+        assert exc.value.status_code==429 and len(requests)==2
+    await engine.dispose()

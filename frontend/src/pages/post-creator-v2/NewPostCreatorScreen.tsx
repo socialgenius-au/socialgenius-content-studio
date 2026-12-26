@@ -1,5 +1,5 @@
 import { scopedSessionKey } from '../../api/saasContext'
-import ExternalCreativeWorkflow from '../../components/common-design/ExternalCreativeWorkflow'
+import ExternalCreativeWorkflow, {type ExternalCreativeSeed} from '../../components/common-design/ExternalCreativeWorkflow'
 import { videoStudioDraftsApi } from '../../api/client'
 import {independentCopy} from './directorFinalisation'
 import { useCallback, useEffect, useRef, useState, type ReactNode, type SetStateAction } from 'react'
@@ -416,13 +416,15 @@ export default function NewPostCreatorScreen({ server, storage, brandStore, libr
   const [loading, setLoading] = useState(true)
   const [projects, setProjects] = useState(false)
   const [external,setExternal]=useState(false)
+  const [externalSeed,setExternalSeed]=useState<ExternalCreativeSeed|undefined>()
+  const closeExternal=()=>{setExternal(false);setExternalSeed(undefined)}
   const [wizardOwner,setWizardOwner]=useState<number|null>(null)
   const startWizard=()=>{if(user){setProjects(false);setWizardOwner(user.id)}}
   const [director, setDirector] = useState<{ owner: number; context: DirectorContext; linked?: (id:string)=>Promise<void> } | null>(null)
   const [directorSession, setDirectorSession] = useState<{ owner: number; value: DirectorSession } | null>(null)
   const [directorPreview, setDirectorPreview] = useState<PostDocument | null>(null)
   useEffect(() => {
-    setDirector(null); setDirectorSession(null); setDirectorPreview(null);setExternal(false);setWizardOwner(null)
+    setDirector(null); setDirectorSession(null); setDirectorPreview(null);closeExternal();setWizardOwner(null)
   }, [user?.id])
   const ownerRef=useRef(user?.id);ownerRef.current=user?.id
   const createLock=useRef(false)
@@ -512,6 +514,7 @@ export default function NewPostCreatorScreen({ server, storage, brandStore, libr
     {wizardOwner!==null&&wizardOwner===user?.id&&<GuidedPostWizard key={wizardOwner} brandStore={brandStore}
       onClose={()=>setWizardOwner(null)} onProjects={()=>{setWizardOwner(null);setProjects(true)}}
       onBlank={async()=>{await create();setWizardOwner(null)}}
+      onMeta={seed=>{if(ownerRef.current!==wizardOwner)return;setExternalSeed(seed);setWizardOwner(null);setExternal(true)}}
       onCreate={async(doc,theme)=>{
         if(createLock.current||ownerRef.current!==wizardOwner)throw Error('Account or creation state changed.')
         createLock.current=true
@@ -523,7 +526,7 @@ export default function NewPostCreatorScreen({ server, storage, brandStore, libr
           open(created);setWizardOwner(null)
         }finally{createLock.current=false}
       }}/>}
-    {external&&<PostDialog title="External creative production" className="sg-aicd-dialog" onClose={()=>setExternal(false)}><ExternalCreativeWorkflow target="post" server={server} brandStore={brandStore} onClose={()=>setExternal(false)} onCreated={c=>{open(c);setExternal(false)}}/></PostDialog>}
+    {external&&<PostDialog title="External creative production" className="sg-aicd-dialog" onClose={closeExternal}><ExternalCreativeWorkflow target="post" initial={externalSeed} server={server} brandStore={brandStore} onClose={closeExternal} onCreated={c=>{open(c);closeExternal()}}/></PostDialog>}
     {director && director.owner === user?.id && <>
       <PostDialog title="AI Creative Director" className="sg-aicd-dialog" onClose={() => { setDirectorPreview(null); setDirector(null) }}>
         <ArtisticStyleSelection brandStore={brandStore} session={directorSession?.owner === user.id ? directorSession.value : emptyDirectorSession(director.context)} setSession={updateDirectorSession} onPreview={setDirectorPreview} onCreate={async doc=>{

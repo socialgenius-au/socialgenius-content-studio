@@ -22,7 +22,7 @@ from app.services.media_access import MediaAuthMiddleware
 from app.startup_security import CORS_ENV_VAR, build_allowed_origins, check_secret_key, plan_seed_users
 from app.routers import auth, auth_recovery, upload, plan, jobs, transcribe, process, publish, canva, scrape, pixabay, brands, generate, ws, assets, templates, video_studio_drafts, video_export, reference_videos, ai_usage, media, learning, carousels, brand_kits, carousel_templates, creative_collections, carousel_video, library_items
 
-from app.routers import virtual_assets, post_creator_ai, saas
+from app.routers import virtual_assets, post_creator_ai, saas, meta_images
 
 # Import all models so Base.metadata is fully populated before create_all
 from app.models import (  # noqa: F401
@@ -164,6 +164,7 @@ app.include_router(scrape.router,     prefix="/scrape",     tags=["scrape"])
 app.include_router(pixabay.router,    prefix="/pixabay",    tags=["pixabay"])
 app.include_router(brands.router,     prefix="/brands",     tags=["brands"])
 app.include_router(generate.router,   prefix="/generate",   tags=["generate"])
+app.include_router(meta_images.router, prefix="/generate/meta-images", tags=["meta-images"])
 app.include_router(post_creator_ai.router, prefix="/generate/post-creator", tags=["post-creator-ai"])
 app.include_router(assets.router,     prefix="/assets",     tags=["assets"])
 app.include_router(ai_usage.router,   prefix="/ai",         tags=["ai-usage"])

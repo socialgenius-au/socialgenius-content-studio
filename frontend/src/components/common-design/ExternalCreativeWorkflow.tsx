@@ -21,6 +21,7 @@ import { FIELDS, blankCreativeBrief, brandBrief, briefText, publicBrandSummary, 
 import type { Asset } from '../../types'
 import UniversalLivePreview from './UniversalLivePreview'
 import StaticMaskRefiner from './StaticMaskRefiner'
+import MetaImagePanel from './MetaImagePanel'
 import { approvedBriefLayouts, blockingCompositionIssues, canvasWhite, compareArtworkUrls, cropForeground, hexOrWhite, nativeBackground, nativeBackgroundPhoto, recomposeSeparated, recommendedText, reviewedTextLayouts, type ArtworkMatch, type BackgroundChoice, type RasterPlacement, type SeparatedLayer } from '../../lib/creative/staticLayerTools'
 import { contrastRatio } from '../../lib/carousel/brandKit'
 import { updateElement, type ElementPatch } from '../../lib/carousel/ops'
@@ -34,9 +35,10 @@ const box='rounded-xl border border-border bg-card p-4 space-y-3'
 const MAX_BYTES=20*1024*1024
 const MAX_BATCH=8
 type LocalImage={file:File;url:string;width:number;height:number;svgWarnings?:string[]}
-type Item=LocalImage & {id:string;selected:boolean;mode:'quick'|'intelligent';analysis?:StaticAnalysis;chosen:number[];texts:Record<number,string>;clean?:LocalImage;foreground:boolean;background:string;json:string;logo?:ImportPage['logo'];restored?:LocalImage;candidate?:LocalImage;pairMatch?:ArtworkMatch;pairChoice?:'match'|'recompose';allowComplex:boolean;merge:boolean;useBrief:boolean;split:boolean;maskReviewed:boolean;method:'auto'|'flat'|'complex';tolerance:number;raster:RasterPlacement;bgKind:BackgroundChoice['kind'];bgSecond:string;bgOpacity:number;bgPhoto?:LocalImage;logoConfirmed:boolean;contrast:boolean}
+type Item=LocalImage & {provider?:'meta';id:string;selected:boolean;mode:'quick'|'intelligent';analysis?:StaticAnalysis;chosen:number[];texts:Record<number,string>;clean?:LocalImage;foreground:boolean;background:string;json:string;logo?:ImportPage['logo'];restored?:LocalImage;candidate?:LocalImage;pairMatch?:ArtworkMatch;pairChoice?:'match'|'recompose';allowComplex:boolean;merge:boolean;useBrief:boolean;split:boolean;maskReviewed:boolean;method:'auto'|'flat'|'complex';tolerance:number;raster:RasterPlacement;bgKind:BackgroundChoice['kind'];bgSecond:string;bgOpacity:number;bgPhoto?:LocalImage;logoConfirmed:boolean;contrast:boolean}
 type Review={doc:PostDocument; files:Map<string,File>; variants:{name:string;page:PostPage}[][]; selected:number[];originalUrls:string[]}
-type Props={target:CreativeTarget;server?:CarouselServer;brandStore?:BrandKitStore;onCreated?:(c:ServerCarousel)=>void;onClose?:()=>void}
+export type ExternalCreativeSeed={kitId:number;brief:Partial<CreativeBrief>;logoAssetId?:number|null;caption?:string}
+type Props={target:CreativeTarget;initial?:ExternalCreativeSeed;server?:CarouselServer;brandStore?:BrandKitStore;onCreated?:(c:ServerCarousel)=>void;onClose?:()=>void}
 function errorText(e:unknown){const d=(e as {response?:{data?:{detail?:unknown}}})?.response?.data?.detail;return typeof d==='string'?d:e instanceof Error?e.message:'Operation failed. Please retry.'}
 const localSource=(url:string):ImageSource=>({kind:'asset',url})
 async function loadLocal(file:File, makeUrl:(b:Blob)=>string):Promise<LocalImage>{
@@ -81,7 +83,7 @@ export default function ExternalCreativeWorkflow(props:Props){
  if(!user)return null
  return <CreativeSession key={user.id+':'+props.target} {...props} owner={user.id}/>
 }
-function CreativeSession({target,server:serverProp,brandStore:storeProp,onCreated,onClose,owner}:Props&{owner:number}){
+function CreativeSession({target,initial,server:serverProp,brandStore:storeProp,onCreated,onClose,owner}:Props&{owner:number}){
  const server=useMemo(()=>serverProp??createHttpCarouselServer(carouselsApi),[serverProp])
  const brandStore=useMemo(()=>storeProp??createHttpBrandKitStore(brandKitsApi),[storeProp])
  const [kits,setKits]=useState<BrandKitSummary[]>([]),[kit,setKit]=useState<BrandKit|null>(null),[kitId,setKitId]=useState('')
@@ -110,22 +112,25 @@ function CreativeSession({target,server:serverProp,brandStore:storeProp,onCreate
  const entry=topics.find(e=>e.id===entryId)
  const brandTokens=useMemo(()=>kit?kitTokens(kit.kit,themeById('forest')):undefined,[kit])
  useEffect(()=>{
-  if(!kit||!strategy||pathway!=='direct'||entryId)return
+  if(!kit||!strategy||pathway!=='direct'||entryId||initial)return
   const version=strategy.versions.filter(v=>v.brandKitId===kit.id).slice(-1)[0]
   if(version)setBrief(old=>{const enriched=brandBrief(target,kit,version);return {...old,...Object.fromEntries(FIELDS.flatMap(([k])=>!old[k].trim()&&enriched[k]?[ [k,enriched[k]] ]:[]))}})
  },[kit,strategy,pathway,entryId,target])
  const resetReview=()=>{for(const u of reviewUrls.current){URL.revokeObjectURL(u);urls.current.delete(u)}reviewUrls.current.clear();setReview(null);setApproved(false);setPending(null);setCreated(null);setPreviewPage(0);setPreviewElement('');setActionErrors(e=>({...e,review:'',save:''}))}
  const updateBrief=(patch:Partial<CreativeBrief>)=>{setBrief(b=>({...b,...patch}));setPrompt('');setShare(false);resetReview()}
- const changeKit=async(id:string)=>{
+ const changeKit=async(id:string,seed?:ExternalCreativeSeed)=>{
   const request=++kitRequest.current
   for(const url of urls.current)URL.revokeObjectURL(url);urls.current.clear();uploaded.current.clear();setLivePreview(null)
   setKitId(id);setKit(null);setEntryId('');setPathway('direct');setAssetIds([]);setItems([]);setRights(false);setPrompt('');setShare(false);setSuggestion('');setAiOptions([]);setBrief(blankCreativeBrief(target));resetReview()
   if(!id)return
   try{const loaded=await brandStore.get(Number(id));checkOwner();if(request!==kitRequest.current)return
    const version=strategy?.versions.filter(v=>v.brandKitId===loaded.id).slice(-1)[0]
-   setKit(loaded);setAssetIds(loaded.kit.logos[0]?[loaded.kit.logos[0].asset_id]:[]);setBrief(brandBrief(target,loaded,version));void loadKitFonts(loaded.kit,withMediaToken)
+   setKit(loaded);setAssetIds(seed?seed.logoAssetId&&loaded.kit.logos.some(l=>l.asset_id===seed.logoAssetId)?[seed.logoAssetId]:[]:loaded.kit.logos[0]?[loaded.kit.logos[0].asset_id]:[]);setBrief({...brandBrief(target,loaded,version),...seed?.brief,target});void loadKitFonts(loaded.kit,withMediaToken)
   }catch(e){if(alive.current&&request===kitRequest.current)setNotice(errorText(e))}
  }
+ // A wizard seed is used once (the owner-keyed session remounts on account changes).
+ const initialLoaded=useRef(false)
+ useEffect(()=>{if(initial&&!initialLoaded.current){initialLoaded.current=true;void changeKit(String(initial.kitId),initial)}},[initial])
  const chooseTopic=(id:string)=>{
   if(!kit)return
   const topic=topics.find(t=>t.id===id),v=strategy?.versions.find(s=>s.version===topic?.version)??strategy?.versions.filter(s=>s.brandKitId===kit.id).slice(-1)[0]
@@ -145,6 +150,18 @@ function CreativeSession({target,server:serverProp,brandStore:storeProp,onCreate
   if(!extension)throw Error('Unsupported brand image type.')
   return {name:label.replace(/[^a-z0-9_-]/gi,'-').slice(0,60)+'.'+extension,data:new Uint8Array(await blob.arrayBuffer()),mime:blob.type}
  }
+ const loadMetaReferences=async()=>{
+  const refs:string[]=[]
+  for(const a of selectedAssets){
+   const downloaded=await downloadAsset(a.asset_id,a.label)
+   let f=new File([new Uint8Array(downloaded.data)],downloaded.name,{type:downloaded.mime})
+   if(f.type==='image/svg+xml')f=(await svgFileToPng(f)).file
+   if(!['image/png','image/jpeg','image/webp'].includes(f.type)||f.size>8*1024*1024)throw Error('Meta references must be PNG, JPEG or WebP under 8 MB (SVG is converted).')
+   const data=await new Promise<string>((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result));r.onerror=()=>reject(Error('Unable to read reference.'));r.readAsDataURL(f)})
+   checkOwner();refs.push(data)
+  }
+  return refs
+ }
  const pack=async(includePrompt:boolean)=>{
   if(!kit||!share||(includePrompt&&!prompt.trim()))throw Error('Review the external sharing approval and prompt first.')
   const entries:ZipEntry[]=includePrompt?[{name:'creative-brief.txt',data:enc.encode(briefText(brief))},{name:'meta-ai-prompt.txt',data:enc.encode(prompt)},{name:'brand-identity.txt',data:enc.encode(publicBrandSummary(kit))}]:[]
@@ -160,11 +177,11 @@ function CreativeSession({target,server:serverProp,brandStore:storeProp,onCreate
  const changeItem=(id:string,patch:Partial<Item>)=>{setItems(old=>old.map(i=>i.id===id?{...i,...patch}:i));resetReview()}
  const invalidateLayers=(id:string,patch:Partial<Item>)=>{changeItem(id,{restored:undefined,candidate:undefined,foreground:false,maskReviewed:false,...patch});setMaskItem('')}
  const preparedFile=async(blob:Blob,name:string)=>loadLocal(new File([blob],name,{type:'image/png'}),makeUrl)
- const uploadLocal=async(files:File[])=>{
+ const uploadLocal=async(files:File[],provider?:'meta')=>{
   if(!kit)throw Error('Select a Brand Kit first.')
   if(files.length+items.length>MAX_BATCH||[...items.map(i=>i.file),...files].reduce((n,f)=>n+f.size,0)>60*1024*1024)throw Error('Choose at most eight images and 60 MB total per batch.')
   const added:Item[]=[]
-  for(const file of files){const img=await loadLocal(file,makeUrl);added.push({...img,id:crypto.randomUUID(),selected:target==='carousel'||(!items.length&&!added.length),mode:'quick',chosen:[],texts:{},foreground:false,background:kit.kit.colors.background||canvasWhite,json:'',allowComplex:false,merge:true,useBrief:false,split:false,maskReviewed:false,method:'auto',tolerance:24,raster:'extend',bgKind:'solid',bgSecond:kit.kit.colors.secondary||canvasWhite,bgOpacity:1,logoConfirmed:false,contrast:true})}
+  for(const file of files){const img=await loadLocal(file,makeUrl);added.push({...img,provider,id:crypto.randomUUID(),selected:target==='carousel'||(!items.length&&!added.length),mode:'quick',chosen:[],texts:{},foreground:false,background:kit.kit.colors.background||canvasWhite,json:'',allowComplex:false,merge:true,useBrief:false,split:false,maskReviewed:false,method:'auto',tolerance:24,raster:'extend',bgKind:'solid',bgSecond:kit.kit.colors.secondary||canvasWhite,bgOpacity:1,logoConfirmed:false,contrast:true})}
   setItems(v=>[...v,...added]);resetReview();setRights(false);setNotice('Images loaded locally. Only chosen, approved artwork will be uploaded.')
  }
  const doAnalysis=async(item:Item)=>{
@@ -277,8 +294,9 @@ function CreativeSession({target,server:serverProp,brandStore:storeProp,onCreate
    if(differentRatio&&independent&&choices.length<4&&!pairMismatch&&!choices.some(c=>JSON.stringify(c.page)===JSON.stringify(fitted)))choices.push({name:'Preserve original layout (fit)',page:fitted})
    pages.push(best.page);variants.push(choices)
   }
-  const doc=buildExternalDocument(brief,kit,pages,entry)
-  const errors=validatePostDocument(doc)
+  const importedDoc=buildExternalDocument(brief,kit,pages,entry,chosen.every(i=>i.provider==='meta')?'Meta Muse Image API':chosen.some(i=>i.provider==='meta')?'Mixed Meta and manual external creative':'manual external creative')
+  const doc=initial?.caption?{...importedDoc,context:{...importedDoc.context,message:{...importedDoc.context.message,socialCaption:initial.caption}}}:importedDoc
+ const errors=validatePostDocument(doc)
   if(!errors.ok)throw Error(errors.errors.slice(0,3).join('; '))
   setApproved(false);setPending(null);setPreviewPage(0);setPreviewElement('');setReview({doc,files,variants,selected:pages.map(()=>0),originalUrls:chosen.map(i=>i.url)})
   setNotice('Review and try the editable layers below. Only the selected master will be saved. Raster interiors are not independently editable.')
@@ -331,7 +349,7 @@ function CreativeSession({target,server:serverProp,brandStore:storeProp,onCreate
  const allCore=FIELDS.filter(([k])=>coreFields.has(k)),advanced=FIELDS.filter(([k])=>!coreFields.has(k))
  const field=([key,name]:typeof FIELDS[number])=><label key={key} className={label}>{name}<textarea rows={key==='copy'||key==='instructions'?3:1} maxLength={4000} className={input} value={brief[key]} onChange={e=>updateBrief({[key]:e.target.value})}/></label>
  return <BrandTokensContext.Provider value={brandTokens??{}}><div className="max-w-6xl mx-auto p-4 space-y-4 text-foreground">
-  <header className="flex flex-wrap justify-between items-center gap-2"><div><h1 className="text-2xl font-semibold">Import External AI Creative</h1><p className="text-sm text-muted-foreground">Prepare the brief, work manually in WhatsApp Meta AI, then review and edit in Content Studio.</p></div>{onClose?<button className={btn} disabled={busy} onClick={onClose}>Close</button>:<a className={btn} href={target==='carousel'?'/carousel-creator':target==='reel'?'/reel-creator':'/post-creator-v2'}>Return to {target==='reel'?'Reel':target==='carousel'?'Carousel':'Post'} Creator</a>}</header>
+  <header className="flex flex-wrap justify-between items-center gap-2"><div><h1 className="text-2xl font-semibold">Import External AI Creative</h1><p className="text-sm text-muted-foreground">Prepare the brief, generate via the approved Meta API pilot or transfer manually, then review and edit in Content Studio.</p></div>{onClose?<button className={btn} disabled={busy} onClick={onClose}>Close</button>:<a className={btn} href={target==='carousel'?'/carousel-creator':target==='reel'?'/reel-creator':'/post-creator-v2'}>Return to {target==='reel'?'Reel':target==='carousel'?'Carousel':'Post'} Creator</a>}</header>
   {notice&&<p className="rounded border border-border p-3 text-sm" role="status">{notice}</p>}
   <fieldset disabled={busy||!!pending||!!created} className="space-y-4 min-w-0">
    <section className={box}><h2 className="font-semibold">1. Brand and creative brief</h2>
@@ -371,7 +389,8 @@ function CreativeSession({target,server:serverProp,brandStore:storeProp,onCreate
     {quota&&<p className="text-xs">Existing Gemini quota status retrieved. Provider endpoint enforces configured limits.</p>}
     {aiOptions.length>0&&<div className="space-y-2"><p className="text-sm font-medium">Choose a suggested direction to review</p>{aiOptions.map((o,i)=><button className={btn} key={i} onClick={()=>setSuggestion(o.text)}>{o.label}: {o.reason}</button>)}<button className={btn} onClick={()=>{setAiOptions([]);setSuggestion('')}}>Discard suggestions</button></div>}
     {suggestion&&<div className="space-y-2"><label className={label}>Gemini suggestions (not applied)<textarea className={input} rows={5} value={suggestion} onChange={e=>setSuggestion(e.target.value)}/></label><button className={btn} onClick={()=>{setPrompt(p=>p+'\n\nReviewed refinement direction:\n'+suggestion);setShare(false);setSuggestion('');setAiOptions([])}}>Append reviewed suggestions</button><button className={btn} onClick={()=>setSuggestion('')}>Discard</button></div>}
-    <p className="text-sm">Open WhatsApp Meta AI manually, paste the copied prompt and attach only approved assets. Review the result, download the chosen images, and import below. No Meta AI automation or ChatGPT subscription API is used.</p>
+    {target!=='reel'&&<><MetaImagePanel key={kitId+'|'+brief.format+'|'+prompt+'|'+assetIds.join(',')} target={target} prompt={prompt} format={brief.format} share={share&&!!kit&&mode==='complete'&&(target==='carousel'||!!brief.headline.trim())&&!(entry?.projectId||entry?.carouselProjectId)} busy={busy} referenceCount={selectedAssets.length} loadReferences={loadMetaReferences} run={run} onImport={files=>uploadLocal(files,'meta')}/>{actionError('meta')}{mode!=='complete'&&<p className="text-xs">Select Complete creative for the API pilot; choose the number of alternatives in its cards.</p>}</>}
+    <p className="text-sm">For manual transfer, open WhatsApp Meta AI manually, paste the copied prompt and attach only approved assets. Review the result, download the chosen images, and import below. The manual route does not automate WhatsApp or use a ChatGPT subscription API.</p>
    </section>
    <section className={box}><h2 className="font-semibold">3. Select imported artwork</h2>
     <label className={label}>External creatives (PNG, JPEG, WebP, SVG → PNG)<input className={input} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg" multiple disabled={!kit} onChange={e=>{const files=Array.from(e.target.files??[]);e.target.value='';if(files.length)void run(()=>uploadLocal(files),'upload')}}/></label>
