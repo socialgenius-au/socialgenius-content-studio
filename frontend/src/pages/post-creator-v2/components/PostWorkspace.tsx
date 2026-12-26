@@ -1,3 +1,4 @@
+import { GUIDED_POST_NOTE } from '../guidedPost'
 import { parseCreativeLayout, nativeText } from '../../../lib/creative/externalCreative'
 import {analyseComposition} from '../../../lib/carousel/compositionAnalysis'
 import {recommendAdaptiveContrast} from '../../../lib/carousel/composition'
@@ -534,13 +535,14 @@ export default function PostWorkspace({ onProjects, onLivePreview, templateRevis
   const [filterOpen, setFilterOpen] = useState(true)
   const [mobilePanel, setMobilePanel] = useState<'library' | 'properties' | null>(null)
   const [focus, setFocus] = useState(false)
-  const [leftOpen,setLeftOpen] = useState(true)
+  const [simple,setSimple]=useState(doc.provenance.note===GUIDED_POST_NOTE)
+  const [leftOpen,setLeftOpen] = useState(doc.provenance.note!==GUIDED_POST_NOTE)
   const [libraryWidth,setLibraryWidth] = useState<number|null>(null)
   const automaticPanelWidth=()=>Math.max(140,Math.round((typeof window==='undefined'?1440:window.innerWidth)*.2-69))
   const workspaceRef=useRef<HTMLDivElement>(null)
   const clampLibraryWidth=(w:number)=>Math.max(200,Math.min(720,Math.max(200,(workspaceRef.current?.clientWidth??1200)-440),w))
 
-  const [rightOpen,setRightOpen] = useState(true)
+  const [rightOpen,setRightOpen] = useState(doc.provenance.note!==GUIDED_POST_NOTE)
   const [layersOpen,setLayersOpen]=useState(false)
   const propertyScroll=useRef<HTMLDivElement>(null)
   const [slideSelected,setSlideSelected]=useState(true)
@@ -562,7 +564,7 @@ export default function PostWorkspace({ onProjects, onLivePreview, templateRevis
   const [zoom, setZoom] = useState(62)
   const [inspectorTab, setInspectorTab] = useState<typeof propertyTabs[number]>('Edit')
   const [panel, setPanel] = useState<ImagePanel>('image')
-  useEffect(()=>{if(state.selectedIds.length){setSlideSelected(false);setRightOpen(true);setInspectorTab('Edit');setPanel('image')}},[state.selectedIds.join(',')])
+  useEffect(()=>{if(state.selectedIds.length){setSlideSelected(false);setRightOpen(true);if(simple)setLeftOpen(false);setInspectorTab('Edit');setPanel('image')}},[state.selectedIds.join(',')])
   const [backgroundMenu, setBackgroundMenu] = useState(false)
   const [backgroundBusy, setBackgroundBusy] = useState(false)
   const [notice, setNotice] = useState('')
@@ -745,11 +747,12 @@ export default function PostWorkspace({ onProjects, onLivePreview, templateRevis
     {guided&&<GuidedCreative doc={doc} page={page} onClose={()=>{setGuided(false);setTool('Design')}} onApply={p=>dispatch({type:'commitDoc',doc:touch({...doc,pages:doc.pages.map(old=>old.id===page.id?{...p,id:page.id}:old)}),activeSlideId:page.id,selectIds:[]})}/>}
     <div ref={workspaceRef} className={'sg-post-workspace sg-post-vertical-workspace' + (focus ? ' sg-post-focus' : '')} style={{'--sg-library-width':leftOpen&&!focus?(libraryWidth===null?'calc(20vw - 69px)':libraryWidth+'px'):'0px','--sg-properties-width':rightOpen&&!focus?(rightWidth===null?'calc(20vw - 69px)':rightWidth+'px'):'0px'} as CSSProperties} data-mobile-panel={mobilePanel ?? ''} data-testid="pcv2-workspace">
       <nav className="sg-post-rail" aria-label="Design tools">
-        {tools.map(({ label, Icon }) => <button key={label} type="button" title={label} aria-label={label} aria-pressed={tool === label} onClick={() => {
+        {(simple?tools.filter(t=>['Design','Elements','Text','Media','Uploads','Projects'].includes(t.label)):tools).map(({ label, Icon }) => <button key={label} type="button" title={label} aria-label={label} aria-pressed={tool === label} onClick={() => {
           if (label === 'AI Tools') { setGuided(true); return }
           if (label === 'Projects' && onProjects) { onProjects(); return }
           setTool(label)
           setLeftOpen(true)
+          if(simple)setRightOpen(false)
           setMobilePanel(mobilePanel === 'library' && tool === label ? null : 'library')
         }}><Icon size={24}/><span>{label}</span></button>)}
       </nav>
@@ -825,23 +828,24 @@ export default function PostWorkspace({ onProjects, onLivePreview, templateRevis
       </main>
       <nav className="sg-post-toolbar sg-post-tool-rail" aria-label="Canvas tools">
         <RailButton label="Change text" onClick={()=>setShowTextRoles(true)}><PencilLine size={20}/></RailButton>
-        <CommonDesignToolbar active={creative} onChange={setCreative} iconOnly/>
+        <RailButton label={simple?"Show all editing tools":"Simplify editing tools"} aria-pressed={!simple} onClick={()=>{setSimple(v=>!v);if(!simple){setLeftOpen(false);setRightOpen(false);setMobilePanel(null);setCreative(null)}}}><SlidersHorizontal size={20}/></RailButton>
+        {simple?<RailButton label="Colours" aria-pressed={creative==='colour'} onClick={()=>setCreative(v=>v==='colour'?null:'colour')}><span style={{width:20,height:20,borderRadius:"50%",background:"conic-gradient(#e3bd62,#e6f0b2,#72ae9e,#7594d9,#bc82be,#e3bd62)"}}/></RailButton>:<CommonDesignToolbar active={creative} onChange={setCreative} iconOnly/>}
         <RailButton label="Library" aria-pressed={leftOpen} onClick={()=>{setFocus(false);if(window.innerWidth<=1200){setLeftOpen(true);setMobilePanel(v=>v==='library'?null:'library')}else setLeftOpen(v=>!v)}}><PanelLeft size={20}/></RailButton>
         <RailButton label="Properties" aria-pressed={rightOpen} onClick={()=>{setFocus(false);if(window.innerWidth<=1200){setRightOpen(true);setMobilePanel(v=>v==='properties'?null:'properties')}else setRightOpen(v=>!v)}}><PanelRight size={20}/></RailButton>
         <RailButton label="Selection Pane" onClick={()=>{setLayersOpen(true);setFocus(false);showProperties('Edit');requestAnimationFrame(()=>propertyScroll.current?.scrollTo({top:0}))}}><Layers size={20}/></RailButton>
         <RailButton label="Slide Properties" onClick={()=>{setFocus(false);selectSlideProperties()}}><Square size={20}/></RailButton>
         {onLivePreview&&<RailButton label="Live preview" onClick={onLivePreview}><Eye size={20}/></RailButton>}
-        <RailButton label="Platform adaptation" aria-pressed={previewOpen} onClick={()=>setPreviewOpen(v=>!v)}><MonitorSmartphone size={20}/></RailButton>
-        <RailButton label="Open media" onClick={()=>{setTool('Media');setLeftOpen(true);setMobilePanel('library')}}><ImagePlus size={20}/></RailButton>
-        <RailButton label="Edit image" disabled={!picture} onClick={()=>showProperties('Edit')}><Image size={20}/></RailButton>
+        {!simple&&<RailButton label="Platform adaptation" aria-pressed={previewOpen} onClick={()=>setPreviewOpen(v=>!v)}><MonitorSmartphone size={20}/></RailButton>}
+        {!simple&&<RailButton label="Open media" onClick={()=>{setTool('Media');setLeftOpen(true);setMobilePanel('library')}}><ImagePlus size={20}/></RailButton>}
+        {(!simple||picture)&&<><RailButton label="Edit image" disabled={!picture} onClick={()=>showProperties('Edit')}><Image size={20}/></RailButton>
         {picture&&<><RailButton label="Fit" disabled={picture.locked} aria-pressed={picture.fit==='contain'} onClick={()=>patchImage({fit:'contain'})}><ImageDown size={20}/></RailButton><RailButton label="Fill" disabled={picture.locked} aria-pressed={picture.fit==='cover'} onClick={()=>patchImage({fit:'cover'})}><Expand size={20}/></RailButton><RailButton label="Image positioning" onClick={()=>showProperties('Edit','image')}><Move size={20}/></RailButton></>}
         <RailButton label={backgroundBusy?'Removing background…':'Remove BG'} disabled={!picture||picture.locked||backgroundBusy||picture.source.kind!=='asset'} aria-expanded={backgroundMenu} onClick={()=>setBackgroundMenu(v=>!v)}><Eraser size={20}/></RailButton>
         {backgroundMenu&&picture&&<><RailButton label="Remove complex background" onClick={()=>void removeBackground('complex')}><Scissors size={20}/></RailButton><RailButton label="Remove flat-colour background" onClick={()=>void removeBackground('flat')}><Square size={20}/></RailButton></>}
         <RailButton label="Crop" disabled={!picture||picture.locked} onClick={()=>showProperties('Edit','crop')}><Crop size={20}/></RailButton>
-        <RailButton label="Flip" disabled={!picture||picture.locked} onClick={()=>picture&&patchImage({flipX:!picture.flipX})}><FlipHorizontal size={20}/></RailButton>
-        <RailButton label="Animate" onClick={()=>showProperties('Animate')}><CirclePlay size={20}/></RailButton>
-        <RailButton label="Position" onClick={()=>showProperties('Edit','position')}><Move size={20}/></RailButton>
-        <RailButton label={selected?.locked?'Unlock selected':'Lock selected'} disabled={!selected} onClick={()=>selected&&dispatch({type:'updateElement',id:selected.id,patch:{locked:!selected.locked}})}>{selected?.locked?<Unlock size={20}/>:<Lock size={20}/>}</RailButton>
+        <RailButton label="Flip" disabled={!picture||picture.locked} onClick={()=>picture&&patchImage({flipX:!picture.flipX})}><FlipHorizontal size={20}/></RailButton></>}
+        {!simple&&<RailButton label="Animate" onClick={()=>showProperties('Animate')}><CirclePlay size={20}/></RailButton>}
+        {(!simple||selected)&&<><RailButton label="Position" onClick={()=>showProperties('Edit','position')}><Move size={20}/></RailButton>
+        <RailButton label={selected?.locked?'Unlock selected':'Lock selected'} disabled={!selected} onClick={()=>selected&&dispatch({type:'updateElement',id:selected.id,patch:{locked:!selected.locked}})}>{selected?.locked?<Unlock size={20}/>:<Lock size={20}/>}</RailButton></>}
       </nav>
       <aside style={{display:rightOpen&&!focus?undefined:"none",position:"relative"}} className="sg-post-properties" aria-label="Properties"><div role="separator" aria-label="Resize properties" aria-orientation="vertical" aria-valuemin={140} aria-valuemax={720} aria-valuenow={rightWidth??automaticPanelWidth()} tabIndex={0} title="Drag to resize; double-click to reset" style={{position:'absolute',left:0,top:0,bottom:0,width:8,cursor:'col-resize',touchAction:'none',zIndex:20,background:'rgba(190,150,70,.25)'}} onDoubleClick={()=>setRightWidth(null)} onKeyDown={e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();setRightWidth(w=>Math.max(140,Math.min(720,(w??automaticPanelWidth())+(e.key==='ArrowLeft'?24:-24))))}}} onPointerDown={e=>{e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId)}} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId)){const right=e.currentTarget.parentElement?.getBoundingClientRect().right??e.clientX;setRightWidth(Math.max(220,Math.min(720,right-e.clientX)))}}} onPointerUp={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId)}}/>
         <div className="sg-post-property-tabs">{propertyTabs.map(tab => <button type="button" key={tab} aria-pressed={inspectorTab === tab} onClick={() => showProperties(tab, tab === 'Effects' ? 'effects' : 'image')}>{tab}</button>)}<button type="button" className="sg-post-close-properties" aria-label="Close properties" onClick={() => {setMobilePanel(null);setRightOpen(false)}}><X size={18}/></button></div>
