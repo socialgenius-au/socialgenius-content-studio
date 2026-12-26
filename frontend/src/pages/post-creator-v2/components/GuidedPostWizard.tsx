@@ -47,7 +47,7 @@ export default function GuidedPostWizard({brandStore,onClose,onBlank,onProjects,
   const format=formats.find(f=>f.formatKey===formatKey)??formats.find(f=>f.formatKey===defaultFormatKeyFor(platform,'image'))??formats[0]??WIZARD_FORMATS[0]
   const platforms=Array.from(new Map(WIZARD_FORMATS.map(f=>[f.platformKey,f.platformLabel])))
   useEffect(()=>{dialog.current?.showModal();return()=>{dialog.current?.close()}},[])
-  useEffect(()=>{main.current?.scrollTo({top:0});main.current?.focus()},[step])
+  useEffect(()=>{main.current?.focus({preventScroll:true});main.current?.scrollTo({top:0,behavior:"auto"})},[step])
   useEffect(()=>{
     let active=true
     brandStore.list().then(list=>{if(active)setKits(list)}).catch(()=>{if(active)setKitError('Brand Kits could not be loaded. Reopen the wizard to retry, or continue without a kit.')})
