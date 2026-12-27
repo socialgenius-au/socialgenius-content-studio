@@ -26,6 +26,7 @@ import './ExternalCreativeWorkflow.css'
 import { approvedBriefLayouts, blockingCompositionIssues, canvasWhite, compareArtworkUrls, cropForeground, hexOrWhite, nativeBackground, nativeBackgroundPhoto, recomposeSeparated, recommendedText, reviewedTextLayouts, type ArtworkMatch, type BackgroundChoice, type RasterPlacement, type SeparatedLayer } from '../../lib/creative/staticLayerTools'
 import { contrastRatio } from '../../lib/carousel/brandKit'
 import { updateElement, type ElementPatch } from '../../lib/carousel/ops'
+import { buildStructuredPage } from '../../lib/creative/structuredPackage'
 
 const enc = new TextEncoder()
 const input='w-full rounded border border-border bg-background p-2 text-sm'
@@ -37,7 +38,7 @@ const MAX_BYTES=20*1024*1024
 const MAX_BATCH=8
 type LocalImage={file:File;url:string;width:number;height:number;svgWarnings?:string[]}
 type Item=LocalImage & {provider?:'meta';id:string;selected:boolean;mode:'quick'|'intelligent';analysis?:StaticAnalysis;chosen:number[];texts:Record<number,string>;clean?:LocalImage;foreground:boolean;background:string;json:string;logo?:ImportPage['logo'];restored?:LocalImage;candidate?:LocalImage;pairMatch?:ArtworkMatch;pairChoice?:'match'|'recompose';allowComplex:boolean;merge:boolean;useBrief:boolean;split:boolean;maskReviewed:boolean;method:'auto'|'flat'|'complex';tolerance:number;raster:RasterPlacement;bgKind:BackgroundChoice['kind'];bgSecond:string;bgOpacity:number;bgPhoto?:LocalImage;logoConfirmed:boolean;contrast:boolean}
-type Review={doc:PostDocument; files:Map<string,File>; variants:{name:string;page:PostPage}[][]; selected:number[];originalUrls:string[]}
+type Review={doc:PostDocument; files:Map<string,File>; variants:{name:string;page:PostPage}[][]; selected:number[];originalUrls:string[];packageWarnings?:string[];packageAssets?:{name:string;url:string}[]}
 export type ExternalCreativeSeed={kitId:number;brief:Partial<CreativeBrief>;logoAssetId?:number|null;caption?:string}
 type Props={target:CreativeTarget;initial?:ExternalCreativeSeed;server?:CarouselServer;brandStore?:BrandKitStore;onCreated?:(c:ServerCarousel)=>void;onClose?:()=>void}
 function errorText(e:unknown){const d=(e as {response?:{data?:{detail?:unknown}}})?.response?.data?.detail;return typeof d==='string'?d:e instanceof Error?e.message:'Operation failed. Please retry.'}
@@ -93,6 +94,7 @@ function CreativeSession({target,initial,server:serverProp,brandStore:storeProp,
  const [brief,setBrief]=useState(()=>blankCreativeBrief(target))
  const [mode,setMode]=useState<PromptMode>('complete'),[prompt,setPrompt]=useState(''),[share,setShare]=useState(false)
  const [assetIds,setAssetIds]=useState<number[]>([]),[suggestion,setSuggestion]=useState(''),[quota,setQuota]=useState('')
+ const [packageJson,setPackageJson]=useState(''),[packageSvg,setPackageSvg]=useState(''),[packageFiles,setPackageFiles]=useState<File[]>([]),[packagePhoto,setPackagePhoto]=useState(false)
  const [items,setItems]=useState<Item[]>([]),[review,setReview]=useState<Review|null>(null),[livePreview,setLivePreview]=useState<PostDocument|null>(null)
  const [aiOptions,setAiOptions]=useState<{label:string;text:string;reason:string}[]>([])
  const [busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[rights,setRights]=useState(false),[approved,setApproved]=useState(false)
@@ -122,7 +124,7 @@ function CreativeSession({target,initial,server:serverProp,brandStore:storeProp,
  const changeKit=async(id:string,seed?:ExternalCreativeSeed)=>{
   const request=++kitRequest.current
   for(const url of urls.current)URL.revokeObjectURL(url);urls.current.clear();uploaded.current.clear();setLivePreview(null)
-  setKitId(id);setKit(null);setEntryId('');setPathway('direct');setAssetIds([]);setItems([]);setRights(false);setPrompt('');setShare(false);setSuggestion('');setAiOptions([]);setBrief(blankCreativeBrief(target));resetReview()
+  setKitId(id);setKit(null);setEntryId('');setPathway('direct');setAssetIds([]);setItems([]);setPackageFiles([]);setPackageJson('');setPackageSvg('');setPackagePhoto(false);setRights(false);setPrompt('');setShare(false);setSuggestion('');setAiOptions([]);setBrief(blankCreativeBrief(target));resetReview()
   if(!id)return
   try{const loaded=await brandStore.get(Number(id));checkOwner();if(request!==kitRequest.current)return
    const version=strategy?.versions.filter(v=>v.brandKitId===loaded.id).slice(-1)[0]
@@ -302,6 +304,36 @@ function CreativeSession({target,initial,server:serverProp,brandStore:storeProp,
   setApproved(false);setPending(null);setPreviewPage(0);setPreviewElement('');setReview({doc,files,variants,selected:pages.map(()=>0),originalUrls:chosen.map(i=>i.url)})
   setNotice('Review and try the editable layers below. Only the selected master will be saved. Raster interiors are not independently editable.')
  }
+ const previewPackage=async()=>{
+  if(!kit||target!=='post'||!rights)throw Error('Select the Brand Kit and confirm rights first.')
+  if(pathway==='calendar'&&!entry)throw Error('Select an approved Calendar topic.')
+  if(!packageJson.trim())throw Error('Paste the structured design JSON.')
+  if(packageFiles.length>20||packageFiles.reduce((n,f)=>n+f.size,0)>60*1024*1024)throw Error('Choose at most 20 assets and 60 MB in total.')
+  resetReview()
+  const tempUrl=(blob:Blob)=>{const url=makeUrl(blob);reviewUrls.current.add(url);return url}
+  const files=new Map<string,File>(),sources=new Map<string,ImageSource>()
+  for(const file of packageFiles){
+   if(sources.has(file.name))throw Error('Duplicate asset filename: '+file.name)
+   if(!/\.(png|jpe?g|webp)$/i.test(file.name)||!['image/png','image/jpeg','image/webp'].includes(file.type))throw Error('Package images must be PNG, JPEG or WebP: '+file.name)
+   const local=await loadLocal(file,tempUrl);checkOwner()
+   files.set(local.url,local.file);sources.set(file.name,localSource(local.url))
+  }
+  const {page,warnings}=await buildStructuredPage({
+   json:packageJson,svg:packageSvg,format:selectedFormat(brief),assets:sources,includePhotoBackground:packagePhoto,
+   rasterPath:async path=>{
+    const raster=await svgFileToPng(new File([path.svg],path.id+'.svg',{type:'image/svg+xml'}));checkOwner()
+    const url=tempUrl(raster.file);files.set(url,raster.file);return localSource(url)
+   }
+  })
+  checkOwner()
+  const reference=items.find(i=>i.selected)
+  const master=buildExternalDocument(brief,kit,[page],entry,'Structured creative package')
+  const doc={...master,context:{...master.context,...(initial?.caption?{message:{...master.context.message,socialCaption:initial.caption}}:{}),workflow:{...master.context.workflow,externalCreative:{brief,source:'Structured creative package',reconstruction:'independent native layers and isolated graphics',limitations:warnings}}}}
+  const result=validatePostDocument(doc)
+  if(!result.ok)throw Error(result.errors.slice(0,3).join('; '))
+  setReview({doc,files,variants:[[{name:'Imported structured layout',page}]],selected:[0],originalUrls:[reference?.url??''],packageWarnings:warnings,packageAssets:[...files].filter(([url])=>[...sources.values()].some(s=>s.kind==='asset'&&s.url===url)).map(([url,f])=>({name:f.name,url}))})
+  setNotice('Structured package ready. Review layout, image edges, and editable layers before saving. No image-generation request was made.')
+ }
  const chosenDoc=review?{...review.doc,pages:review.doc.pages.map((p,i)=>review.variants[i]?.[review.selected[i]]?.page??p)}:null
  const revisePreview=(patch:(p:PostPage)=>PostPage)=>{
   setReview(r=>{if(!r)return r;return {...r,variants:r.variants.map((list,i)=>i===previewPage?list.map((v,j)=>j===r.selected[i]?{...v,page:patch(v.page)}:v):list)}})
@@ -394,6 +426,16 @@ function CreativeSession({target,initial,server:serverProp,brandStore:storeProp,
     <p className="text-sm">For manual transfer, open WhatsApp Meta AI manually, paste the copied prompt and attach only approved assets. Review the result, download the chosen images, and import below. The manual route does not automate WhatsApp or use a ChatGPT subscription API.</p>
    </section>
    <section className={box}><h2 className="font-semibold">3. Select imported artwork</h2>
+    {target==='post'&&<details className="rounded border border-border p-3 space-y-3"><summary className="cursor-pointer font-semibold">Import editable design package (JSON + individual images)</summary>
+     <p className="text-sm">Import one pixel-based design with separate products, text and canvas paint. Paste its JSON and matching SVG for arbitrary decorative paths. Choose the original canvas size above; no OCR or external generation is needed. Paths not supported by the native engine become isolated picture layers, not editable vector paint.</p>
+     <label className={label}>Structured design JSON<textarea className={input} rows={6} value={packageJson} maxLength={200000} onChange={e=>{setPackageJson(e.target.value);resetReview()}} placeholder='{"canvas":{"width":1080,"height":1350,"unit":"px"},"layers":[...]}'/></label>
+     <label className={label}>Matching SVG source (if required for vector geometry)<textarea className={input} rows={4} value={packageSvg} maxLength={160000} onChange={e=>{setPackageSvg(e.target.value);resetReview()}}/></label>
+     <label className={label}>Select all named PNG/JPEG/WebP assets together<input className={input} type="file" multiple accept="image/png,image/jpeg,image/webp" disabled={!kit} onChange={e=>{setPackageFiles(Array.from(e.target.files??[]));e.target.value='';setRights(false);resetReview()}}/></label>
+     {packageFiles.length>0&&<ul className="text-xs list-disc pl-5">{packageFiles.map((f,i)=><li key={f.name+i}>{f.name}</li>)}</ul>}
+     <label className="flex gap-2 text-sm"><input type="checkbox" checked={packagePhoto} onChange={e=>{setPackagePhoto(e.target.checked);resetReview()}}/> Include full-canvas background photo (may conceal editable canvas paint)</label>
+     <p className="text-xs">Optionally select the finished reference image below for visual comparison; it is not added to the imported design. Confirm commercial usage rights at the bottom of this section.</p>
+     <button className={primary} disabled={!kit||!packageJson.trim()||!rights} onClick={()=>void run(previewPackage,'package')}>{actionLabel('package','Review editable package','Preparing independent layers…')}</button>{actionError('package')}
+    </details>}
     <label className={label}>External creatives (PNG, JPEG, WebP, SVG → PNG)<input className={input} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg" multiple disabled={!kit} onChange={e=>{const files=Array.from(e.target.files??[]);e.target.value='';if(files.length)void run(()=>uploadLocal(files),'upload')}}/></label>
     {actionError('upload')}
     {items.map(item=><article key={item.id} className="rounded border border-border p-3 space-y-2">
@@ -462,14 +504,18 @@ function CreativeSession({target,initial,server:serverProp,brandStore:storeProp,
    </section>
   </fieldset>
   {review&&chosenDoc&&<section className={box}><h2 className="font-semibold">4. Compare original and proposed native master</h2>
-   <div className="grid gap-3 sm:grid-cols-2">{chosenDoc.pages.map((page,i)=><div className="grid grid-cols-2 gap-2 border border-border rounded p-2" key={page.id}><div><p className="text-xs">Original {i+1}</p><img src={review.originalUrls[i]} className="w-full object-contain" alt="Original uploaded creative"/></div><div><p className="text-xs">Proposed {i+1} · {review.variants[i]?.[review.selected[i]]?.name}</p><SlideView doc={chosenDoc} pageId={page.id}/></div></div>)}</div>
+   <div className="grid gap-3 sm:grid-cols-2">{chosenDoc.pages.map((page,i)=><div className="grid grid-cols-2 gap-2 border border-border rounded p-2" key={page.id}><div><p className="text-xs">Original {i+1}</p>{review.originalUrls[i]?<img src={review.originalUrls[i]} className="w-full object-contain" alt="Original uploaded creative"/>:<p className="text-xs">No reference image selected.</p>}</div><div><p className="text-xs">Proposed {i+1} · {review.variants[i]?.[review.selected[i]]?.name}</p><SlideView doc={chosenDoc} pageId={page.id}/></div></div>)}</div>
+   {review.packageWarnings&&<div className="rounded border p-3 text-sm space-y-1"><strong>Editable package limitations</strong>{review.packageWarnings.map(w=><p key={w}>{w}</p>)}<p>Product pixels and printed logos are not separate vector elements. Inspect image transparency, spacing and font appearance before approving.</p></div>}
    {chosenDoc.pages.length>1&&<label className={label}>Review slide<select className={input} value={previewPage} onChange={e=>{setPreviewPage(Number(e.target.value));setPreviewElement('')}}>{chosenDoc.pages.map((p,i)=><option key={p.id} value={i}>Slide {i+1} · {p.name}</option>)}</select></label>}
    {review.variants[previewPage]?.length>1&&<div className="grid gap-2 grid-cols-2 md:grid-cols-4">{review.variants[previewPage].map((alt,i)=><button key={i} disabled={busy||!!pending||!!created} aria-pressed={review.selected[previewPage]===i} className={'rounded border p-2 '+(i===review.selected[previewPage]?'border-primary':'border-border')} onClick={()=>{setReview(r=>r?{...r,selected:r.selected.map((v,j)=>j===previewPage?i:v)}:r);setPreviewElement('');setApproved(false)}}><SlideView doc={{...chosenDoc,pages:[alt.page]}} pageId={alt.page.id}/><span className="text-xs">{alt.name}</span></button>)}</div>}
    {!pending&&!created&&<div className="rounded border p-3 space-y-2">
     <h3 className="font-medium">Try native editing before approving</h3>
+    {review.packageWarnings&&chosenDoc.pages[previewPage].background.kind==='solid'&&<label className={label}>Canvas background colour<input type="color" value={hexOrWhite(typeof chosenDoc.pages[previewPage].background.color==='string'?chosenDoc.pages[previewPage].background.color:'#FFFFFF')} onChange={e=>revisePreview(p=>({...p,background:{kind:'solid',color:e.target.value}}))}/></label>}
     <label className={label}>Editable layer<select className={input} value={previewElement} onChange={e=>setPreviewElement(e.target.value)}><option value="">Select an available native layer</option>{chosenDoc.pages[previewPage]?.elements.filter(e=>e.visible&&!e.locked).map(e=><option key={e.id} value={e.id}>{e.name} · {e.type}</option>)}</select></label>
     {chosenDoc.pages[previewPage]?.elements.filter(e=>e.id===previewElement&&e.visible&&!e.locked).map(el=><div key={el.id} className="grid sm:grid-cols-2 gap-2">
      {el.type==='text'&&<><label className={label}>Wording<textarea className={input} value={el.content} onChange={e=>editPreview(el,{content:e.target.value} as ElementPatch)}/></label><label className={label}>Font family<select className={input} value={typeof el.style.fontFamily==='string'?el.style.fontFamily:el.style.fontFamily.fallback} onChange={e=>editPreview(el,{style:{...el.style,fontFamily:e.target.value}} as ElementPatch)}>{[...new Set([typeof el.style.fontFamily==='string'?el.style.fontFamily:el.style.fontFamily.fallback,kit?.kit.font_roles.heading,kit?.kit.font_roles.body,'Arial, sans-serif','Georgia, serif','Inter'].filter(Boolean))].map(f=><option key={f}>{f}</option>)}</select></label><label className={label}>Font size<input type="range" min=".012" max=".15" step=".002" value={el.style.fontSize} onChange={e=>editPreview(el,{style:{...el.style,fontSize:Number(e.target.value)}} as ElementPatch)}/></label><label className={label}>Text colour<input type="color" value={hexOrWhite(typeof el.style.color==='string'?el.style.color:el.style.color.fallback)} onChange={e=>editPreview(el,{style:{...el.style,color:e.target.value}} as ElementPatch)}/></label></>}
+     {review.packageAssets&&el.type==='image'&&el.role==='product_image'&&<label className={label}>Replace product (from uploaded assets)<select className={input} value={el.source.kind==='asset'?el.source.url??'':''} onChange={e=>editPreview(el,{source:localSource(e.target.value)} as ElementPatch)}><option value="" disabled>Select local product</option>{review.packageAssets.map(a=><option key={a.url} value={a.url}>{a.name}</option>)}</select></label>}
+     {review.packageWarnings&&el.type==='shape'&&typeof el.fill==='string'&&<label className={label}>Shape fill<input type="color" value={hexOrWhite(el.fill)} onChange={e=>editPreview(el,{fill:e.target.value} as ElementPatch)}/></label>}
      <label className={label}>Horizontal position<input type="range" min="0" max={Math.max(0,1-el.width)} step=".005" value={el.x} onChange={e=>editPreview(el,{x:Number(e.target.value)} as ElementPatch)}/></label><label className={label}>Vertical position<input type="range" min="0" max={Math.max(0,1-(typeof el.height==='number'?el.height:.1))} step=".005" value={el.y} onChange={e=>editPreview(el,{y:Number(e.target.value)} as ElementPatch)}/></label><label className={label}>Opacity<input type="range" min="0" max="1" step=".05" value={el.opacity} onChange={e=>editPreview(el,{opacity:Number(e.target.value)} as ElementPatch)}/></label>
      {el.type==='image'&&typeof el.height==='number'&&el.role!=='background_graphic'&&<><label className={label}>Proportional size<input type="range" min=".03" max={Math.min(1-el.x,(1-el.y)*el.width/Math.max(.001,el.height))} step=".005" value={el.width} onChange={e=>{const w=Number(e.target.value);editPreview(el,{width:w,height:w*Number(el.height)/el.width} as ElementPatch)}}/></label><label className={label}>Rotation<input type="range" min="-180" max="180" step="1" value={el.rotation} onChange={e=>editPreview(el,{rotation:Number(e.target.value)} as ElementPatch)}/></label></>}
     </div>)}
