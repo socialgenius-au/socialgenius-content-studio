@@ -1,0 +1,63 @@
+/* Fixed-light UI-01 scope for the shared external creative workflow.
+   This is editor chrome only: document artwork and live previews own their colours. */
+.sg-external-creative {
+  background: hsl(var(--background));
+  color: hsl(var(--foreground));
+  color-scheme: light;
+  border-radius: 12px;
+}
+.sg-external-creative :is(button, a.sg-external-action):not([data-slide-id] *, .sg-live-preview *) {
+  background: hsl(var(--secondary));
+  color: hsl(var(--foreground));
+  border: 1px solid var(--ui-control-border);
+  opacity: 1;
+  cursor: pointer;
+  min-height: 36px;
+}
+.sg-external-creative :is(button, a.sg-external-action):not([data-slide-id] *, .sg-live-preview *):hover:not(:disabled) {
+  background: var(--ui-hover);
+  color: var(--ui-hover-text);
+}
+.sg-external-creative :is(button, a).sg-external-primary:not([data-slide-id] *, .sg-live-preview *) {
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+  border-color: hsl(var(--primary));
+}
+.sg-external-creative :is(button, a).sg-external-primary:hover:not(:disabled) {
+  background: hsl(var(--accent-foreground));
+  color: hsl(var(--primary-foreground));
+}
+.sg-external-creative button[aria-pressed=true]:not([data-slide-id] *, .sg-live-preview *) {
+  background: hsl(var(--accent));
+  color: hsl(var(--accent-foreground));
+  border-color: var(--ui-focus);
+  box-shadow: inset 0 0 0 1px var(--ui-focus);
+}
+.sg-external-creative button.sg-external-choice {
+  display: block;
+  text-align: left;
+}
+.sg-external-creative button:disabled:not([data-slide-id] *, .sg-live-preview *) {
+  /* Disabled means unavailable, not illegible. Do not lower text opacity. */
+  background: hsl(var(--muted));
+  color: hsl(var(--muted-foreground));
+  border-color: hsl(var(--border));
+  opacity: 1;
+  cursor: not-allowed;
+}
+.sg-external-creative :is(button, a, input, select, textarea):focus-visible:not([data-slide-id] *, .sg-live-preview *) {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 2px;
+}
+.sg-external-creative :is(input, select, textarea):not([data-slide-id] *, .sg-live-preview *) {
+  color-scheme: light;
+  accent-color: hsl(var(--primary));
+}
+.sg-external-creative input[type=file]::file-selector-button {
+  background: hsl(var(--secondary));
+  color: hsl(var(--foreground));
+  border: 1px solid var(--ui-control-border);
+  border-radius: 4px;
+  padding: 4px 8px;
+}
+.sg-external-creative :is(input, textarea)::placeholder {color:hsl(var(--muted-foreground));opacity:1}

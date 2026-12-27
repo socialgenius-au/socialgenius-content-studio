@@ -22,14 +22,15 @@ import type { Asset } from '../../types'
 import UniversalLivePreview from './UniversalLivePreview'
 import StaticMaskRefiner from './StaticMaskRefiner'
 import MetaImagePanel from './MetaImagePanel'
+import './ExternalCreativeWorkflow.css'
 import { approvedBriefLayouts, blockingCompositionIssues, canvasWhite, compareArtworkUrls, cropForeground, hexOrWhite, nativeBackground, nativeBackgroundPhoto, recomposeSeparated, recommendedText, reviewedTextLayouts, type ArtworkMatch, type BackgroundChoice, type RasterPlacement, type SeparatedLayer } from '../../lib/creative/staticLayerTools'
 import { contrastRatio } from '../../lib/carousel/brandKit'
 import { updateElement, type ElementPatch } from '../../lib/carousel/ops'
 
 const enc = new TextEncoder()
 const input='w-full rounded border border-border bg-background p-2 text-sm'
-const btn='rounded border border-border bg-card px-3 py-2 text-sm font-medium hover:bg-muted disabled:opacity-50'
-const primary='rounded bg-primary text-primary-foreground px-4 py-2 text-sm font-semibold disabled:opacity-50'
+const btn='sg-external-action rounded border border-border px-3 py-2 text-sm font-medium'
+const primary='sg-external-action sg-external-primary rounded border px-4 py-2 text-sm font-semibold'
 const label='grid gap-1 text-sm font-medium'
 const box='rounded-xl border border-border bg-card p-4 space-y-3'
 const MAX_BYTES=20*1024*1024
@@ -348,7 +349,7 @@ function CreativeSession({target,initial,server:serverProp,brandStore:storeProp,
  }
  const allCore=FIELDS.filter(([k])=>coreFields.has(k)),advanced=FIELDS.filter(([k])=>!coreFields.has(k))
  const field=([key,name]:typeof FIELDS[number])=><label key={key} className={label}>{name}<textarea rows={key==='copy'||key==='instructions'?3:1} maxLength={4000} className={input} value={brief[key]} onChange={e=>updateBrief({[key]:e.target.value})}/></label>
- return <BrandTokensContext.Provider value={brandTokens??{}}><div className="max-w-6xl mx-auto p-4 space-y-4 text-foreground">
+ return <BrandTokensContext.Provider value={brandTokens??{}}><div className="sg-external-creative sg-ui-light max-w-6xl mx-auto p-4 space-y-4 text-foreground">
   <header className="flex flex-wrap justify-between items-center gap-2"><div><h1 className="text-2xl font-semibold">Import External AI Creative</h1><p className="text-sm text-muted-foreground">Prepare the brief, generate via the approved Meta API pilot or transfer manually, then review and edit in Content Studio.</p></div>{onClose?<button className={btn} disabled={busy} onClick={onClose}>Close</button>:<a className={btn} href={target==='carousel'?'/carousel-creator':target==='reel'?'/reel-creator':'/post-creator-v2'}>Return to {target==='reel'?'Reel':target==='carousel'?'Carousel':'Post'} Creator</a>}</header>
   {notice&&<p className="rounded border border-border p-3 text-sm" role="status">{notice}</p>}
   <fieldset disabled={busy||!!pending||!!created} className="space-y-4 min-w-0">

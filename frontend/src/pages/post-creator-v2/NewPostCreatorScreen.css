@@ -413,12 +413,12 @@
 .sg-new-post.sg-creator-gold .sg-post-dialog [role=alert] { color: hsl(var(--destructive)); }
 
 /* Editor chrome only: never recolour artwork or slide previews. */
-.sg-new-post.sg-creator-gold :is(.sg-post-library-content,.sg-post-properties-content,.sg-post-dialog,.sg-creative-studio,.sg-post-bg-menu) button:not([data-testid^="resize-handle"]):not([data-testid="rotate-handle"]),
-.sg-carousel-gold :is(aside,header,[role="dialog"]) button {
+.sg-new-post.sg-creator-gold :is(.sg-post-library-content,.sg-post-properties-content,.sg-post-dialog,.sg-creative-studio,.sg-post-bg-menu) button:not([data-testid^="resize-handle"]):not([data-testid="rotate-handle"]):not(.sg-external-creative *),
+.sg-carousel-gold :is(aside,header,[role="dialog"]) button:not(.sg-external-creative *) {
   background-color:hsl(var(--secondary)) !important; color:hsl(var(--foreground)) !important; border-color:var(--ui-control-border) !important;
 }
-.sg-new-post.sg-creator-gold :is(.sg-post-library-content,.sg-post-properties-content,.sg-post-dialog,.sg-creative-studio,.sg-post-bg-menu) button:hover:not(:disabled),
-.sg-carousel-gold :is(aside,header,[role="dialog"]) button:hover:not(:disabled) {background-color:var(--ui-hover) !important;color:var(--ui-hover-text) !important;}
+.sg-new-post.sg-creator-gold :is(.sg-post-library-content,.sg-post-properties-content,.sg-post-dialog,.sg-creative-studio,.sg-post-bg-menu) button:hover:not(:disabled):not(.sg-external-creative *),
+.sg-carousel-gold :is(aside,header,[role="dialog"]) button:hover:not(:disabled):not(.sg-external-creative *) {background-color:var(--ui-hover) !important;color:var(--ui-hover-text) !important;}
 .sg-new-post.sg-creator-gold :is(.sg-post-library-content,.sg-post-properties-content) button[aria-pressed="true"] {background:var(--ui-selected) !important;color:var(--ui-selected-text) !important;}
 .sg-new-post.sg-creator-gold .sg-creative-studio :is(input:not([type=checkbox]),select,textarea) {background:hsl(var(--input-surface));color:hsl(var(--foreground));border:1px solid var(--ui-control-border);border-radius:6px;}
 
@@ -453,3 +453,16 @@
 .sg-new-post .sg-workflow-rail button {display:grid;place-items:center;width:38px;height:38px;flex:none;padding:0;position:relative;border-radius:6px}
 .sg-rail-count {position:absolute;top:0;right:1px;font-size:10px;background:#d9b66e;color:#211d16;padding:0 2px;border-radius:3px}
 .sg-new-post .sg-new-post-header {flex-wrap:wrap}
+
+/* External production uses its own fixed-light semantic scope rather than the
+   dark ArtisticStyleSelection modal. Keep the surrounding editor unchanged. */
+.sg-new-post.sg-creator-gold .sg-post-dialog.sg-external-dialog {
+  width:min(1140px,calc(100% - 32px));
+  max-height:90dvh;
+  background:hsl(var(--background));
+  color:hsl(var(--foreground));
+  color-scheme:light;
+  border:1px solid var(--ui-control-border);
+}
+.sg-post-dialog.sg-external-dialog > section {padding:clamp(12px,2vw,24px)}
+.sg-post-dialog.sg-external-dialog h2 {color:hsl(var(--foreground))}

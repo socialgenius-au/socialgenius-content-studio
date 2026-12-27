@@ -526,7 +526,7 @@ export default function NewPostCreatorScreen({ server, storage, brandStore, libr
           open(created);setWizardOwner(null)
         }finally{createLock.current=false}
       }}/>}
-    {external&&<PostDialog title="External creative production" className="sg-aicd-dialog" onClose={closeExternal}><ExternalCreativeWorkflow target="post" initial={externalSeed} server={server} brandStore={brandStore} onClose={closeExternal} onCreated={c=>{open(c);closeExternal()}}/></PostDialog>}
+    {external&&<PostDialog title="External creative production" className="sg-external-dialog sg-ui-light" onClose={closeExternal}><ExternalCreativeWorkflow target="post" initial={externalSeed} server={server} brandStore={brandStore} onClose={closeExternal} onCreated={c=>{open(c);closeExternal()}}/></PostDialog>}
     {director && director.owner === user?.id && <>
       <PostDialog title="AI Creative Director" className="sg-aicd-dialog" onClose={() => { setDirectorPreview(null); setDirector(null) }}>
         <ArtisticStyleSelection brandStore={brandStore} session={directorSession?.owner === user.id ? directorSession.value : emptyDirectorSession(director.context)} setSession={updateDirectorSession} onPreview={setDirectorPreview} onCreate={async doc=>{
