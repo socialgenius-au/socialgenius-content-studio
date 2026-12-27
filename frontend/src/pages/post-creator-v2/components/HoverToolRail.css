@@ -1,0 +1,43 @@
+/* Float above the editor's clipped/scrollable icon rails. Do not reflow the
+   canvas or intercept the user's actual tool button. 80 CSS px ≈ 2 cm. */
+.sg-tool-hover-card {
+  position: fixed;
+  z-index: 10050;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 5px;
+  box-sizing: border-box;
+  border: 1px solid #d9b66e;
+  border-radius: 10px;
+  background: #2c2418;
+  color: #fff5df;
+  box-shadow: 0 5px 18px #0007;
+  pointer-events: none;
+  user-select: none;
+  font-family: inherit;
+  animation: sg-tool-pop-in 110ms ease-out;
+}
+.sg-tool-hover-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 28px;
+  width: 30px;
+  height: 28px;
+  color: #edca83;
+}
+.sg-tool-hover-icon > svg {width: 28px; height: 28px}
+.sg-tool-hover-icon > span {width: 26px!important;height:26px!important}
+.sg-tool-hover-label {
+  display: block;
+  width: 100%;
+  font-size: 11px;
+  line-height: 1.2;
+  font-weight: 650;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+@keyframes sg-tool-pop-in {from{opacity:0;transform:scale(.85)}to{opacity:1;transform:scale(1)}}
+@media(prefers-reduced-motion:reduce){.sg-tool-hover-card{animation:none}}

@@ -36,12 +36,13 @@ import { illustratedPage, illustratedTemplates, starterFormat } from '../illustr
 import { usePostSession } from '../session'
 import {TextRoleEditor,FontCombinationPicker} from './TextRoleEditor'
 import PostImageProperties, { type ImagePanel } from './PostImageProperties'
+import HoverToolRail from './HoverToolRail'
 import CreativeRefinement from './CreativeRefinement'
 import './PostWorkspace.css'
 import { adaptPreview, fitPlatformDocument, platformSafeArea, previewPlatforms, previewFormat, platformDocumentForFormat,keepTemporaryPlatform,hasTemporaryPlatform,releaseTemporaryPlatform } from '../platformPreview'
 
 function RailButton({label,children,...props}:ComponentProps<'button'>&{label:string}) {
-  return <button type="button" title={label} aria-label={label} {...props}>{children}</button>
+  return <button type="button" aria-label={label} {...props}>{children}</button>
 }
 
 const tools = [
@@ -746,8 +747,8 @@ export default function PostWorkspace({ onProjects, onLivePreview, templateRevis
     {showTextRoles&&<div className="sg-role-overlay" role="dialog" aria-modal="true" aria-label="Change post text"><TextRoleEditor key={page.id} doc={doc} page={page} onClose={()=>setShowTextRoles(false)} onApply={p=>{dispatch({type:'commitDoc',doc:touch({...doc,pages:doc.pages.map(q=>q.id===p.id?p:q)}),activeSlideId:p.id,selectIds:[]});setNotice('Text changes applied. Design preserved.');setShowTextRoles(false)}}/></div>}
     {guided&&<GuidedCreative doc={doc} page={page} onClose={()=>{setGuided(false);setTool('Design')}} onApply={p=>dispatch({type:'commitDoc',doc:touch({...doc,pages:doc.pages.map(old=>old.id===page.id?{...p,id:page.id}:old)}),activeSlideId:page.id,selectIds:[]})}/>}
     <div ref={workspaceRef} className={'sg-post-workspace sg-post-vertical-workspace' + (focus ? ' sg-post-focus' : '')} style={{'--sg-library-width':leftOpen&&!focus?(libraryWidth===null?'calc(20vw - 69px)':libraryWidth+'px'):'0px','--sg-properties-width':rightOpen&&!focus?(rightWidth===null?'calc(20vw - 69px)':rightWidth+'px'):'0px'} as CSSProperties} data-mobile-panel={mobilePanel ?? ''} data-testid="pcv2-workspace">
-      <nav className="sg-post-rail" aria-label="Design tools">
-        {(simple?tools.filter(t=>['Design','Elements','Text','Media','Uploads','Projects'].includes(t.label)):tools).map(({ label, Icon }) => <button key={label} type="button" title={label} aria-label={label} aria-pressed={tool === label} onClick={() => {
+      <HoverToolRail className="sg-post-rail" label="Design tools" side="right">
+        {(simple?tools.filter(t=>['Design','Elements','Text','Media','Uploads','Projects'].includes(t.label)):tools).map(({ label, Icon }) => <button key={label} type="button" aria-label={label} aria-pressed={tool === label} onClick={() => {
           if (label === 'AI Tools') { setGuided(true); return }
           if (label === 'Projects' && onProjects) { onProjects(); return }
           setTool(label)
@@ -755,7 +756,7 @@ export default function PostWorkspace({ onProjects, onLivePreview, templateRevis
           if(simple)setRightOpen(false)
           setMobilePanel(mobilePanel === 'library' && tool === label ? null : 'library')
         }}><Icon size={24}/><span>{label}</span></button>)}
-      </nav>
+      </HoverToolRail>
       <aside style={{display:leftOpen&&!focus?undefined:"none",position:"relative",minWidth:0}} className="sg-post-library" aria-label="Design library">
         <div className="sg-post-library-tabs">
           {tool === 'Design' ? designTabs.map(tab => <button type="button" key={tab} aria-pressed={designTab === tab} onClick={() => setDesignTab(tab)}>{tab}</button>) : <strong>{tool}</strong>}
@@ -826,7 +827,7 @@ export default function PostWorkspace({ onProjects, onLivePreview, templateRevis
           <button type="button" aria-label="Toggle focus mode" aria-pressed={focus} onClick={() => setFocus(v => !v)}><Maximize size={18}/></button>
         </footer>
       </main>
-      <nav className="sg-post-toolbar sg-post-tool-rail" aria-label="Canvas tools">
+      <HoverToolRail className="sg-post-toolbar sg-post-tool-rail" label="Canvas tools" side="left">
         <RailButton label="Change text" onClick={()=>setShowTextRoles(true)}><PencilLine size={20}/></RailButton>
         <RailButton label={simple?"Show all editing tools":"Simplify editing tools"} aria-pressed={!simple} onClick={()=>{setSimple(v=>!v);if(!simple){setLeftOpen(false);setRightOpen(false);setMobilePanel(null);setCreative(null)}}}><SlidersHorizontal size={20}/></RailButton>
         {simple?<RailButton label="Colours" aria-pressed={creative==='colour'} onClick={()=>setCreative(v=>v==='colour'?null:'colour')}><span style={{width:20,height:20,borderRadius:"50%",background:"conic-gradient(#e3bd62,#e6f0b2,#72ae9e,#7594d9,#bc82be,#e3bd62)"}}/></RailButton>:<CommonDesignToolbar active={creative} onChange={setCreative} iconOnly/>}
@@ -846,7 +847,7 @@ export default function PostWorkspace({ onProjects, onLivePreview, templateRevis
         {!simple&&<RailButton label="Animate" onClick={()=>showProperties('Animate')}><CirclePlay size={20}/></RailButton>}
         {(!simple||selected)&&<><RailButton label="Position" onClick={()=>showProperties('Edit','position')}><Move size={20}/></RailButton>
         <RailButton label={selected?.locked?'Unlock selected':'Lock selected'} disabled={!selected} onClick={()=>selected&&dispatch({type:'updateElement',id:selected.id,patch:{locked:!selected.locked}})}>{selected?.locked?<Unlock size={20}/>:<Lock size={20}/>}</RailButton></>}
-      </nav>
+      </HoverToolRail>
       <aside style={{display:rightOpen&&!focus?undefined:"none",position:"relative"}} className="sg-post-properties" aria-label="Properties"><div role="separator" aria-label="Resize properties" aria-orientation="vertical" aria-valuemin={140} aria-valuemax={720} aria-valuenow={rightWidth??automaticPanelWidth()} tabIndex={0} title="Drag to resize; double-click to reset" style={{position:'absolute',left:0,top:0,bottom:0,width:8,cursor:'col-resize',touchAction:'none',zIndex:20,background:'rgba(190,150,70,.25)'}} onDoubleClick={()=>setRightWidth(null)} onKeyDown={e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();setRightWidth(w=>Math.max(140,Math.min(720,(w??automaticPanelWidth())+(e.key==='ArrowLeft'?24:-24))))}}} onPointerDown={e=>{e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId)}} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId)){const right=e.currentTarget.parentElement?.getBoundingClientRect().right??e.clientX;setRightWidth(Math.max(220,Math.min(720,right-e.clientX)))}}} onPointerUp={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId)}}/>
         <div className="sg-post-property-tabs">{propertyTabs.map(tab => <button type="button" key={tab} aria-pressed={inspectorTab === tab} onClick={() => showProperties(tab, tab === 'Effects' ? 'effects' : 'image')}>{tab}</button>)}<button type="button" className="sg-post-close-properties" aria-label="Close properties" onClick={() => {setMobilePanel(null);setRightOpen(false)}}><X size={18}/></button></div>
         <div className="sg-post-properties-content" ref={propertyScroll}>

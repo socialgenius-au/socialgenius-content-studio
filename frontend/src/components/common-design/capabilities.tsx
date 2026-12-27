@@ -42,7 +42,7 @@ const CAPABILITY_ICONS: Record<string,typeof Palette> = {
   colour:Palette, 'palette-intelligence':SwatchBook, gradient:Blend, texture:ScanLine, pattern:Grid3X3, frame:Frame, depth:Layers, composition:LayoutDashboard,
 }
 export function CommonDesignToolbar({active,onChange,capabilities=COMMON_CAPABILITIES,iconOnly=false}:{active:string|null;onChange:(id:string|null)=>void;capabilities?:readonly CommonCapability[];iconOnly?:boolean}) {
-  return <>{capabilities.map(c=>{const Icon=CAPABILITY_ICONS[c.id]??SlidersHorizontal;return <button key={c.id} type="button" title={c.label} aria-label={c.label} aria-pressed={active===c.id} data-common-capability={c.id} onClick={()=>onChange(active===c.id?null:c.id)}>{iconOnly?<Icon size={20}/>:c.label}</button>})}</>
+  return <>{capabilities.map(c=>{const Icon=CAPABILITY_ICONS[c.id]??SlidersHorizontal;return <button key={c.id} type="button" title={iconOnly?undefined:c.label} aria-label={c.label} aria-pressed={active===c.id} data-common-capability={c.id} onClick={()=>onChange(active===c.id?null:c.id)}>{iconOnly?<Icon size={20}/>:c.label}</button>})}</>
 }
 /** Common canvas settings, including the existing precise-selection and hover tools. */
 export const COMMON_STAGE_SETTINGS={professional:true,cornerHandles:true,fontTools:true,colourTools:true} as const

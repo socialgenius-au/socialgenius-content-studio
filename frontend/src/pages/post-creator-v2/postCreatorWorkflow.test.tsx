@@ -156,6 +156,7 @@ describe('every stage shows real content and no mock data', () => {
     for (const id of ['pcv2-workspace', 'stage-canvas', 'inspector']) expect(html, id).toContain(`data-testid="${id}"`)
     for (const label of ['Design tools', 'Design library', 'Canvas tools', 'Properties', 'Selection Pane', 'Slide Properties', 'Canvas zoom']) expect(html).toContain(label)
     expect(html).toContain('sg-post-vertical-workspace')
+    expect(html.match(/data-tool-hover-rail/g)).toHaveLength(2)
     expect(html).toContain('aria-label="Colours"')
     expect(html).not.toContain('Add Page') // Post Creator is single-page; Carousel handles multi-page designs.
     expect(html).toContain('Tiles that last')                                        // the brief is drawn on the canvas

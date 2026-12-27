@@ -27,6 +27,7 @@ import { createPostDocument, createBlankPostDocument, emptyBrief } from './workf
 import { illustratedPage, illustratedTemplates, postBrandMark } from './illustratedTemplates'
 import { PostSessionProvider, usePostSession, type OpenedPost } from './session'
 import PostWorkspace from './components/PostWorkspace'
+import HoverToolRail from './components/HoverToolRail'
 import GuidedPostWizard from './components/GuidedPostWizard'
 import { clearGuidedDraft, guidedDraftKey, readGuidedDraft } from './guidedDraft'
 import { platformDocumentForFormat, releaseTemporaryPlatform, previewPlatforms, previewFormat as strategyPreviewFormat } from './platformPreview'
@@ -315,18 +316,18 @@ function Editor({ server, brandStore, onCreate, onBlank, onOpen, onCreativeDirec
       {s.sync.status === 'failed' && <div className="rounded bg-white p-3"><SaveBadge state={s.sync} onRetry={s.retry}/></div>}
     </div>}
     <div className="sg-new-post-main sg-workflow-layout">
-    <nav className="sg-strategy-nav sg-workflow-rail" aria-label="Content workflow">
-      {([['brand','Brand Kit',Target],['strategy','Content Strategy',Lightbulb],['plan','Content Plan',ListChecks],['calendar','Content Calendar',CalendarDays],['editor','Post Creator',Image]] as const).map(([key,label,Icon])=><button key={key} type="button" title={label} aria-label={label} aria-pressed={strategyTab===key} onClick={()=>setStrategyTab(key)}><Icon size={20}/></button>)}
-      <button type="button" title="AI Creative Director" aria-label="AI Creative Director" onClick={()=>void ensureSaved(async()=>onCreativeDirector({
+    <HoverToolRail className="sg-strategy-nav sg-workflow-rail" label="Content workflow" side="right">
+      {([['brand','Brand Kit',Target],['strategy','Content Strategy',Lightbulb],['plan','Content Plan',ListChecks],['calendar','Content Calendar',CalendarDays],['editor','Post Creator',Image]] as const).map(([key,label,Icon])=><button key={key} type="button" aria-label={label} aria-pressed={strategyTab===key} onClick={()=>setStrategyTab(key)}><Icon size={20}/></button>)}
+      <button type="button" aria-label="AI Creative Director" onClick={()=>void ensureSaved(async()=>onCreativeDirector({
         kit:s.kit, brief:s.workflow.brief, references:s.workflow.references, brandName:directorStrategy?strategy.data.brand||undefined:undefined, visualDirection:directorStrategy?.visual,
         businessContext:[s.workflow.brief.product,s.workflow.brief.keyMessage].filter(Boolean).join(' · '),
         instructions:s.workflow.brief.instructions, objective:[s.workflow.brief.goal,directorStrategy?.objective].filter(Boolean).join(' · '),
         audience:[s.workflow.brief.audience,s.workflow.insights.audience,directorStrategy?.audience].filter(Boolean).join(' · '),
         contentStrategy:directorStrategy?[directorStrategy.positioning,directorStrategy.message,directorStrategy.pillars].filter(Boolean).join(' · '):'',
       })).catch(e=>setNotice(e instanceof Error?e.message:'Could not save current project.'))}><Sparkles size={20}/></button>
-      {strategyTab==='editor'&&<button type="button" title="Creative Assistant" aria-label="Creative Assistant" onClick={()=>{setRefinementInstruction(undefined);setRefinementOpen(true)}}><Wand2 size={20}/></button>}
-      {due.length>0&&<button type="button" title={'Due today / overdue · '+due.length} aria-label={'Due today / overdue · '+due.length} onClick={()=>setDialog('strategy-reminder')}><Bell size={20}/><small className="sg-rail-count">{due.length}</small></button>}
-    </nav>
+      {strategyTab==='editor'&&<button type="button" aria-label="Creative Assistant" onClick={()=>{setRefinementInstruction(undefined);setRefinementOpen(true)}}><Wand2 size={20}/></button>}
+      {due.length>0&&<button type="button" aria-label={'Due today / overdue · '+due.length} onClick={()=>setDialog('strategy-reminder')}><Bell size={20}/><small className="sg-rail-count">{due.length}</small></button>}
+    </HoverToolRail>
     <div className="sg-workflow-content">
       {strategyTab==='editor'?(!adaptationEditing&&<PostWorkspace onLivePreview={()=>setDialog('preview')} onProjects={() => setDialog('projects')} templateRevision={templateRevision} onTemplateSelected={setSelectedTemplate} selectedTemplateId={selectedTemplate?.id ?? null}/>):strategyTab==='brand'?<BrandKitWorkspace store={brandStore} selected={strategy.data.brandKitId??s.kit?.id} onSaved={async kit=>{setActiveBrand(kit);setBrandList(await brandStore.list());strategy.change(d=>({...d,brandKitId:kit.id,brand:kit.kit.brand_names[0]?.text||kit.name}));await s.chooseKit(kit.id);if(!await strategy.save())throw Error('Brand Kit saved, but strategy selection could not be saved.');}} onContinue={()=>setStrategyTab('strategy')}/>:<StrategyRoom brandStore={brandStore} store={strategy} tab={strategyTab} onTab={setStrategyTab} kits={brandList} onCreate={entry=>void launchPlanned(entry)} onOpen={id=>void openStrategyProject(id)}/>}
     </div>
