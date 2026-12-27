@@ -1,4 +1,5 @@
 import {imageMode} from '../../../lib/carousel/composition'
+import {isImportedBackdrop} from '../../../lib/carousel/importedBackdrop'
 import {applyMatchingLogo} from '../../../lib/carousel/logoVariants'
 import { useState, type Dispatch, type ReactNode } from 'react'
 import { AlignCenter, AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceBetween, AlignLeft, AlignRight, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceBetween, ArrowDown, ArrowUp, ChevronsDown, ChevronsUp, Copy, Eye, EyeOff, Lock, Unlock, Trash2 } from 'lucide-react'
@@ -87,6 +88,7 @@ export default function Inspector({ doc, page, selected, selectedIds, swatches =
   const [backgroundScope,setBackgroundScope]=useState<'current'|'selected'|'all'>('current')
   const [backgroundIds,setBackgroundIds]=useState<string[]>([])
   const fullBleed=page.elements.filter(e=>e.type==='image'&&imageMode(e)==='background')
+  const importedBackdrops=page.elements.filter(isImportedBackdrop)
   const replaceBg=(background:Background)=>dispatch({type:'replaceBackground',background,pageIds:backgroundScope==='all'?doc.pages.map(p=>p.id):backgroundScope==='selected'?[...new Set([page.id,...backgroundIds])]:[page.id]})
   const setBg = (b: Background) => dispatch({ type: 'setBackground', background: b })
   const upd = (patch: Record<string, unknown>) => selected && dispatch({ type: 'updateElement', id: selected.id, patch: patch as never })
@@ -113,6 +115,10 @@ export default function Inspector({ doc, page, selected, selectedIds, swatches =
           <button type="button" className="rounded border border-border px-2 py-1 text-xs" onClick={()=>replaceBg({kind:'solid',color:{token:BRAND.background,fallback:themeById(themeId).background}})}>Restore Brand Kit background</button>
         </div>
         {doc.pages.length>1&&<><Row label="Background scope"><select className={field} value={backgroundScope} onChange={e=>setBackgroundScope(e.target.value as typeof backgroundScope)}><option value="current">Current slide</option><option value="selected">Selected slides</option><option value="all">All slides</option></select></Row>{backgroundScope==='selected'&&doc.pages.filter(p=>p.id!==page.id).map((p,i)=><label key={p.id} className="text-xs block"><input type="checkbox" checked={backgroundIds.includes(p.id)} onChange={e=>setBackgroundIds(old=>e.target.checked?[...old,p.id]:old.filter(id=>id!==p.id))}/> {p.name||'Slide '+(doc.pages.indexOf(p)+1)}</label>)}</>}
+        {importedBackdrops.map(photo=><div className="space-y-1 rounded border border-border p-2" key={photo.id}>
+          <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={photo.visible} disabled={photo.locked} onChange={e=>dispatch({type:'updateElement',id:photo.id,patch:{visible:e.target.checked}})}/> Show original background photo</label>
+          <small className="block text-xs">{photo.locked?'Unlock the background photo to change it.':'Choosing a canvas colour hides the photo. Restore it here at any time.'}</small>
+        </div>)}
         {fullBleed.some(e=>e.locked)&&<small role="status">Unlock the full-bleed photograph before replacing the background. Locked backgrounds are skipped.</small>}
         {professional&&<div className="flex flex-wrap gap-1"><button type="button" className="rounded border border-border px-2 py-1 text-xs" onClick={()=>onBackgroundTool?.('colour')}>Background colour pencils &amp; wheel</button><button type="button" className="rounded border border-border px-2 py-1 text-xs" onClick={()=>onBackgroundTool?.('gradient')}>Gradient intelligence</button><button type="button" className="rounded border border-border px-2 py-1 text-xs" onClick={()=>onBackgroundTool?.('texture')}>Patterns &amp; textures</button></div>}
         <SwatchRow swatches={swatches} label="Brand colours for the background" onPick={ref => replaceBg({ kind: 'solid', color: ref })} />

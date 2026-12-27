@@ -2,6 +2,7 @@ import type {KitLogo} from '../../../lib/carousel/brandKit'
 import { useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, Circle, Image, Layers, MoreHorizontal, Scan, Square, Trash2, Type, Upload } from 'lucide-react'
 import LogoBackgroundTools from '../../../components/common-design/LogoBackgroundTools'
+import ProductEdgeCleanup from './ProductEdgeCleanup'
 import { withMediaToken } from '../../../api/mediaAccess'
 import { resolveColor, type ImageElement } from '../../../lib/postDocument'
 import { IMAGE_MASKS } from '../../../lib/carousel/masks'
@@ -63,6 +64,7 @@ export default function PostImageProperties({ image, brandKitId, applyAllLogos, 
       <button type="button" disabled={image.locked} aria-label="Delete selected element" onClick={remove}><Trash2 size={19}/></button>
       <button type="button" aria-label="More image properties" aria-expanded={moreOpen} onClick={() => setMoreOpen(v => !v)}><MoreHorizontal size={20}/></button>
     </div>
+    <ProductEdgeCleanup key={image.id} image={image} update={update}/>
     <LogoBackgroundTools key={image.id} element={image} brandKitId={brandKitId} update={update} applyAll={applyAllLogos}/>
     {replaceOpen && <ImagePicker onPick={asset => { replace(asset); setReplaceOpen(false) }}/>}
     {moreOpen && <label className="sg-post-field">Image description<input value={image.alt ?? ''} onChange={e => update({ alt: e.target.value })}/></label>}

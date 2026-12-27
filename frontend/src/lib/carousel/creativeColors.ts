@@ -2,6 +2,8 @@
 // original composition's tonal hierarchy. All changes are local to this page.
 import {resolveColor,type CreativeFrameOverlay,type ArtisticPatternOverlay,type BrandTokens,type ColorRef,type Paint,type PostElement,type PostPage,type TextStyle} from '../postDocument'
 
+import { revealCanvasPaint } from './importedBackdrop'
+
 type Path = (string|number)[]
 export interface ColorField {key:string;path:Path;owner:string|null;label:string;color:string}
 export type ColorMode = 'theme'|'element'
@@ -146,7 +148,7 @@ export function recolorPage(page:PostPage,key:string,choice:string,mode:ColorMod
   const fields=colorFields(page,tokens).filter(f=>!owners||f.owner!==null&&owners.includes(f.owner)),target=fields.find(f=>f.key===key),next=rgbHex(choice)
   if(!target||!next)return page
   const old=rgbHex(target.color)!
-  if(old===next)return page
+  if(old===next)return target.path[0]==='background'?revealCanvasPaint(page,page.background):page
   const source=toLch(old),dest=toLch(next)
   const anchorHue=source.c>.008?source.h:toLch(fields.reduce((best,f)=>toLch(f.color).c>toLch(best.color).c?f:best,target).color).h
   const mapped=new Map<string,string>([[old,next]])
@@ -180,7 +182,7 @@ export function recolorPage(page:PostPage,key:string,choice:string,mode:ColorMod
     })
     recolour(owners?result.elements.filter(e=>owners.includes(e.id)):result.elements)
   }
-  return result
+  return target.path[0]==='background'?revealCanvasPaint(result,result.background):result
 }
 
 export function pageColors(page:PostPage,tokens?:BrandTokens,limit=8):string[]{

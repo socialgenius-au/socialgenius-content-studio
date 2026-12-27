@@ -7,6 +7,7 @@ import type {
 } from '../postDocument'
 import { alignBoxes, distributeBoxes, editableBox, elementBox, unionBox, type Box, type AlignMode, type AlignTo } from './geometry'
 import { defaultAnimation, withAnimation, DEFAULT_SEQUENCE } from './animation'
+import { revealCanvasPaint } from './importedBackdrop'
 
 export const MIN_SLIDES = 1
 
@@ -128,7 +129,7 @@ export function reorderSlides(doc: PostDocument, orderedIds: string[], ctx?: OpC
 }
 
 export const renameSlide = (doc: PostDocument, pageId: string, name: string, ctx?: OpContext): PostDocument => replacePage(doc, pageId, p => ({ ...p, name: name.trim() || undefined }), ctx)
-export const setSlideBackground = (doc: PostDocument, pageId: string, background: Background, ctx?: OpContext): PostDocument => replacePage(doc, pageId, p => ({ ...p, background }), ctx)
+export const setSlideBackground = (doc: PostDocument, pageId: string, background: Background, ctx?: OpContext): PostDocument => replacePage(doc, pageId, p => revealCanvasPaint(p,background), ctx)
 /** Replaces every element on a slide (used when applying a layout). */
 export const setSlideElements = (doc: PostDocument, pageId: string, elements: PostElement[], ctx?: OpContext): PostDocument => replacePage(doc, pageId, p => ({ ...p, elements }), ctx)
 

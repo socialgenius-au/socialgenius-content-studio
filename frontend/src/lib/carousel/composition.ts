@@ -9,6 +9,7 @@ import {semanticTextRole} from './textRoles'
 import {findPlacement} from '../platformFormats'
 import {contrastRatio} from './brandKit'
 import { buildLayout, type LayoutId, type CarouselTheme } from './layouts'
+import { isImportedBackdrop,revealCanvasPaint } from './importedBackdrop'
 
 export const ARTWORK_WHITE='#FFFFFF'
 export const ARTWORK_BLACK='#000000'
@@ -18,9 +19,9 @@ export function imageMode(el:ImageElement):ImageMode{return el.composition?.mode
  * locked full-bleed artwork. Undo retains the original photograph and masks. */
 export function replaceCompositionBackground(page:PostPage,background:Background):PostPage{
  const backgrounds:PostElement[]=page.elements.filter(e=>e.type==='image'&&imageMode(e)==='background')
- if(backgrounds.some(e=>e.locked))return page
+ if(backgrounds.some(e=>e.locked)||page.elements.some(e=>isImportedBackdrop(e)&&e.visible&&e.locked))return page
  const elements=page.elements.filter(e=>!backgrounds.includes(e))
- return {...page,background,elements,subjectMask:undefined,subjectLayers:page.subjectLayers?.filter(m=>m.sourceUrl=== (background.kind==='image'&&background.source.kind==='asset'?background.source.url:undefined))}
+ return revealCanvasPaint({...page,elements,subjectMask:undefined,subjectLayers:page.subjectLayers?.filter(m=>m.sourceUrl=== (background.kind==='image'&&background.source.kind==='asset'?background.source.url:undefined))},background)
 }
 export function convertImageMode(page:PostPage,id:string,mode:ImageMode):PostPage{
  const el=page.elements.find(e=>e.id===id)
