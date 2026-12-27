@@ -32,7 +32,7 @@ describe('shared external creative entry',()=>{
   for(const [fg,bg] of [
    ['foreground','card'],['foreground','background'],['foreground','secondary'],
    ['muted-foreground','muted'],['muted-foreground','card'],
-   ['primary-foreground','primary'],['primary-foreground','accent-foreground'],
+   ['selected-foreground','selected'],['selected-foreground','accent-foreground'],
    ['accent-foreground','accent'],['hover-foreground','hover']
   ])expect(contrastRatio(token(fg),token(bg)), fg+' on '+bg).toBeGreaterThanOrEqual(4.5)
  })

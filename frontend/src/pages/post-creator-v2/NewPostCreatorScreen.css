@@ -459,10 +459,10 @@
 .sg-new-post.sg-creator-gold .sg-post-dialog.sg-external-dialog {
   width:min(1140px,calc(100% - 32px));
   max-height:90dvh;
-  background:hsl(var(--background));
-  color:hsl(var(--foreground));
+  background:var(--ui-overlay);
+  color:var(--text-primary);
   color-scheme:light;
   border:1px solid var(--ui-control-border);
 }
 .sg-post-dialog.sg-external-dialog > section {padding:clamp(12px,2vw,24px)}
-.sg-post-dialog.sg-external-dialog h2 {color:hsl(var(--foreground))}
+.sg-post-dialog.sg-external-dialog h2 {color:var(--text-primary)}
