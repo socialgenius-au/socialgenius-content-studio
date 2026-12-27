@@ -36,6 +36,8 @@ import { createHttpLibraryStore, type LibraryStore } from '../../lib/carousel/li
 import { cn } from '@/lib/utils'
 import { editorReducer, initialState, type EditorAction } from './editorState'
 import StartScreen from './components/StartScreen'
+import CarouselWizard from './components/CarouselWizard'
+import { readWizard, type SourceKind } from './carouselWizard'
 import ReviseStoryboardSlide from './components/ReviseStoryboardSlide'
 import PlannedCarousel from './components/PlannedCarousel'
 import Filmstrip from './components/Filmstrip'
@@ -59,7 +61,7 @@ interface Opened { id: string; doc: PostDocument; themeId: string; activeSlideId
 
 const messageOf = (e: unknown) => (e instanceof CarouselServerError ? e.message : e instanceof Error ? e.message : String(e))
 
-function Editor({ opened, server, buffer, brandStore, templateStore, libraryStore, videoSink, onExit, onReload, onManageKits, kitsRefresh, notices, onDismissNotices, onCreateFrom }: { opened: Opened; notices: string[]; onDismissNotices: () => void; onCreateFrom: (doc: PostDocument, themeId: string, notices: string[]) => Promise<string | null>; server: CarouselServer; buffer: KeyValueStorage | null; brandStore: BrandKitStore; templateStore: TemplateStore; libraryStore: LibraryStore; videoSink?: VideoSink; onExit: () => void; onReload: (c: ServerCarousel) => void; onManageKits: () => void; kitsRefresh: number }) {
+function Editor({ opened, server, buffer, brandStore, templateStore, libraryStore, videoSink, onExit, onReload, onManageKits, kitsRefresh, notices, onDismissNotices, onCreateFrom, onWizard }: { opened: Opened; notices: string[]; onDismissNotices: () => void; onCreateFrom: (doc: PostDocument, themeId: string, notices: string[]) => Promise<string | null>; server: CarouselServer; buffer: KeyValueStorage | null; brandStore: BrandKitStore; templateStore: TemplateStore; libraryStore: LibraryStore; videoSink?: VideoSink; onExit: () => void; onWizard: (id:string)=>void; onReload: (c: ServerCarousel) => void; onManageKits: () => void; kitsRefresh: number }) {
   const [state, rawDispatch] = useReducer((s: ReturnType<typeof initialState>, a: Parameters<typeof editorReducer>[1]) => editorReducer(s, a), undefined, () => initialState(opened.doc, opened.themeId, opened.activeSlideId))
   const [tab, setTab] = useState<PanelTab>('edit')
   const [previewOpen, setPreviewOpen] = useState(false)
@@ -208,7 +210,7 @@ function Editor({ opened, server, buffer, brandStore, templateStore, libraryStor
         <SaveBadge state={sync} onRetry={engine ? () => engine.retryNow() : undefined} />
       </header>
 
-      <a className="rounded border border-border px-3 py-2 text-sm" href="/create-brief?external=carousel" target="_blank" rel="noopener">Import External AI Creative</a>
+      {readWizard(state.doc)?<button className="rounded border border-border px-3 py-2 text-sm" onClick={()=>void saveNow().then(ok=>{if(ok)onWizard(state.doc.id)})}>Resume Intelligent Carousel Wizard / Import Creative</button>:<a className="rounded border border-border px-3 py-2 text-sm" href="/create-brief?external=carousel" target="_blank" rel="noopener">Import External AI Creative</a>}
       {state.doc.context.workflow?.productionFormat==='Carousel'&&<div className="flex gap-2"><a className="rounded border border-border px-3 py-2 text-sm" href="/post-creator-v2?strategyTab=calendar" onClick={e=>{e.preventDefault();void saveNow().then(ok=>{if(ok)window.location.assign('/post-creator-v2?strategyTab=calendar')})}}>Content Calendar</a>{!!state.doc.context.workflow?.storyboard&&<button className="rounded border border-border px-3 py-2 text-sm" disabled={!!linkedKit&&!kit} onClick={()=>setReviseSlide(state.activeSlideId)}>Revise selected storyboard slide</button>}</div>}
       {reviseSlide&&<ReviseStoryboardSlide key={reviseSlide} doc={state.doc} pageId={reviseSlide} kit={kit} onApply={doc=>dispatch({type:'commitDoc',doc,activeSlideId:reviseSlide})} onClose={()=>setReviseSlide(null)}/>}
       {assistantOpen && <section aria-label="AI Assistant" className="rounded-xl border border-purple-300 bg-purple-50 p-4 text-slate-900 dark:bg-[#2a1740] dark:text-white">
@@ -416,12 +418,13 @@ export default function CarouselCreatorPage({ server: serverProp, storage: stora
         {manager}
         <div hidden={managing}>
           <Editor key={`${open.id}:${open.nonce}`} opened={open} notices={notices} onDismissNotices={() => setNotices([])} onCreateFrom={createFrom} server={server} buffer={storage} brandStore={brandStore} templateStore={templateStore} libraryStore={libraryStore} videoSink={videoSink} onExit={exit} kitsRefresh={kitsRefresh} onManageKits={() => setManaging(true)}
-            onReload={c => { discardUnsynced(storage, c.id); openCarousel(c) }} />
+            onWizard={id=>{setOpen(null);setParams({wizardDoc:id})}} onReload={c => { discardUnsynced(storage, c.id); openCarousel(c) }} />
         </div>
       </div>
     )
   }
-  if (params.get('topic') && !recovery) return <PlannedCarousel key={params.get('topic')} topicId={params.get('topic')!} server={server} brandStore={brandStore} onOpen={openById}/>
+  if (params.get('topic') && params.get('legacy')==='1' && !recovery) return <PlannedCarousel key={params.get('topic')} topicId={params.get('topic')!} server={server} brandStore={brandStore} onOpen={openById}/>
+  if (!recovery&&(params.has('wizard')||params.has('wizardDoc')||params.has('topic'))) return <CarouselWizard server={server} brandStore={brandStore} templateStore={templateStore} topicId={params.get('topic')??undefined} masterId={params.get('wizardDoc')??undefined} initialSource={(params.get('source')??'manual') as SourceKind} onOpen={id=>void openById(id)} onExit={()=>setParams({})} onSaved={id=>setParams({wizardDoc:id},{replace:true})}/>
   if (managing) return <div className="space-y-3">{manager}</div>
   if (recovery) {
     return (
@@ -437,7 +440,9 @@ export default function CarouselCreatorPage({ server: serverProp, storage: stora
       <section className="rounded-2xl border border-purple-900/20 bg-gradient-to-r from-[#241034] to-[#4c176d] p-5 text-white" aria-label="Unified Carousel Creator start">
         <div className="flex flex-wrap items-center justify-between gap-3"><div><div className="sg-carousel-wordmark"><img src={postBrandMark} alt="" />Social Genius · Content Studio</div><h1 className="mt-1 text-2xl font-bold">Create a carousel</h1><p className="mt-1 text-sm text-purple-100">One editable workspace for templates, designs, slides and export.</p></div><select aria-label="Creator mode" value="carousel" onChange={e=>{if(e.target.value==='post')window.location.assign('/post-creator-v2')}} className="rounded-lg border border-purple-300 bg-[#321548] px-4 py-2 text-white"><option value="post">Post Creator</option><option value="carousel">Carousel Creator</option></select></div>
         <div className="mt-5 grid gap-3 md:grid-cols-3">
-          <button type="button" onClick={()=>void create(createCarouselDocument({title:'Untitled carousel',themeId:'forest'}), 'forest')} disabled={busy} className="rounded-xl bg-amber-400 p-4 text-left font-bold text-slate-950 hover:bg-amber-300 disabled:opacity-50">＋ New blank carousel <span className="mt-1 block text-xs font-normal">Open the editable slide canvas</span></button>
+          <button type="button" onClick={()=>setParams({wizard:"1"})} className="rounded-xl bg-amber-400 p-4 text-left font-bold text-slate-950">Intelligent Carousel Wizard <span className="mt-1 block text-xs font-normal">Create a strategically planned, visually consistent and fully editable multi-slide carousel.</span></button>
+          <button type="button" className="rounded-xl border border-purple-300 p-4 text-left" onClick={()=>setParams({wizard:"1",source:"calendar"})}>From Content Calendar</button><button type="button" className="rounded-xl border border-purple-300 p-4 text-left" onClick={()=>setParams({wizard:"1",source:"blueprint"})}>From a blueprint</button>
+          <button type="button" onClick={()=>void create(createCarouselDocument({title:'Untitled carousel',themeId:'forest'}), 'forest')} disabled={busy} className="rounded-xl border border-purple-300 p-4 text-left font-bold disabled:opacity-50">＋ New blank carousel <span className="mt-1 block text-xs font-normal">Open the editable slide canvas</span></button>
           <button type="button" onClick={()=>setShowClassicStart(true)} className="rounded-xl border border-purple-300 bg-purple-900/40 p-4 text-left font-semibold">Browse my templates <span className="mt-1 block text-xs font-normal">Reuse an existing editable design</span></button>
           <button type="button" onClick={()=>setShowClassicStart(true)} className="rounded-xl border border-purple-300 bg-purple-900/40 p-4 text-left font-semibold">Advanced setup <span className="mt-1 block text-xs font-normal">Formats, brand kits and blueprints</span></button>
         </div>

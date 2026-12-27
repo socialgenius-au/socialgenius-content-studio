@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { selectedWorkspace } from '../../api/saasContext'
 import { useAuth } from '../../contexts/AuthContext'
 import { assetsApi, brandKitsApi, carouselsApi, generateApi, uploadApi } from '../../api/client'
 import { stripMediaToken, withMediaToken } from '../../api/mediaAccess'
@@ -39,10 +40,11 @@ const box='rounded-xl border border-border bg-card p-4 space-y-3'
 const MAX_BYTES=20*1024*1024
 const MAX_BATCH=8
 type LocalImage={file:File;url:string;width:number;height:number;svgWarnings?:string[]}
-type Item=LocalImage & {provider?:'meta';id:string;selected:boolean;mode:'quick'|'intelligent';analysis?:StaticAnalysis;chosen:number[];texts:Record<number,string>;clean?:LocalImage;foreground:boolean;background:string;json:string;logo?:ImportPage['logo'];restored?:LocalImage;candidate?:LocalImage;pairMatch?:ArtworkMatch;pairChoice?:'match'|'recompose';allowComplex:boolean;merge:boolean;useBrief:boolean;split:boolean;maskReviewed:boolean;method:'auto'|'flat'|'complex';tolerance:number;raster:RasterPlacement;bgKind:BackgroundChoice['kind'];bgSecond:string;bgOpacity:number;bgPhoto?:LocalImage;logoConfirmed:boolean;contrast:boolean}
-type Review={doc:PostDocument; files:Map<string,File>; variants:{name:string;page:PostPage}[][]; selected:number[];originalUrls:string[];packageWarnings?:string[];packageAssets?:{name:string;url:string}[]}
+type Item=LocalImage & {slot?:string;provider?:'meta';id:string;selected:boolean;mode:'quick'|'intelligent';analysis?:StaticAnalysis;chosen:number[];texts:Record<number,string>;clean?:LocalImage;foreground:boolean;background:string;json:string;logo?:ImportPage['logo'];restored?:LocalImage;candidate?:LocalImage;pairMatch?:ArtworkMatch;pairChoice?:'match'|'recompose';allowComplex:boolean;merge:boolean;useBrief:boolean;split:boolean;maskReviewed:boolean;method:'auto'|'flat'|'complex';tolerance:number;raster:RasterPlacement;bgKind:BackgroundChoice['kind'];bgSecond:string;bgOpacity:number;bgPhoto?:LocalImage;logoConfirmed:boolean;contrast:boolean}
+type Review={slotIds?:string[];doc:PostDocument; files:Map<string,File>; variants:{name:string;page:PostPage}[][]; selected:number[];originalUrls:string[];packageWarnings?:string[];packageAssets?:{name:string;url:string}[]}
 export type ExternalCreativeSeed={kitId:number;brief:Partial<CreativeBrief>;logoAssetId?:number|null;caption?:string}
-type Props={target:CreativeTarget;initial?:ExternalCreativeSeed;server?:CarouselServer;brandStore?:BrandKitStore;onCreated?:(c:ServerCarousel)=>void;onClose?:()=>void}
+export type ExternalCreativeDestination={format:PostDocument['format'];slots:{id:string;label:string;brief:Partial<CreativeBrief>}[];defaultSlot?:string;onApply:(doc:PostDocument,slotIds:string[])=>Promise<ServerCarousel>}
+type Props={destination?:ExternalCreativeDestination;target:CreativeTarget;initial?:ExternalCreativeSeed;server?:CarouselServer;brandStore?:BrandKitStore;onCreated?:(c:ServerCarousel)=>void;onClose?:()=>void}
 function errorText(e:unknown){const d=(e as {response?:{data?:{detail?:unknown}}})?.response?.data?.detail;return typeof d==='string'?d:e instanceof Error?e.message:'Operation failed. Please retry.'}
 const localSource=(url:string):ImageSource=>({kind:'asset',url})
 async function loadLocal(file:File, makeUrl:(b:Blob)=>string):Promise<LocalImage>{
@@ -87,7 +89,7 @@ export default function ExternalCreativeWorkflow(props:Props){
  if(!user)return null
  return <CreativeSession key={user.id+':'+props.target} {...props} owner={user.id}/>
 }
-function CreativeSession({target,initial,server:serverProp,brandStore:storeProp,onCreated,onClose,owner}:Props&{owner:number}){
+function CreativeSession({target,initial,server:serverProp,brandStore:storeProp,onCreated,onClose,destination,owner}:Props&{owner:number}){
  const server=useMemo(()=>serverProp??createHttpCarouselServer(carouselsApi),[serverProp])
  const brandStore=useMemo(()=>storeProp??createHttpBrandKitStore(brandKitsApi),[storeProp])
  const [kits,setKits]=useState<BrandKitSummary[]>([]),[kit,setKit]=useState<BrandKit|null>(null),[kitId,setKitId]=useState('')
@@ -106,7 +108,8 @@ function CreativeSession({target,initial,server:serverProp,brandStore:storeProp,
  const [created,setCreated]=useState<ServerCarousel|null>(null),[pending,setPending]=useState<PostDocument|null>(null)
  const reviewUrls=useRef(new Set<string>()),urls=useRef(new Set<string>()),uploaded=useRef(new Map<File,ImageSource>()),alive=useRef(true),lock=useRef(false),kitRequest=useRef(0)
  const {user}=useAuth(),ownerNow=useRef(user?.id);ownerNow.current=user?.id
- const checkOwner=()=>{if(!alive.current||ownerNow.current!==owner)throw Error('Account or workflow changed. No further actions were performed.')}
+ const workspace=useRef(selectedWorkspace())
+ const checkOwner=()=>{if(!alive.current||ownerNow.current!==owner||workspace.current!==selectedWorkspace())throw Error('Account or workflow changed. No further actions were performed.')}
  const makeUrl=(blob:Blob)=>{checkOwner();const url=URL.createObjectURL(blob);urls.current.add(url);return url}
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;for(const u of urls.current)URL.revokeObjectURL(u);urls.current.clear()}},[])
  useEffect(()=>{let active=true
@@ -187,7 +190,7 @@ function CreativeSession({target,initial,server:serverProp,brandStore:storeProp,
   if(!kit)throw Error('Select a Brand Kit first.')
   if(files.length+items.length>MAX_BATCH||[...items.map(i=>i.file),...files].reduce((n,f)=>n+f.size,0)>60*1024*1024)throw Error('Choose at most eight images and 60 MB total per batch.')
   const added:Item[]=[]
-  for(const file of files){const img=await loadLocal(file,makeUrl);added.push({...img,provider,id:crypto.randomUUID(),selected:target==='carousel'||(!items.length&&!added.length),mode:'quick',chosen:[],texts:{},foreground:false,background:kit.kit.colors.background||canvasWhite,json:'',allowComplex:false,merge:true,useBrief:false,split:false,maskReviewed:false,method:'auto',tolerance:24,raster:'extend',bgKind:'solid',bgSecond:kit.kit.colors.secondary||canvasWhite,bgOpacity:1,logoConfirmed:false,contrast:true})}
+  for(const file of files){const img=await loadLocal(file,makeUrl);added.push({...img,slot:destination?.slots.filter(s=>!items.some(i=>i.slot===s.id)&&!added.some(i=>i.slot===s.id)).sort((a,b)=>Number(b.id===destination.defaultSlot)-Number(a.id===destination.defaultSlot))[0]?.id,provider,id:crypto.randomUUID(),selected:target==='carousel'||(!items.length&&!added.length),mode:'quick',chosen:[],texts:{},foreground:false,background:kit.kit.colors.background||canvasWhite,json:'',allowComplex:false,merge:true,useBrief:false,split:false,maskReviewed:false,method:'auto',tolerance:24,raster:'extend',bgKind:'solid',bgSecond:kit.kit.colors.secondary||canvasWhite,bgOpacity:1,logoConfirmed:false,contrast:true})}
   setItems(v=>[...v,...added]);resetReview();setRights(false);setNotice('Images loaded locally. Only chosen, approved artwork will be uploaded.')
  }
  const doAnalysis=async(item:Item)=>{
@@ -222,10 +225,12 @@ function CreativeSession({target,initial,server:serverProp,brandStore:storeProp,
   if(pathway==='calendar'&&!entry)throw Error('Select an approved Calendar topic.')
   const chosen=items.filter(i=>i.selected)
   if(!chosen.length||target!=='carousel'&&chosen.length!==1)throw Error('Select the artwork to import.')
+  if(destination&&(chosen.some(i=>!destination.slots.some(s=>s.id===i.slot))||new Set(chosen.map(i=>i.slot)).size!==chosen.length))throw Error('Assign every selected creative to a unique slide.')
   for(const u of reviewUrls.current){URL.revokeObjectURL(u);urls.current.delete(u)}reviewUrls.current.clear();setReview(null);setApproved(false)
   const temporaryUrl=(blob:Blob)=>{const u=makeUrl(blob);reviewUrls.current.add(u);return u}
-  const files=new Map<string,File>(),pages:PostPage[]=[],variants:Review['variants']=[],format=selectedFormat(brief)
+  const files=new Map<string,File>(),pages:PostPage[]=[],variants:Review['variants']=[],format=destination?.format??selectedFormat(brief)
   for(const item of chosen){
+   const itemBrief={...brief,...destination?.slots.find(s=>s.id===item.slot)?.brief}
    files.set(item.url,item.file)
    let art:LocalImage|undefined,texts:LayoutText[]=[],separated:SeparatedLayer[]|undefined
    const originalFormat=formatOf(item),pairMismatch=item.clean&&item.pairChoice==='recompose'
@@ -238,8 +243,8 @@ function CreativeSession({target,initial,server:serverProp,brandStore:storeProp,
     if(item.json.trim())texts=parseCreativeLayout(item.json,originalFormat)
     else if(item.useBrief){
      if(!item.clean&&item.chosen.length===0)throw Error('Use approved brief copy with reviewed text-free artwork or selected text removal first, to avoid duplicate copy.')
-     texts=approvedBriefLayouts(brief,originalFormat,kit.kit.font_roles,kit.kit.colors.text||readableOn(item.background))
-    }else texts=reviewedTextLayouts(item.analysis?.lines??[],item.chosen,item.texts,originalFormat,brief,kit.kit.font_roles,item.merge)
+     texts=approvedBriefLayouts(itemBrief,originalFormat,kit.kit.font_roles,kit.kit.colors.text||readableOn(item.background))
+    }else texts=reviewedTextLayouts(item.analysis?.lines??[],item.chosen,item.texts,originalFormat,itemBrief,kit.kit.font_roles,item.merge)
     if(item.candidate&&item.maskReviewed){
      const cropped=await cropForeground(item.candidate.url,item.split)
      separated=cropped.map((layer,index)=>{
@@ -275,7 +280,7 @@ function CreativeSession({target,initial,server:serverProp,brandStore:storeProp,
    if(item.raster==='crop'&&!separated?.length&&texts.length)throw Error(item.file.name+': crop would misalign native text. Choose whole-image fit / extension or separate the foreground.')
    if(item.raster==='crop'&&!separated?.length&&!texts.length)source.rasterFit='cover'
    const page=nativeImportPage(artworkFormat,source,kit)
-   const temporary=buildExternalDocument(brief,kit,[page])
+   const temporary=buildExternalDocument(brief,kit,[page],undefined,undefined,format)
    const differentRatio=Math.abs(artworkFormat.width/artworkFormat.height-format.width/format.height)>.025
    let fitted=source.rasterFit==='cover'?page:resizeDocument({...temporary,format:artworkFormat},format,'fit').pages[0]
    // Native backgrounds (including an independently opaque/transparent image)
@@ -288,7 +293,7 @@ function CreativeSession({target,initial,server:serverProp,brandStore:storeProp,
    const best=(differentRatio||pairMismatch)&&allocations.length?allocations[0]:{name:independent?(differentRatio?'No safe reflow · proportional fit':'Preserve reviewed layout'):source.rasterFit==='cover'?'Reviewed crop':art?'Reviewed reconstruction':'Flattened original · whole image',page:fitted}
    const choices=[best]
    if(separated?.length&&texts.length){
-    const one=buildExternalDocument(brief,kit,[best.page])
+    const one=buildExternalDocument(brief,kit,[best.page],undefined,undefined,format)
     for(const alt of [...allocations,...externalAlternatives(one,kit,brief.brandMode)]){
      if(choices.length>=4)break
      const safeForeground=alt.page.elements.filter(e=>e.visible&&e.type==='image'&&(e.name.startsWith('Separated foreground')||e.name.startsWith('Independent text-free artwork'))).every(e=>e.type==='image'&&e.fit==='contain'&&!e.mask&&e.composition?.mode!=='background')
@@ -300,11 +305,11 @@ function CreativeSession({target,initial,server:serverProp,brandStore:storeProp,
    if(differentRatio&&independent&&choices.length<4&&!pairMismatch&&!choices.some(c=>JSON.stringify(c.page)===JSON.stringify(fitted)))choices.push({name:'Preserve original layout (fit)',page:fitted})
    pages.push(best.page);variants.push(choices)
   }
-  const importedDoc=buildExternalDocument(brief,kit,pages,entry,chosen.every(i=>i.provider==='meta')?'Meta Muse Image API':chosen.some(i=>i.provider==='meta')?'Mixed Meta and manual external creative':'manual external creative')
+  const importedDoc=buildExternalDocument(brief,kit,pages,entry,chosen.every(i=>i.provider==='meta')?'Meta Muse Image API':chosen.some(i=>i.provider==='meta')?'Mixed Meta and manual external creative':'manual external creative',destination?.format)
   const doc=initial?.caption?{...importedDoc,context:{...importedDoc.context,message:{...importedDoc.context.message,socialCaption:initial.caption}}}:importedDoc
  const errors=validatePostDocument(doc)
   if(!errors.ok)throw Error(errors.errors.slice(0,3).join('; '))
-  setApproved(false);setPending(null);setPreviewPage(0);setPreviewElement('');setReview({doc,files,variants,selected:pages.map(()=>0),originalUrls:chosen.map(i=>i.url)})
+  setApproved(false);setPending(null);setPreviewPage(0);setPreviewElement('');setReview({doc,files,variants,selected:pages.map(()=>0),originalUrls:chosen.map(i=>i.url),slotIds:destination?chosen.map(i=>i.slot!):undefined})
   setNotice('Review and try the editable layers below. Only the selected master will be saved. Raster interiors are not independently editable.')
  }
  const importArchive=async(file:File)=>{
@@ -391,7 +396,7 @@ function CreativeSession({target,initial,server:serverProp,brandStore:storeProp,
    setPending(doc)
   }
   checkOwner()
-  const made=await persistExternalMaster(server,doc,kit,target==='reel'?undefined:entry);checkOwner()
+  const made=destination?await destination.onApply(doc,review.slotIds??[]):await persistExternalMaster(server,doc,kit,target==='reel'?undefined:entry);checkOwner()
   setCreated(made);setNotice('Selected permanent editable master saved. Other alternatives were not uploaded.')
   onCreated?.(made)
  }
@@ -401,6 +406,7 @@ function CreativeSession({target,initial,server:serverProp,brandStore:storeProp,
   <header className="flex flex-wrap justify-between items-center gap-2"><div><h1 className="text-2xl font-semibold">Import External AI Creative</h1><p className="text-sm text-muted-foreground">Prepare the brief, generate via the approved Meta API pilot or transfer manually, then review and edit in Content Studio.</p></div>{onClose?<button className={btn} disabled={busy} onClick={onClose}>Close</button>:<a className={btn} href={target==='carousel'?'/carousel-creator':target==='reel'?'/reel-creator':'/post-creator-v2'}>Return to {target==='reel'?'Reel':target==='carousel'?'Carousel':'Post'} Creator</a>}</header>
   {notice&&<p className="rounded border border-border p-3 text-sm" role="status">{notice}</p>}
   <fieldset disabled={busy||!!pending||!!created} className="space-y-4 min-w-0">
+   {destination?<section className={box}><h2 className="font-semibold">Import into existing carousel</h2><p>Brand: {kit?.name??"Loading…"} · {destination.format.width} × {destination.format.height}. Assign each file to the slide you intend to replace. Other slides are preserved.</p></section>:<>
    <section className={box}><h2 className="font-semibold">1. Brand and creative brief</h2>
     <p className="text-xs text-muted-foreground">Signed-in private workspace: {user?.username}. Only Brand Kits and approved strategy topics available to this account are listed. Switch accounts to change private workspaces.</p>
     <div className="grid gap-3 sm:grid-cols-2">
@@ -440,8 +446,8 @@ function CreativeSession({target,initial,server:serverProp,brandStore:storeProp,
     {suggestion&&<div className="space-y-2"><label className={label}>Gemini suggestions (not applied)<textarea className={input} rows={5} value={suggestion} onChange={e=>setSuggestion(e.target.value)}/></label><button className={btn} onClick={()=>{setPrompt(p=>p+'\n\nReviewed refinement direction:\n'+suggestion);setShare(false);setSuggestion('');setAiOptions([])}}>Append reviewed suggestions</button><button className={btn} onClick={()=>setSuggestion('')}>Discard</button></div>}
     {target!=='reel'&&<><MetaImagePanel key={kitId+'|'+brief.format+'|'+prompt+'|'+assetIds.join(',')} target={target} prompt={prompt} format={brief.format} share={share&&!!kit&&mode==='complete'&&(target==='carousel'||!!brief.headline.trim())&&!(entry?.projectId||entry?.carouselProjectId)} busy={busy} referenceCount={selectedAssets.length} loadReferences={loadMetaReferences} run={run} onImport={files=>uploadLocal(files,'meta')}/>{actionError('meta')}{mode!=='complete'&&<p className="text-xs">Select Complete creative for the API pilot; choose the number of alternatives in its cards.</p>}</>}
     <p className="text-sm">For manual transfer, open WhatsApp Meta AI manually, paste the copied prompt and attach only approved assets. Review the result, download the chosen images, and import below. The manual route does not automate WhatsApp or use a ChatGPT subscription API.</p>
-   </section>
-   <section className={box}><h2 className="font-semibold">3. Select imported artwork</h2>
+   </section></>}
+   <section className={box}><h2 className="font-semibold">{destination?"Select and assign artwork":"3. Select imported artwork"}</h2>
     {target==='post'&&<div className="rounded border border-primary bg-card p-4 space-y-3">
      <h3 className="font-semibold">Import editable design package</h3>
      <p className="text-sm">Upload the ZIP file as it is. Content Studio reads the design and all separate assets automatically.</p>
@@ -464,7 +470,7 @@ function CreativeSession({target,initial,server:serverProp,brandStore:storeProp,
     {items.map(item=><article key={item.id} className="rounded border border-border p-3 space-y-2">
      <div className="flex gap-3 items-start"><img className="w-28 max-h-40 object-contain" src={item.url} alt={item.file.name}/><div className="flex-1 min-w-0"><strong className="break-words text-sm">{item.file.name}</strong><p className="text-xs">{item.width} × {item.height}</p>{item.svgWarnings?.map(w=><p className="text-xs" key={w}>{w} Original SVG remains on your device.</p>)}<label className="flex gap-2 text-sm"><input type={target==='carousel'?'checkbox':'radio'} name="creative-selection" checked={item.selected} onChange={e=>{if(target==='carousel')changeItem(item.id,{selected:e.target.checked});else{setItems(v=>v.map(i=>({...i,selected:i.id===item.id})));resetReview()}}}/> {target==='carousel'?'Include as slide':'Select preferred creative'}</label>
       <label className={label}>Import method<select className={input} value={item.mode} onChange={e=>invalidateLayers(item.id,{mode:e.target.value as Item['mode']})}><option value="quick">Quick Import · flattened artwork</option><option value="intelligent">Intelligent Import · reviewed editable components</option></select></label>
-      <button className={btn} onClick={()=>{setItems(v=>v.filter(i=>i.id!==item.id));resetReview()}}>Remove from batch</button></div></div>
+      {destination&&<label className={label}>Assign to slide<select className={input} value={item.slot??""} onChange={e=>changeItem(item.id,{slot:e.target.value})}><option value="">Choose slide</option>{destination.slots.map(s=><option key={s.id} value={s.id}>{s.label}</option>)}</select></label>}<button className={btn} onClick={()=>{setItems(v=>v.filter(i=>i.id!==item.id));resetReview()}}>Remove from batch</button></div></div>
      {item.mode==='intelligent'&&<div className="space-y-3">
       <div className="rounded border p-3 space-y-2">
        <h3 className="font-medium">Identify copy and visual layers</h3>
@@ -547,7 +553,7 @@ function CreativeSession({target,initial,server:serverProp,brandStore:storeProp,
    {chosenDoc.pages.flatMap((p,i)=>compositionQuality(p,chosenDoc.format,brandTokens).map(issue=><p className="text-xs text-muted-foreground" key={p.id+issue}>Slide {i+1} · {issue}</p>))}
    <p className="text-xs">Alternatives are temporary. Only independently separated artwork supports reliable layout variations; baked pixels remain raster. Preview and manually refine in the Common Design Engine after saving.</p>
    <button className={btn} disabled={busy} onClick={()=>setLivePreview(chosenDoc)}>Open Universal Live Preview</button>
-   <label className="flex gap-2 text-sm"><input type="checkbox" checked={approved} disabled={busy||!!pending||!!created} onChange={e=>setApproved(e.target.checked)}/> Approve this selected composition as the permanent master.</label>
+   <label className="flex gap-2 text-sm"><input type="checkbox" checked={approved} disabled={busy||!!pending||!!created} onChange={e=>setApproved(e.target.checked)}/> {destination?"Approve replacement of assigned slides (existing content on those slides will be replaced).":"Approve this selected composition as the permanent master."}</label>
    {!created&&<button className={primary} disabled={busy||!approved||!rights} onClick={()=>void run(saveMaster,'save')}>{busy?'Saving…':pending?'Retry saving master / Calendar link':'Save approved master'}</button>}{actionError('save')}
    {pending&&!created&&<p className="text-xs">Upload references are retained for retry. If Calendar linking fails, the saved master is not overwritten. Retry before leaving.</p>}
    {created&&<div className="flex flex-wrap gap-2"><a className={primary} href={target==='carousel'?'/carousel-creator?doc='+encodeURIComponent(created.id):'/post-creator-v2?draft='+encodeURIComponent(created.id)}>Open editable master</a>{target==='reel'&&<span className="text-xs self-center">Artwork master ID: <code>{created.id}</code></span>}{target==='reel'&&<a className={btn} href="/reel-creator">Open Reel Creator → import this saved native artwork in the scene editor</a>}</div>}

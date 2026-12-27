@@ -70,10 +70,10 @@ export async function existingProduction(server:CarouselServer,entry:Entry) {
   if(entry.projectId&&!legacy&&!made)throw Error('The linked project is missing. Recover it before creating another.')
   return {carousel:made,legacy}
 }
-export function buildProductionPage(doc:PostDocument,slide:StorySlide,index:number,kit:BrandKit|null):PostPage {
+export function buildProductionPage(doc:PostDocument,slide:StorySlide,index:number,kit:BrandKit|null,keepImageSlot=false):PostPage {
   const theme=themeById('forest')
   const hasImage=!!slide.artwork && slide.source!=='Text Only' && slide.source!=='Native Editable Graphics'
-  const requested=hasImage?'image_caption':slide.layout==='image_caption'?'title_body':slide.layout
+  const requested=hasImage?'image_caption':slide.layout==='image_caption'&&!keepImageSlot?'title_body':slide.layout
   const layout:LayoutId=requested==='statement'&&slide.supporting.trim()?'title_body':requested==='cta'&&!slide.cta.trim()?'title_body':requested
   const built=buildLayout(layout,doc.format,theme,{headline:slide.headline,body:slide.supporting||' ',caption:slide.supporting||' ',cta:slide.cta||' ',kicker:slide.purpose})
   let elements=built.elements.filter(e=>e.type!=='text'||e.content.trim()).map(e=>e.type==='image'&&hasImage?{...e,source:{kind:'asset' as const,assetId:slide.artwork!.assetId,url:stripMediaToken(slide.artwork!.url)},alt:slide.artwork!.name}:e)
