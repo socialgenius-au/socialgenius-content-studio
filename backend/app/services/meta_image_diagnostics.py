@@ -31,5 +31,12 @@ def model_catalog_result(body: object, model: str) -> dict:
     if not isinstance(rows, list):
         return {"ok": False, "message": "Meta returned an unexpected model catalog. Check service availability."}
     if not any(isinstance(row, dict) and row.get("id") == model for row in rows):
-        return {"ok": False, "message": "Meta accepted the API key, but Muse Image 2 is not listed for this project. Check model access."}
+        return {"ok": False, "message": "Meta accepted the API key, but Muse Image 2 is not in the returned model catalog."}
     return {"ok": True, "message": "Meta accepted the API key and lists Muse Image 2. Model catalog check passed; billing and actual generation are not yet verified."}
+
+
+def model_metadata_result(body: object, model: str) -> dict:
+    """A successful lookup confirms metadata visibility, not inference entitlement."""
+    if not isinstance(body, dict) or body.get("id") != model:
+        return {"ok": False, "message": "Meta accepted the API key, but the direct model lookup returned unexpected metadata. Check model access."}
+    return {"ok": True, "message": "Meta accepted the API key and confirmed Muse Image 2 by direct model lookup. Billing and actual generation are not yet verified."}

@@ -102,3 +102,31 @@ async def test_catalog_check_is_explicit_and_never_reserves_images(tmp_path, mon
         assert (await m.status(owner,db))["remaining"]==5
         assert len(requests)==1
     await engine.dispose()
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("detail_status,detail_body,expected_ok", [
+    (200, {"id": m.MODEL}, True),
+    (200, {"id": "another-model"}, False),
+    (403, {"error": {"message": "private-data"}}, False),
+    (404, {"error": {"code": "model_not_found"}}, False),
+    (402, {}, False),
+])
+async def test_missing_catalog_model_checks_exact_id(monkeypatch,detail_status,detail_body,expected_ok):
+    monkeypatch.setattr(m.settings, "META_MODEL_API_KEY", "mock-only")
+    calls=[]
+    actual=httpx.AsyncClient
+    def handler(req):
+        calls.append(req.url.path)
+        assert req.method=="GET" and req.content==b""
+        assert req.headers["Authorization"]=="Bearer mock-only"
+        if req.url.path=="/v1/models":
+            return httpx.Response(200,json={"data":[{"id":"muse-spark-1.3"}]})
+        assert req.url.path==f"/v1/models/{m.MODEL}"
+        return httpx.Response(detail_status,json=detail_body)
+    monkeypatch.setattr(m.httpx,"AsyncClient",lambda **kw: actual(transport=httpx.MockTransport(handler),**kw))
+    result=await m.check_provider()
+    assert calls==["/v1/models",f"/v1/models/{m.MODEL}"]
+    assert result["ok"] is expected_ok
+    assert "private-data" not in result["message"]
+    if expected_ok:
+        assert "actual generation are not yet verified" in result["message"]

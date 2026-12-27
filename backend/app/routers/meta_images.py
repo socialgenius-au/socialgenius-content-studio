@@ -26,7 +26,7 @@ from app.database import get_db
 from app.deps import current_user
 from app.models.user import User
 from app.post_creator_access import ROLE
-from app.services.meta_image_diagnostics import provider_error, model_catalog_result
+from app.services.meta_image_diagnostics import provider_error, model_catalog_result, model_metadata_result
 from app.services.post_creator_ai import PostCreatorQuota, QuotaExceeded, reserve_buckets
 
 router = APIRouter()
@@ -86,19 +86,37 @@ async def check_provider() -> dict:
     """Metadata only: no inference, prompt, references or quota reservation."""
     try:
         async with httpx.AsyncClient(timeout=15, follow_redirects=False) as client:
-            response = await client.get(CATALOG_URL, headers={"Authorization": "Bearer " + settings.META_MODEL_API_KEY.strip()})
-        if response.status_code != 200:
+            headers = {"Authorization": "Bearer " + settings.META_MODEL_API_KEY.strip()}
+            response = await client.get(CATALOG_URL, headers=headers)
+            if response.status_code != 200:
+                try:
+                    body = response.json()
+                except ValueError:
+                    body = None
+                diagnosis = provider_error(response.status_code, body)
+                logger.warning("Meta model catalog check rejected: %s", diagnosis)
+                return {"ok": False, "message": diagnosis}
             try:
-                body = response.json()
+                catalog = model_catalog_result(response.json(), MODEL)
             except ValueError:
-                body = None
-            diagnosis = provider_error(response.status_code, body)
-            logger.warning("Meta model catalog check rejected: %s", diagnosis)
-            return {"ok": False, "message": diagnosis}
-        try:
-            return model_catalog_result(response.json(), MODEL)
-        except ValueError:
-            return {"ok": False, "message": "Meta returned an unreadable model catalog. Check service availability."}
+                catalog = {"ok": False, "message": "Meta returned an unreadable model catalog."}
+            if catalog["ok"]:
+                return catalog
+            # The general catalog may be incomplete. Verify the configured model
+            # directly using the documented metadata endpoint; no inference or quota.
+            details = await client.get(f"{CATALOG_URL}/{MODEL}", headers=headers)
+            if details.status_code != 200:
+                try:
+                    body = details.json()
+                except ValueError:
+                    body = None
+                diagnosis = provider_error(details.status_code, body)
+                logger.warning("Meta direct model lookup rejected: %s", diagnosis)
+                return {"ok": False, "message": f"Direct model lookup: {diagnosis}"}
+            try:
+                return model_metadata_result(details.json(), MODEL)
+            except ValueError:
+                return {"ok": False, "message": "Meta returned unreadable direct model metadata. Check service availability."}
     except httpx.HTTPError:
         return {"ok": False, "message": "Could not reach the Meta model catalog. Check the connection and service status."}
 
