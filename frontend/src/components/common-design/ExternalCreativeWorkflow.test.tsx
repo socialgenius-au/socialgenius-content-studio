@@ -13,7 +13,7 @@ describe('shared external creative entry',()=>{
    expect(html).toContain('sg-external-creative sg-ui-light')
    expect(html).toMatch(/<button[^>]*class="[^"]*sg-external-primary[^"]*"[^>]*>Generate Creative Prompt<\/button>/)
    expect(html).toMatch(/<button[^>]*class="[^"]*sg-external-action[^"]*"[^>]*disabled=""[^>]*>Copy Full Prompt<\/button>/)
-   if(target==='post')expect(html).toContain('Import editable design package');else expect(html).not.toContain('Import editable design package')
+   if(target==='post'){expect(html).toContain('Import editable design package');expect(html).toContain('Upload creative ZIP');expect(html).toContain('Advanced: import JSON and images separately')}else{expect(html).not.toContain('Import editable design package');expect(html).not.toContain('Upload creative ZIP')}
    expect(html).not.toContain('Create new Railway')
   }
  })

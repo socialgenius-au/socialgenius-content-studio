@@ -27,6 +27,7 @@ import { approvedBriefLayouts, blockingCompositionIssues, canvasWhite, compareAr
 import { contrastRatio } from '../../lib/carousel/brandKit'
 import { updateElement, type ElementPatch } from '../../lib/carousel/ops'
 import { buildStructuredPage } from '../../lib/creative/structuredPackage'
+import { readStructuredArchive } from '../../lib/creative/structuredArchive'
 
 const enc = new TextEncoder()
 const input='w-full rounded border border-border bg-background p-2 text-sm'
@@ -95,6 +96,7 @@ function CreativeSession({target,initial,server:serverProp,brandStore:storeProp,
  const [mode,setMode]=useState<PromptMode>('complete'),[prompt,setPrompt]=useState(''),[share,setShare]=useState(false)
  const [assetIds,setAssetIds]=useState<number[]>([]),[suggestion,setSuggestion]=useState(''),[quota,setQuota]=useState('')
  const [packageJson,setPackageJson]=useState(''),[packageSvg,setPackageSvg]=useState(''),[packageFiles,setPackageFiles]=useState<File[]>([]),[packagePhoto,setPackagePhoto]=useState(false)
+ const [packageName,setPackageName]=useState('')
  const [items,setItems]=useState<Item[]>([]),[review,setReview]=useState<Review|null>(null),[livePreview,setLivePreview]=useState<PostDocument|null>(null)
  const [aiOptions,setAiOptions]=useState<{label:string;text:string;reason:string}[]>([])
  const [busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[rights,setRights]=useState(false),[approved,setApproved]=useState(false)
@@ -124,7 +126,7 @@ function CreativeSession({target,initial,server:serverProp,brandStore:storeProp,
  const changeKit=async(id:string,seed?:ExternalCreativeSeed)=>{
   const request=++kitRequest.current
   for(const url of urls.current)URL.revokeObjectURL(url);urls.current.clear();uploaded.current.clear();setLivePreview(null)
-  setKitId(id);setKit(null);setEntryId('');setPathway('direct');setAssetIds([]);setItems([]);setPackageFiles([]);setPackageJson('');setPackageSvg('');setPackagePhoto(false);setRights(false);setPrompt('');setShare(false);setSuggestion('');setAiOptions([]);setBrief(blankCreativeBrief(target));resetReview()
+  setKitId(id);setKit(null);setEntryId('');setPathway('direct');setAssetIds([]);setItems([]);setPackageFiles([]);setPackageName('');setPackageJson('');setPackageSvg('');setPackagePhoto(false);setRights(false);setPrompt('');setShare(false);setSuggestion('');setAiOptions([]);setBrief(blankCreativeBrief(target));resetReview()
   if(!id)return
   try{const loaded=await brandStore.get(Number(id));checkOwner();if(request!==kitRequest.current)return
    const version=strategy?.versions.filter(v=>v.brandKitId===loaded.id).slice(-1)[0]
@@ -304,6 +306,19 @@ function CreativeSession({target,initial,server:serverProp,brandStore:storeProp,
   setApproved(false);setPending(null);setPreviewPage(0);setPreviewElement('');setReview({doc,files,variants,selected:pages.map(()=>0),originalUrls:chosen.map(i=>i.url)})
   setNotice('Review and try the editable layers below. Only the selected master will be saved. Raster interiors are not independently editable.')
  }
+ const importArchive=async(file:File)=>{
+  if(!kit||target!=='post')throw Error('Select a Brand Kit first.')
+  if(!/\.zip$/i.test(file.name)||file.size>60*1024*1024)throw Error('Choose an editable creative ZIP under 60 MB.')
+  const archive=await readStructuredArchive(new Uint8Array(await file.arrayBuffer()));checkOwner()
+  const nextFiles=archive.assets.map(a=>new File([a.data],a.name,{type:a.mime}))
+  // Validate schema/filenames before altering the brief or replacing a previous import.
+  const dummySources=new Map(nextFiles.map(f=>[f.name,localSource('blob:archive-validation/'+f.name)]))
+  await buildStructuredPage({json:archive.json,svg:archive.svg,format:selectedFormat({...brief,format:archive.format}),assets:dummySources,includePhotoBackground:archive.photo,rasterPath:async p=>localSource('blob:archive-validation/'+p.id)})
+  checkOwner()
+  resetReview();setRights(false);setPackageName(file.name);setPackageFiles(nextFiles);setPackageJson(archive.json);setPackageSvg(archive.svg);setPackagePhoto(archive.photo)
+  if(archive.format!==brief.format)updateBrief({format:archive.format})
+  setNotice('ZIP ready: '+nextFiles.length+' image assets, '+archive.format.replace('x',' × ')+' px. Confirm usage rights and review.')
+ }
  const previewPackage=async()=>{
   if(!kit||target!=='post'||!rights)throw Error('Select the Brand Kit and confirm rights first.')
   if(pathway==='calendar'&&!entry)throw Error('Select an approved Calendar topic.')
@@ -426,16 +441,23 @@ function CreativeSession({target,initial,server:serverProp,brandStore:storeProp,
     <p className="text-sm">For manual transfer, open WhatsApp Meta AI manually, paste the copied prompt and attach only approved assets. Review the result, download the chosen images, and import below. The manual route does not automate WhatsApp or use a ChatGPT subscription API.</p>
    </section>
    <section className={box}><h2 className="font-semibold">3. Select imported artwork</h2>
-    {target==='post'&&<details className="rounded border border-border p-3 space-y-3"><summary className="cursor-pointer font-semibold">Import editable design package (JSON + individual images)</summary>
-     <p className="text-sm">Import one pixel-based design with separate products, text and canvas paint. Paste its JSON and matching SVG for arbitrary decorative paths. Choose the original canvas size above; no OCR or external generation is needed. Paths not supported by the native engine become isolated picture layers, not editable vector paint.</p>
-     <label className={label}>Structured design JSON<textarea className={input} rows={6} value={packageJson} maxLength={200000} onChange={e=>{setPackageJson(e.target.value);resetReview()}} placeholder='{"canvas":{"width":1080,"height":1350,"unit":"px"},"layers":[...]}'/></label>
-     <label className={label}>Matching SVG source (if required for vector geometry)<textarea className={input} rows={4} value={packageSvg} maxLength={160000} onChange={e=>{setPackageSvg(e.target.value);resetReview()}}/></label>
-     <label className={label}>Select all named PNG/JPEG/WebP assets together<input className={input} type="file" multiple accept="image/png,image/jpeg,image/webp" disabled={!kit} onChange={e=>{setPackageFiles(Array.from(e.target.files??[]));e.target.value='';setRights(false);resetReview()}}/></label>
-     {packageFiles.length>0&&<ul className="text-xs list-disc pl-5">{packageFiles.map((f,i)=><li key={f.name+i}>{f.name}</li>)}</ul>}
-     <label className="flex gap-2 text-sm"><input type="checkbox" checked={packagePhoto} onChange={e=>{setPackagePhoto(e.target.checked);resetReview()}}/> Include full-canvas background photo (may conceal editable canvas paint)</label>
-     <p className="text-xs">Optionally select the finished reference image below for visual comparison; it is not added to the imported design. Confirm commercial usage rights at the bottom of this section.</p>
+    {target==='post'&&<div className="rounded border border-primary bg-card p-4 space-y-3">
+     <h3 className="font-semibold">Import editable design package</h3>
+     <p className="text-sm">Upload the ZIP file as it is. Content Studio reads the design and all separate assets automatically.</p>
+     <label className={label}>Upload creative ZIP<input className={input} type="file" accept=".zip,application/zip,application/x-zip-compressed" disabled={!kit} onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void run(()=>importArchive(f),'archive')}}/></label>
+     {activeAction==='archive'&&<p role="status" className="text-sm">Reading creative package…</p>}{actionError('archive')}
+     {packageName&&<p role="status" className="text-sm font-medium break-words">{packageName} · {packageFiles.length} images · {brief.format.replace('x',' × ')} px · Ready for review</p>}
+     <label className="text-sm flex gap-2"><input type="checkbox" checked={rights} onChange={e=>setRights(e.target.checked)}/> I have rights to use this creative commercially.</label>
      <button className={primary} disabled={!kit||!packageJson.trim()||!rights} onClick={()=>void run(previewPackage,'package')}>{actionLabel('package','Review editable package','Preparing independent layers…')}</button>{actionError('package')}
-    </details>}
+     <details className="rounded border border-border p-3 space-y-3"><summary className="cursor-pointer text-sm font-medium">Advanced: import JSON and images separately</summary>
+      <label className={label}>Structured design JSON<textarea className={input} rows={6} value={packageJson} maxLength={200000} onChange={e=>{setPackageName('');setPackageJson(e.target.value);resetReview()}} placeholder='{"canvas":{"width":1080,"height":1350,"unit":"px"},"layers":[...]}'/></label>
+      <label className={label}>Matching SVG source (if required for vector geometry)<textarea className={input} rows={4} value={packageSvg} maxLength={160000} onChange={e=>{setPackageName('');setPackageSvg(e.target.value);resetReview()}}/></label>
+      <label className={label}>Select named PNG/JPEG/WebP assets<input className={input} type="file" multiple accept="image/png,image/jpeg,image/webp" disabled={!kit} onChange={e=>{setPackageName('');setPackageFiles(Array.from(e.target.files??[]));e.target.value='';setRights(false);resetReview()}}/></label>
+      {packageFiles.length>0&&<ul className="text-xs list-disc pl-5">{packageFiles.map((f,i)=><li key={f.name+i}>{f.name}</li>)}</ul>}
+      <label className="flex gap-2 text-sm"><input type="checkbox" checked={packagePhoto} onChange={e=>{setPackagePhoto(e.target.checked);resetReview()}}/> Include full-canvas background photo</label>
+      <p className="text-xs">Optional: select a finished reference image below for visual comparison. It is not added to the master.</p>
+     </details>
+    </div>}
     <label className={label}>External creatives (PNG, JPEG, WebP, SVG → PNG)<input className={input} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg" multiple disabled={!kit} onChange={e=>{const files=Array.from(e.target.files??[]);e.target.value='';if(files.length)void run(()=>uploadLocal(files),'upload')}}/></label>
     {actionError('upload')}
     {items.map(item=><article key={item.id} className="rounded border border-border p-3 space-y-2">
