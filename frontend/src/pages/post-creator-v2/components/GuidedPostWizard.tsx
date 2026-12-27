@@ -1,7 +1,7 @@
 import { selectedWorkspace } from '../../../api/saasContext'
 import { saasApi, errorMessage } from '../../../api/saas'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, BookOpen, CalendarDays, Check, CircleHelp, Image, LayoutTemplate, Megaphone, Monitor, ShoppingBag, Smartphone, Sparkles, Target, TrendingUp, Users, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, BookOpen, CalendarDays, Check, CircleHelp, Image, LayoutTemplate, Megaphone, Monitor, ShoppingBag, Smartphone, Sparkles, Save, Target, TrendingUp, Users, X } from 'lucide-react'
 import type { BrandKitStore } from '../../../lib/carousel/assetsStore'
 import { kitTokens, loadKitFonts, type BrandKit, type BrandKitSummary } from '../../../lib/carousel/brandKit'
 import { themeById } from '../../../lib/carousel/layouts'
@@ -12,28 +12,34 @@ import { defaultFormatKeyFor } from '../../../lib/platformFormats'
 import SlideView from '../../carousel-creator/components/SlideView'
 import { GUIDED_STYLES, WIZARD_FORMATS, WIZARD_GOALS, guidedDocument, type GuidedInput } from '../guidedPost'
 import './GuidedPostWizard.css'
+import type { KeyValueStorage } from '../../../lib/carousel/storage'
+import { clearGuidedDraft, GUIDED_TONES, initialGuidedDraft, readGuidedDraft, writeGuidedDraft, type GuidedDraftState } from '../guidedDraft'
 import type { ExternalCreativeSeed } from '../../../components/common-design/ExternalCreativeWorkflow'
 const STEPS=['Format','Business goal','Audience','Content','Brand & style','Review']
 const GOAL_ICONS=[Target,CalendarDays,ShoppingBag,TrendingUp,BookOpen,Megaphone]
 const GOAL_DESC=['Capture qualified enquiries.','Invite appointments or consultations.','Encourage product or service purchases.','Build recognition, trust and loyalty.','Share knowledge and useful insights.','Highlight a launch or a special offer.']
-const TONES=['Professional','Friendly','Confident','Educational','Inspirational','Bold']
-const initialInput:GuidedInput={topic:'',audience:'',goal:'',painPoint:'',headline:'',supporting:'',cta:'',tone:'Professional',caption:'',logoId:''}
+const TONES=GUIDED_TONES
 function Card({selected,children,onClick}:{selected:boolean;children:ReactNode;onClick:()=>void}){
   return <button type="button" className="sg-wizard-card" aria-pressed={selected} onClick={onClick}><span className="sg-wizard-check">{selected&&<Check size={17}/>}</span>{children}</button>
 }
-interface Props {brandStore:BrandKitStore;onClose:()=>void;onBlank:()=>Promise<void>;onProjects:()=>void;onCreate:(doc:PostDocument,theme:string)=>Promise<void>;onMeta?:(seed:ExternalCreativeSeed)=>void}
-export default function GuidedPostWizard({brandStore,onClose,onBlank,onProjects,onCreate,onMeta}:Props){
+interface Props {storage:KeyValueStorage|null;draftKey:string;brandStore:BrandKitStore;onClose:()=>void;onBlank:()=>Promise<void>;onProjects:()=>void;onCreate:(doc:PostDocument,theme:string)=>Promise<void>;onMeta?:(seed:ExternalCreativeSeed)=>void}
+export default function GuidedPostWizard({storage,draftKey,brandStore,onClose,onBlank,onProjects,onCreate,onMeta}:Props){
   const dialog=useRef<HTMLDialogElement>(null)
   const main=useRef<HTMLDivElement>(null)
-  const [step,setStep]=useState(0)
-  const [input,setInput]=useState(initialInput)
-  const [platform,setPlatform]=useState('instagram')
-  const [formatKey,setFormatKey]=useState('feed_portrait')
+  const [restored]=useState(()=>readGuidedDraft(storage,draftKey))
+  const initial=useMemo(()=>restored??initialGuidedDraft(),[restored])
+  const [step,setStep]=useState(initial.step)
+  const [input,setInput]=useState(initial.input)
+  const [platform,setPlatform]=useState(initial.platform)
+  const [formatKey,setFormatKey]=useState(initial.formatKey)
+  const [kitId,setKitId]=useState(initial.kitId)
+  const [savedAt,setSavedAt]=useState(restored?.savedAt??'')
+  const [saveError,setSaveError]=useState('')
   const [kits,setKits]=useState<BrandKitSummary[]|null>(null)
   const [kit,setKit]=useState<BrandKit|null>(null)
   const [kitError,setKitError]=useState('')
-  const [kitBusy,setKitBusy]=useState(false)
-  const [styleId,setStyleId]=useState('minimal')
+  const [kitBusy,setKitBusy]=useState(!!initial.kitId)
+  const [styleId,setStyleId]=useState(initial.styleId)
   const [error,setError]=useState('')
   const workspace=selectedWorkspace()
   const [allowedAlternatives,setAllowedAlternatives]=useState<number|null>(workspace?null:GUIDED_STYLES.length)
@@ -53,21 +59,45 @@ export default function GuidedPostWizard({brandStore,onClose,onBlank,onProjects,
     brandStore.list().then(list=>{if(active)setKits(list)}).catch(()=>{if(active)setKitError('Brand Kits could not be loaded. Reopen the wizard to retry, or continue without a kit.')})
     return()=>{active=false;kitRequest.current++}
   },[brandStore])
-  async function pickKit(id:number|null){
+  async function pickKit(id:number|null,restoreLogo?:string){
     const request=++kitRequest.current
-    setKit(null);change('logoId','');setKitError('');setKitBusy(!!id)
+    setKitId(id);setKit(null);if(restoreLogo===undefined)change('logoId','');setKitError('');setKitBusy(!!id)
     if(!id)return
-    try{const k=await brandStore.get(id);await loadKitFonts(k.kit,withMediaToken);if(request===kitRequest.current){setKit(k);change('logoId',k.kit.logos[0]?.id??'')}}
-    catch{if(request===kitRequest.current)setKitError('Unable to load the selected brand. Try again or choose no kit.')}
+    try{const k=await brandStore.get(id);await loadKitFonts(k.kit,withMediaToken);if(request===kitRequest.current){
+      setKit(k)
+      if(restoreLogo===undefined)change('logoId',k.kit.logos[0]?.id??'')
+      else if(restoreLogo&&!k.kit.logos.some(l=>l.id===restoreLogo)){change('logoId','');setKitError('The saved logo is no longer available. Choose an approved logo.');setStep(s=>Math.min(s,4))}
+    }}
+    catch{if(request===kitRequest.current){setKitError('Unable to load the selected brand. Try again or choose no kit.');setStep(s=>Math.min(s,4))}}
     finally{if(request===kitRequest.current)setKitBusy(false)}
+  }
+  useEffect(()=>{if(initial.kitId)void pickKit(initial.kitId,initial.input.logoId)},[brandStore])
+  const draftState=useMemo<GuidedDraftState>(()=>({step,input,platform,formatKey:format.formatKey,kitId,styleId}),[step,input,platform,format.formatKey,kitId,styleId])
+  const lastSnapshot=useRef(JSON.stringify(draftState))
+  function persistDraft(){
+    const saved=writeGuidedDraft(storage,draftKey,draftState)
+    if(!saved){setSaveError('Draft could not be saved. Browser storage is unavailable or full.');return false}
+    lastSnapshot.current=JSON.stringify(draftState);setSavedAt(saved.savedAt);setSaveError('');return true
+  }
+  // Persist every changed field and step so refresh or closing the tab does not
+  // require recreating the brief. The explicit Save button also verifies storage.
+  useEffect(()=>{if(lastSnapshot.current!==JSON.stringify(draftState))persistDraft()},[draftState,storage,draftKey])
+  function startOver(){
+    if(!window.confirm('Start a new brief? This replaces your saved wizard draft.'))return
+    if(storage&&!clearGuidedDraft(storage,draftKey)){setSaveError('Could not clear the saved draft. Try again.');return}
+    ++kitRequest.current
+    const fresh=initialGuidedDraft()
+    lastSnapshot.current=JSON.stringify(fresh)
+    setStep(fresh.step);setInput(fresh.input);setPlatform(fresh.platform);setFormatKey(fresh.formatKey);setKitId(null);setKit(null);setKitBusy(false);setKitError('');setStyleId(fresh.styleId);setSavedAt('');setSaveError('');setError('')
   }
   const designs=useMemo(()=>step>=4?GUIDED_STYLES.slice(0,allowedAlternatives??0).map(s=>({style:s,doc:guidedDocument(input,format,s,kit)})):[],[step>=4,input,format,kit,allowedAlternatives])
   const chosen=designs.find(d=>d.style.id===styleId)
-  const canContinue=[!!format,!!input.goal,!!input.audience.trim(),!!input.topic.trim()&&!!input.headline.trim(),!kitBusy&&!!chosen,!!chosen][step]
+  const canContinue=[!!format,!!input.goal,!!input.audience.trim(),!!input.topic.trim()&&!!input.headline.trim(),!kitBusy&&(!kitId||kit?.id===kitId)&&!!chosen,!kitBusy&&(!kitId||kit?.id===kitId)&&!!chosen][step]
   const metaFormat=format.width+'x'+format.height
   const metaSupported=['1080x1080','1080x1350','1080x1920','1920x1080'].includes(metaFormat)
   function openMeta(){
     if(!kit||!onMeta||!metaSupported||workspace)return
+    if(!persistDraft()&&!window.confirm('Your brief could not be saved. Continue without a saved draft?'))return
     onMeta({kitId:kit.id,caption:input.caption,logoAssetId:kit.kit.logos.find(l=>l.id===input.logoId)?.asset_id??null,brief:{
       topic:input.topic,objective:input.goal,audience:input.audience,psychology:input.painPoint,
       headline:input.headline,copy:input.supporting,cta:input.cta,platform:format.platformLabel,
@@ -81,22 +111,24 @@ export default function GuidedPostWizard({brandStore,onClose,onBlank,onProjects,
     catch(e){setError(e instanceof Error?e.message:'Could not create the post. Please try again.')}
     finally{lock.current=false;setBusy(false)}
   }
-  function leave(action:()=>void){if((input.topic||input.headline||input.audience||input.goal)&&!window.confirm('Leave this wizard? Your new post has not been saved yet.'))return;action()}
+  function leave(action:()=>void){if((savedAt||lastSnapshot.current!==JSON.stringify(draftState)||saveError)&&!persistDraft()&&!window.confirm('Your brief could not be saved. Leave without a saved draft?'))return;action()}
   function preview(d:NonNullable<typeof chosen>){
     return <BrandTokensContext.Provider value={kit?kitTokens(kit.kit,themeById(d.style.theme)):undefined}><SlideView doc={d.doc} pageId={d.doc.pages[0].id}/></BrandTokensContext.Provider>
   }
   return <dialog ref={dialog} className="sg-wizard" aria-label="Guided Post Creator" onCancel={e=>{e.preventDefault();if(!busy)leave(onClose)}}>
-    <header className="sg-wizard-header"><div className="sg-wizard-brand"><span><Sparkles size={27}/></span><div><strong>Social Genius</strong><small>Content Studio · Post Creator</small></div></div><div className="sg-wizard-header-actions"><button type="button" disabled={busy} onClick={()=>leave(onProjects)}>My projects</button><button type="button" disabled={busy||!!workspace&&(!allowedAlternatives)} onClick={()=>leave(()=>void finish(true))}>Blank canvas</button><button type="button" aria-label="Close wizard" disabled={busy} onClick={()=>leave(onClose)}><X size={22}/></button></div></header>
+    <header className="sg-wizard-header"><div className="sg-wizard-brand"><span><Sparkles size={27}/></span><div><strong>Social Genius</strong><small>Content Studio · Post Creator</small></div></div><div className="sg-wizard-header-actions"><button type="button" disabled={busy||kitBusy} onClick={startOver}>Start new brief</button><button type="button" disabled={busy} onClick={()=>leave(onProjects)}>My projects</button><button type="button" disabled={busy||!!workspace&&(!allowedAlternatives)} onClick={()=>leave(()=>void finish(true))}>Blank canvas</button><button type="button" aria-label="Close wizard" disabled={busy} onClick={()=>leave(onClose)}><X size={22}/></button></div></header>
     <nav className="sg-wizard-progress" aria-label="Creation progress">{STEPS.map((s,i)=><button type="button" key={s} disabled={busy||i>step} aria-current={i===step?'step':undefined} onClick={()=>setStep(i)}><span>{i<step?<Check size={20}/>:i+1}</span><strong>{s}</strong></button>)}</nav>
     <div className="sg-wizard-content" ref={main} tabIndex={-1}>
       {step===0&&<><h1>Where will your post appear?</h1><p>Choose the platform and the size of your original design.</p><div className="sg-wizard-grid">{platforms.map(([key,label])=><Card key={key} selected={key===platform} onClick={()=>{setPlatform(key);setFormatKey('')}}><div className="sg-wizard-symbol">{key==='instagram'||key==='tiktok'?<Smartphone/>:<Monitor/>}</div><h2>{label}</h2><p>{WIZARD_FORMATS.filter(f=>f.platformKey===key).length} supported image formats</p></Card>)}</div><h2>Choose canvas size</h2><div className="sg-wizard-grid">{formats.map(f=><Card key={f.formatKey} selected={f.formatKey===format.formatKey} onClick={()=>setFormatKey(f.formatKey)}><div className="sg-wizard-symbol"><Image/></div><h2>{f.label}</h2><p>{f.width} × {f.height} · {f.ratio}</p></Card>)}</div></>}
       {step===1&&<><h1>What is your business goal?</h1><p>Choose the main outcome you want from this post.</p><div className="sg-wizard-grid">{WIZARD_GOALS.map((goal,i)=>{const Icon=GOAL_ICONS[i];return <Card key={goal} selected={input.goal===goal} onClick={()=>change('goal',goal)}><div className="sg-wizard-symbol"><Icon/></div><h2>{goal}</h2><p>{GOAL_DESC[i]}</p></Card>})}</div></>}
       {step===2&&<><h1>Who is this for?</h1><p>A clear audience and desired action make the creative more purposeful.</p><div className="sg-wizard-fields"><label>Target audience<input value={input.audience} maxLength={500} placeholder="e.g. Restaurant owners and café owners" onChange={e=>change('audience',e.target.value)}/></label><div className="sg-wizard-grid">{['Business owners','Existing customers','Local community','New prospects','Industry professionals','General audience'].map(v=><Card key={v} selected={input.audience===v} onClick={()=>change('audience',v)}><div className="sg-wizard-symbol"><Users/></div><h2>{v}</h2></Card>)}</div><label>Audience need or pain point (optional)<textarea value={input.painPoint} onChange={e=>change('painPoint',e.target.value)} rows={2} maxLength={500}/></label><label>Desired action / CTA (optional)<input value={input.cta} placeholder="e.g. Contact us today" onChange={e=>change('cta',e.target.value)} maxLength={32}/></label><div className="sg-wizard-inline">{['Contact us','Learn more','Book a call','Shop now','Save this post'].map(v=><button type="button" aria-pressed={input.cta===v} key={v} onClick={()=>change('cta',v)}>{v}</button>)}</div></div></>}
       {step===3&&<><h1>What do you want to say?</h1><p>Enter the exact copy you want on your post. You can edit it later.</p><div className="sg-wizard-fields"><label>Topic / project name<input value={input.topic} maxLength={80} onChange={e=>change('topic',e.target.value)} placeholder="e.g. Turn packaging into brand power"/></label><label>Headline<input value={input.headline} onChange={e=>change('headline',e.target.value)} maxLength={80}/></label><label>Supporting copy (optional)<textarea rows={3} value={input.supporting} maxLength={145} onChange={e=>change('supporting',e.target.value)}/></label><h2>Tone of voice</h2><div className="sg-wizard-grid">{TONES.map(t=><Card selected={input.tone===t} key={t} onClick={()=>change('tone',t)}><div className="sg-wizard-symbol"><Megaphone/></div><h2>{t}</h2></Card>)}</div><label>Social caption (optional)<textarea rows={3} value={input.caption} maxLength={2200} onChange={e=>change('caption',e.target.value)}/></label></div></>}
-      {step===4&&<><h1>Choose your brand and style</h1><p>Use your approved Brand Kit, then choose a native editable design.</p><div className="sg-wizard-grid"><Card selected={!kit&&!kitBusy} onClick={()=>void pickKit(null)}><div className="sg-wizard-symbol"><LayoutTemplate/></div><h2>No Brand Kit</h2><p>Use the chosen style's own palette.</p></Card>{kits?.map(k=><Card key={k.id} selected={kit?.id===k.id} onClick={()=>void pickKit(k.id)}><div className="sg-wizard-symbol" style={{background:k.primary??undefined}}><Image/></div><h2>{k.name}</h2><p>{k.logoCount} logos · {k.fontCount} fonts</p></Card>)}</div>{kits===null&&!kitError&&<p>Loading Brand Kits…</p>}{kitBusy&&<p>Loading selected kit…</p>}{kitError&&<p role="alert">{kitError}</p>}{kit&&<div className="sg-wizard-fields"><div className="sg-wizard-swatches">{Object.entries(kit.kit.colors).filter(([,v])=>typeof v==='string').map(([k,v])=><div key={k}><span style={{background:String(v)}}/>{k}</div>)}</div><label>Approved logo<select value={input.logoId} onChange={e=>change('logoId',e.target.value)}><option value="">No logo</option>{kit.kit.logos.map(l=><option key={l.id} value={l.id}>{l.label}</option>)}</select></label></div>}<h2>Choose how to create</h2>{onMeta&&<div className="sg-wizard-grid"><button type="button" className="sg-wizard-card" disabled={!!workspace||!kit||kitBusy||!metaSupported} onClick={openMeta}><div className="sg-wizard-symbol"><Sparkles/></div><h2>Generate with Meta AI</h2><p>Commercial artwork from your brief and Brand Kit, then review in Content Studio.</p>{workspace?<p>Managed workspace Meta generation is not yet enabled.</p>:!kit?<p>Select a Brand Kit first.</p>:!metaSupported?<p>Choose a supported Meta pilot format.</p>:null}</button></div>}<h2>Native editable design alternatives</h2>{workspace&&allowedAlternatives===null&&<p>Checking subscription allowance…</p>}{entitlementError&&<p role="alert">{entitlementError}</p>}<div className="sg-wizard-grid sg-wizard-style-grid">{designs.map(d=><Card key={d.style.id} selected={styleId===d.style.id} onClick={()=>setStyleId(d.style.id)}><div className="sg-wizard-artwork">{preview(d)}</div><h2>{d.style.label}</h2><p>{d.style.description}</p></Card>)}</div></>}
-      {step===5&&chosen&&<><h1>Review your post</h1><p>Your selected design will become one editable master. The other alternatives are not saved.</p><div className="sg-wizard-review"><div className="sg-wizard-review-art" style={{maxWidth:Math.min(680,Math.round(590*format.width/format.height))}}>{preview(chosen)}</div><div className="sg-wizard-summary"><h2>Creative brief</h2>{[['Format',format.platformLabel+' · '+format.width+' × '+format.height],['Goal',input.goal],['Audience',input.audience],['CTA',input.cta||'None'],['Brand',kit?.name??'No Brand Kit'],['Style',chosen.style.label],['Tone',input.tone]].map(([k,v])=><div key={k}><small>{k}</small><strong>{v}</strong></div>)}{input.caption&&<div><small>Caption</small><p>{input.caption}</p></div>}<p><CircleHelp size={17}/> Text, colours, shapes and approved logo can be edited in the existing design engine.</p></div></div></>}
+      {step===4&&<><h1>Choose your brand and style</h1><p>Use your approved Brand Kit, then choose a native editable design.</p><div className="sg-wizard-grid"><Card selected={!kitId&&!kitBusy} onClick={()=>void pickKit(null)}><div className="sg-wizard-symbol"><LayoutTemplate/></div><h2>No Brand Kit</h2><p>Use the chosen style's own palette.</p></Card>{kits?.map(k=><Card key={k.id} selected={kitId===k.id} onClick={()=>void pickKit(k.id)}><div className="sg-wizard-symbol" style={{background:k.primary??undefined}}><Image/></div><h2>{k.name}</h2><p>{k.logoCount} logos · {k.fontCount} fonts</p></Card>)}</div>{kits===null&&!kitError&&<p>Loading Brand Kits…</p>}{kitBusy&&<p>Loading selected kit…</p>}{kitError&&<p role="alert">{kitError}</p>}{kit&&<div className="sg-wizard-fields"><div className="sg-wizard-swatches">{Object.entries(kit.kit.colors).filter(([,v])=>typeof v==='string').map(([k,v])=><div key={k}><span style={{background:String(v)}}/>{k}</div>)}</div><label>Approved logo<select value={input.logoId} onChange={e=>change('logoId',e.target.value)}><option value="">No logo</option>{kit.kit.logos.map(l=><option key={l.id} value={l.id}>{l.label}</option>)}</select></label></div>}<h2>Choose how to create</h2>{onMeta&&<div className="sg-wizard-grid"><button type="button" className="sg-wizard-card" disabled={!!workspace||!kit||kitBusy||!metaSupported} onClick={openMeta}><div className="sg-wizard-symbol"><Sparkles/></div><h2>Generate with Meta AI</h2><p>Commercial artwork from your brief and Brand Kit, then review in Content Studio.</p>{workspace?<p>Managed workspace Meta generation is not yet enabled.</p>:!kit?<p>Select a Brand Kit first.</p>:!metaSupported?<p>Choose a supported Meta pilot format.</p>:null}</button></div>}<h2>Native editable design alternatives</h2>{workspace&&allowedAlternatives===null&&<p>Checking subscription allowance…</p>}{entitlementError&&<p role="alert">{entitlementError}</p>}<div className="sg-wizard-grid sg-wizard-style-grid">{designs.map(d=><Card key={d.style.id} selected={styleId===d.style.id} onClick={()=>setStyleId(d.style.id)}><div className="sg-wizard-artwork">{preview(d)}</div><h2>{d.style.label}</h2><p>{d.style.description}</p></Card>)}</div></>}
+      {step===5&&chosen&&!kitBusy&&(!kitId||kit?.id===kitId)&&<><h1>Review your post</h1><p>Your selected design will become one editable master. The other alternatives are not saved.</p><div className="sg-wizard-review"><div className="sg-wizard-review-art" style={{maxWidth:Math.min(680,Math.round(590*format.width/format.height))}}>{preview(chosen)}</div><div className="sg-wizard-summary"><h2>Creative brief</h2>{[['Format',format.platformLabel+' · '+format.width+' × '+format.height],['Goal',input.goal],['Audience',input.audience],['CTA',input.cta||'None'],['Brand',kit?.name??'No Brand Kit'],['Style',chosen.style.label],['Tone',input.tone]].map(([k,v])=><div key={k}><small>{k}</small><strong>{v}</strong></div>)}{input.caption&&<div><small>Caption</small><p>{input.caption}</p></div>}<p><CircleHelp size={17}/> Text, colours, shapes and approved logo can be edited in the existing design engine.</p></div></div></>}
+      {step===5&&kitBusy&&<p>Restoring your Brand Kit…</p>}
+      {step===5&&!chosen&&!kitBusy&&<p role="status">{allowedAlternatives===null?"Checking subscription allowance…":entitlementError||"Your saved style is not available on this plan. Go back and choose an available style."}</p>}
       {error&&<p role="alert" className="sg-wizard-error">{error}</p>}
     </div>
-    <footer className="sg-wizard-footer"><button type="button" className="sg-wizard-secondary" disabled={busy} onClick={()=>step===0?leave(onClose):setStep(s=>s-1)}><ArrowLeft size={20}/> {step===0?'Exit':'Back'}</button><small>Step {step+1} of {STEPS.length}</small>{step===5&&onMeta&&<button type="button" className="sg-wizard-secondary" disabled={!!workspace||!kit||kitBusy||busy||!metaSupported} onClick={openMeta}><Sparkles size={20}/> Generate with Meta AI</button>}<button type="button" className="sg-wizard-next" disabled={busy||!canContinue} onClick={()=>step===5?void finish():setStep(s=>s+1)}>{busy?'Creating…':step===5?'Open editable post':'Continue'} <ArrowRight size={20}/></button></footer>
+    <footer className="sg-wizard-footer"><button type="button" className="sg-wizard-secondary" disabled={busy} onClick={()=>step===0?leave(onClose):setStep(s=>s-1)}><ArrowLeft size={20}/> {step===0?'Exit':'Back'}</button><div className="sg-wizard-save"><button type="button" className="sg-wizard-secondary" disabled={busy} onClick={persistDraft}><Save size={18}/> Save draft</button><span role="status" className={saveError?"sg-wizard-save-error":""}>{saveError||(savedAt?(workspace?"Saved in this session · ":"Saved on this browser · ")+new Date(savedAt).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}):"Step "+(step+1)+" of "+STEPS.length)}</span></div>{step===5&&onMeta&&<button type="button" className="sg-wizard-secondary" disabled={!!workspace||!kit||kitBusy||busy||!metaSupported} onClick={openMeta}><Sparkles size={20}/> Generate with Meta AI</button>}<button type="button" className="sg-wizard-next" disabled={busy||!canContinue} onClick={()=>step===5?void finish():setStep(s=>s+1)}>{busy?'Creating…':step===5?'Open editable post':'Continue'} <ArrowRight size={20}/></button></footer>
   </dialog>
 }

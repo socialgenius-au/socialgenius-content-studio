@@ -78,3 +78,8 @@ dialog.sg-wizard[open]{display:flex;flex-direction:column;align-items:stretch}
   .sg-wizard-footer{padding-block:5px}
   .sg-wizard-footer small{display:none}
 }
+
+.sg-wizard-save{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0}
+.sg-wizard-save>span{font-size:13px;color:#645b49;max-width:260px;overflow-wrap:anywhere}
+.sg-wizard-save>span.sg-wizard-save-error{color:#a22}
+@media(max-width:620px){.sg-wizard-save>span{font-size:11px;max-width:155px}.sg-wizard-save button{padding:8px 10px}}

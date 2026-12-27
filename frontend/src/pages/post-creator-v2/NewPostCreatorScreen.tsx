@@ -1,4 +1,4 @@
-import { scopedSessionKey } from '../../api/saasContext'
+import { scopedSessionKey, selectedWorkspace } from '../../api/saasContext'
 import ExternalCreativeWorkflow, {type ExternalCreativeSeed} from '../../components/common-design/ExternalCreativeWorkflow'
 import { videoStudioDraftsApi } from '../../api/client'
 import {independentCopy} from './directorFinalisation'
@@ -28,6 +28,7 @@ import { illustratedPage, illustratedTemplates, postBrandMark } from './illustra
 import { PostSessionProvider, usePostSession, type OpenedPost } from './session'
 import PostWorkspace from './components/PostWorkspace'
 import GuidedPostWizard from './components/GuidedPostWizard'
+import { clearGuidedDraft, guidedDraftKey, readGuidedDraft } from './guidedDraft'
 import { platformDocumentForFormat, releaseTemporaryPlatform, previewPlatforms, previewFormat as strategyPreviewFormat } from './platformPreview'
 import BrandKitWorkspace from './components/BrandKitWorkspace'
 import { productionLabel, canProduce, isCarouselProject } from '../carousel-creator/carouselProduction'
@@ -73,7 +74,7 @@ function ProjectList({ server, onCreate, onBlank, onOpen, onDuplicate }: { serve
     finally { setBusy(false) }
   }
   return <div className="sg-new-post-projects">
-    <button type="button" disabled={busy} onClick={() => void run(onCreate)}><Plus size={17}/> New post project · Guided wizard</button><button type="button" disabled={busy} onClick={() => void run(onBlank)}>Start from blank canvas</button>
+    <button type="button" disabled={busy} onClick={() => void run(onCreate)}><Plus size={17}/> New / resume post · Guided wizard</button><button type="button" disabled={busy} onClick={() => void run(onBlank)}>Start from blank canvas</button>
     {error && <p role="alert">{error}</p>}
     {projects === null && !error && <p>Loading projects…</p>}
     {projects?.some(p=>/^Untitled Post/i.test(p.title))&&<small>Untitled projects and older platform-specific names may be historical drafts. Inspect each before deleting; no automatic cleanup.</small>}
@@ -411,6 +412,7 @@ export default function NewPostCreatorScreen({ server, storage, brandStore, libr
   const { canvas } = usePostFormat()
   const {user}=useAuth()
   const lastDraftKey=scopedSessionKey('sg-last-post-draft:'+(user?.id??'anonymous'))
+  const wizardDraftKey=guidedDraftKey(user?.id??0,selectedWorkspace())
   const [opened, setOpened] = useState<OpenedPost | null>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
@@ -497,6 +499,7 @@ export default function NewPostCreatorScreen({ server, storage, brandStore, libr
     const q = new URLSearchParams(window.location.search)
     const id = q.get('draft') || (q.get('fromBrief') === '1' || q.has('template') ? null : sessionStorage.getItem(lastDraftKey))
     const explicit=q.get('fromBrief')==='1'||q.has('template')
+    if(!explicit&&!q.get('draft')&&user&&readGuidedDraft(storage,wizardDraftKey)){setLoading(false);setWizardOwner(user.id);return}
     if(!id&&!explicit){setLoading(false);if(user)setWizardOwner(user.id);else setProjects(true);return}
     void (id ? load(id) : create(true))
       .catch(e => setError(e instanceof Error ? e.message : 'Could not load project.'))
@@ -507,11 +510,11 @@ export default function NewPostCreatorScreen({ server, storage, brandStore, libr
     {opened ? <PostSessionProvider key={opened.id + ':' + opened.nonce} opened={opened} server={server} buffer={storage} brandStore={brandStore} libraryStore={libraryStore} onReload={c => { discardUnsynced(storage, c.id); open(c) }}><Editor server={server} brandStore={brandStore} onCreate={async()=>startWizard()} onBlank={()=>create()} onOpen={load} onCreativeDirector={openDirector} onExternalCreative={()=>setExternal(true)}/></PostSessionProvider>
       : <div className="sg-new-post sg-new-post-start"><header className="sg-new-post-header"><Wordmark/><strong className="sg-new-post-studio">Content Studio</strong></header>
         <main><h1>{loading ? 'Opening Post Creator' : 'Post Creator'}</h1>{error && <p role="alert">{error}</p>}
-          {!loading && <><button type="button" onClick={startWizard}>New post · Guided wizard</button><button type="button" onClick={()=>void create().catch(e=>setError(e.message))}>Blank canvas</button><button type="button" onClick={() => setProjects(true)}>My projects</button><button type="button" onClick={() => openDirector({kit:null})}>AI Creative Director</button><button type="button" onClick={()=>setExternal(true)}>Import External AI Creative</button></>}
+          {!loading && <><button type="button" onClick={startWizard}>{user&&readGuidedDraft(storage,wizardDraftKey)?'Resume saved post brief':'New post · Guided wizard'}</button><button type="button" onClick={()=>void create().catch(e=>setError(e.message))}>Blank canvas</button><button type="button" onClick={() => setProjects(true)}>My projects</button><button type="button" onClick={() => openDirector({kit:null})}>AI Creative Director</button><button type="button" onClick={()=>setExternal(true)}>Import External AI Creative</button></>}
         </main>
       </div>}
     {projects && <PostDialog title="Projects" onClose={() => setProjects(false)}><button type="button" className="sg-post-dialog-primary" onClick={() => openDirector({kit:null})}>AI Creative Director</button><button type="button" onClick={()=>{setProjects(false);setExternal(true)}}>Import External AI Creative</button><ProjectList server={server} onCreate={async()=>startWizard()} onBlank={()=>create()} onOpen={load} onDuplicate={async id=>load((await server.duplicate(id)).id)}/></PostDialog>}
-    {wizardOwner!==null&&wizardOwner===user?.id&&<GuidedPostWizard key={wizardOwner} brandStore={brandStore}
+    {wizardOwner!==null&&wizardOwner===user?.id&&<GuidedPostWizard key={wizardDraftKey} storage={storage} draftKey={wizardDraftKey} brandStore={brandStore}
       onClose={()=>setWizardOwner(null)} onProjects={()=>{setWizardOwner(null);setProjects(true)}}
       onBlank={async()=>{await create();setWizardOwner(null)}}
       onMeta={seed=>{if(ownerRef.current!==wizardOwner)return;setExternalSeed(seed);setWizardOwner(null);setExternal(true)}}
@@ -523,10 +526,10 @@ export default function NewPostCreatorScreen({ server, storage, brandStore, libr
           try{created=await server.create(doc,{themeId:theme,activeSlideId:doc.pages[0].id})}
           catch(e){try{created=await server.get(doc.id)}catch{throw e}}
           if(ownerRef.current!==wizardOwner)throw Error('Account changed. Reopen the project in its original account.')
-          open(created);setWizardOwner(null)
+          clearGuidedDraft(storage,wizardDraftKey);open(created);setWizardOwner(null)
         }finally{createLock.current=false}
       }}/>}
-    {external&&<PostDialog title="External creative production" className="sg-external-dialog sg-ui-light" onClose={closeExternal}><ExternalCreativeWorkflow target="post" initial={externalSeed} server={server} brandStore={brandStore} onClose={closeExternal} onCreated={c=>{open(c);closeExternal()}}/></PostDialog>}
+    {external&&<PostDialog title="External creative production" className="sg-external-dialog sg-ui-light" onClose={()=>{closeExternal();if(externalSeed&&user)setWizardOwner(user.id)}}><ExternalCreativeWorkflow target="post" initial={externalSeed} server={server} brandStore={brandStore} onClose={()=>{closeExternal();if(externalSeed&&user)setWizardOwner(user.id)}} onCreated={c=>{if(externalSeed)clearGuidedDraft(storage,wizardDraftKey);open(c);closeExternal()}}/></PostDialog>}
     {director && director.owner === user?.id && <>
       <PostDialog title="AI Creative Director" className="sg-aicd-dialog" onClose={() => { setDirectorPreview(null); setDirector(null) }}>
         <ArtisticStyleSelection brandStore={brandStore} session={directorSession?.owner === user.id ? directorSession.value : emptyDirectorSession(director.context)} setSession={updateDirectorSession} onPreview={setDirectorPreview} onCreate={async doc=>{
