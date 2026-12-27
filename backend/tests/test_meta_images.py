@@ -61,3 +61,44 @@ async def test_gate_provider_and_atomic_allowance(tmp_path,monkeypatch):
             await m.generate(slide.model_copy(update={"request_id":uuid4()}),owner,db)
         assert exc.value.status_code==429 and len(requests)==2
     await engine.dispose()
+
+def test_provider_error_is_specific_and_does_not_leak_raw_data():
+    from app.services.meta_image_diagnostics import provider_error, model_catalog_result
+    raw = {"error": {"message": "private-api-secret", "code": "invalid_api_key", "param": "private-api-secret"}}
+    assert "HTTP 401" in provider_error(401, raw)
+    assert "private-api-secret" not in provider_error(401, raw)
+    assert "Billing" in provider_error(402, {})
+    assert "permission" in provider_error(403, {})
+    assert "content policy" in provider_error(400, {"error":{"code":"content_policy_violation"}})
+    assert "(size)" in provider_error(400, {"error":{"param":"size"}})
+    assert "private-api-secret" not in provider_error(400, raw)
+    assert not model_catalog_result({"data":[]}, m.MODEL)["ok"]
+    assert model_catalog_result({"data":[{"id":m.MODEL}]}, m.MODEL)["ok"]
+
+@pytest.mark.asyncio
+async def test_catalog_check_is_explicit_and_never_reserves_images(tmp_path, monkeypatch):
+    engine=create_async_engine("sqlite+aiosqlite:///"+str(tmp_path/"check.db"))
+    async with engine.begin() as conn:
+        await conn.run_sync(m.PostCreatorQuota.__table__.create)
+    sessions=async_sessionmaker(engine,expire_on_commit=False)
+    owner=SimpleNamespace(id=1,username="ayub",role="admin")
+    other=SimpleNamespace(id=2,username="other",role="editor")
+    for k,v in {"META_IMAGE_ENABLED":True,"META_MODEL_API_KEY":"mock-only","META_IMAGE_TEST_OWNERS":"ayub","META_IMAGE_PILOT_LIMIT":5}.items():
+        monkeypatch.setattr(m.settings,k,v)
+    requests=[]
+    actual=httpx.AsyncClient
+    def handler(req):
+        requests.append(req)
+        assert req.method=="GET" and req.url.path=="/v1/models"
+        assert req.headers["Authorization"]=="Bearer mock-only"
+        return httpx.Response(200,json={"data":[{"id":m.MODEL}]})
+    monkeypatch.setattr(m.httpx,"AsyncClient",lambda **kw: actual(transport=httpx.MockTransport(handler),**kw))
+    async with sessions() as db:
+        assert (await m.status(other,db,verify=True))["enabled"] is False
+        assert (await m.status(owner,db))["remaining"]==5
+        assert requests==[]
+        result=await m.status(owner,db,verify=True)
+        assert result["provider"]["ok"] and result["remaining"]==5
+        assert (await m.status(owner,db))["remaining"]==5
+        assert len(requests)==1
+    await engine.dispose()

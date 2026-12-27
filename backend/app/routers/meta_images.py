@@ -9,6 +9,7 @@ import base64
 import binascii
 import hashlib
 import io
+import logging
 import warnings
 from typing import Literal
 from uuid import UUID
@@ -25,15 +26,18 @@ from app.database import get_db
 from app.deps import current_user
 from app.models.user import User
 from app.post_creator_access import ROLE
+from app.services.meta_image_diagnostics import provider_error, model_catalog_result
 from app.services.post_creator_ai import PostCreatorQuota, QuotaExceeded, reserve_buckets
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 MODEL = "muse-image-2.0"
 BASE = "https://api.meta.ai/v1/images"
 BUDGET = "meta-image:pilot:total"
 MAX_REFERENCE = 8 * 1024 * 1024
 MAX_OUTPUT = 20 * 1024 * 1024
 MAX_PILOT_IMAGES = 100
+CATALOG_URL = "https://api.meta.ai/v1/models"
 
 class Generation(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
@@ -78,12 +82,35 @@ def checked_image(value: str, *, output: bool = False) -> tuple[str, int, int]:
     except (binascii.Error, UnidentifiedImageError, OSError, Image.DecompressionBombError, Image.DecompressionBombWarning) as exc:
         raise ValueError("Invalid image data.") from exc
 
+async def check_provider() -> dict:
+    """Metadata only: no inference, prompt, references or quota reservation."""
+    try:
+        async with httpx.AsyncClient(timeout=15, follow_redirects=False) as client:
+            response = await client.get(CATALOG_URL, headers={"Authorization": "Bearer " + settings.META_MODEL_API_KEY.strip()})
+        if response.status_code != 200:
+            try:
+                body = response.json()
+            except ValueError:
+                body = None
+            diagnosis = provider_error(response.status_code, body)
+            logger.warning("Meta model catalog check rejected: %s", diagnosis)
+            return {"ok": False, "message": diagnosis}
+        try:
+            return model_catalog_result(response.json(), MODEL)
+        except ValueError:
+            return {"ok": False, "message": "Meta returned an unreadable model catalog. Check service availability."}
+    except httpx.HTTPError:
+        return {"ok": False, "message": "Could not reach the Meta model catalog. Check the connection and service status."}
+
 @router.get("/status")
-async def status(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+async def status(user: User = Depends(current_user), db: AsyncSession = Depends(get_db), verify: bool = False):
     available = enabled(user)
     used = await db.scalar(select(PostCreatorQuota.attempts).where(PostCreatorQuota.bucket == BUDGET)) if available else 0
-    return {"enabled": available, "remaining": max(0,settings.META_IMAGE_PILOT_LIMIT-(used or 0)) if available else 0,
-            "model": MODEL, "pilot": True}
+    result = {"enabled": available, "remaining": max(0,settings.META_IMAGE_PILOT_LIMIT-(used or 0)) if available else 0,
+              "model": MODEL, "pilot": True}
+    if verify and available:
+        result["provider"] = await check_provider()
+    return result
 
 @router.post("/generate")
 async def generate(body: Generation, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
@@ -116,9 +143,15 @@ async def generate(body: Generation, user: User = Depends(current_user), db: Asy
         payload["images"] = [{"image_url":r} for r in refs]
     try:
         async with httpx.AsyncClient(timeout=150, follow_redirects=False) as client:
-            response = await client.post(url,json=payload,headers={"Authorization":"Bearer "+settings.META_MODEL_API_KEY})
+            response = await client.post(url,json=payload,headers={"Authorization":"Bearer "+settings.META_MODEL_API_KEY.strip()})
         if response.status_code >= 300:
-            raise HTTPException(502, "Meta declined the generation. Check API permissions, usage and content before retrying.")
+            try:
+                body_error = response.json()
+            except ValueError:
+                body_error = None
+            diagnosis = provider_error(response.status_code, body_error)
+            logger.warning("Meta image %s rejected: %s", "edit" if refs else "generation", diagnosis)
+            raise HTTPException(502, diagnosis + " Reserved image allowance retained; no automatic retry.")
         rows = response.json()["data"]
         if not isinstance(rows,list) or len(rows)!=body.count:
             raise ValueError("Unexpected number of images.")

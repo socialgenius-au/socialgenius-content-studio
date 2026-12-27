@@ -3,7 +3,8 @@ import api from '../../api/client'
 
 type Target='post'|'carousel'
 type Generated={data_url:string;width:number;height:number}
-type Status={enabled:boolean;remaining:number;model:string;pilot:boolean}
+type ProviderCheck={ok:boolean;message:string}
+type Status={enabled:boolean;remaining:number;model:string;pilot:boolean;provider?:ProviderCheck}
 type Props={target:Target;prompt:string;format:string;share:boolean;busy:boolean;referenceCount:number;loadReferences:()=>Promise<string[]>;run:(fn:()=>Promise<void>,key:string)=>Promise<void>;onImport:(files:File[])=>Promise<void>}
 const button='sg-external-action rounded border border-border px-4 py-2 text-sm font-medium'
 const primary='sg-external-action sg-external-primary rounded border px-4 py-2 text-sm font-semibold'
@@ -14,14 +15,25 @@ export const slidePrompt=(brief:string,copy:string,index:number,total:number,anc
 
 export default function MetaImagePanel({target,prompt,format,share,busy,referenceCount,loadReferences,run,onImport}:Props){
  const [status,setStatus]=useState<Status|null>(null),[statusError,setStatusError]=useState(false)
+ const [checking,setChecking]=useState(false),[providerCheck,setProviderCheck]=useState<ProviderCheck|null>(null)
  const [count,setCount]=useState<1|4>(1),[plan,setPlan]=useState(['','','','',''])
  const [images,setImages]=useState<Generated[]>([]),[approved,setApproved]=useState(0),[imported,setImported]=useState(false)
  useEffect(()=>{let live=true;api.get<Status>('/generate/meta-images/status').then(r=>{if(live)setStatus(r.data)}).catch(()=>{if(live)setStatusError(true)});return()=>{live=false}},[])
  const carousel=target==='carousel',next=images.length
- const ready=!!status?.enabled&&share&&!!prompt.trim()&&!busy&&!imported&&referenceCount<=(carousel?2:3)&&
+ const ready=!!status?.enabled&&share&&!!prompt.trim()&&!busy&&!checking&&providerCheck?.ok!==false&&!imported&&referenceCount<=(carousel?2:3)&&
    (carousel?plan.every(s=>s.trim().length>0)&&approved===next&&next<plan.length:!images.length)&&
    (status?.remaining??0)>=(carousel?1:count)
  const refresh=async()=>{try{setStatus((await api.get<Status>('/generate/meta-images/status')).data)}catch{setStatus(null);setStatusError(true)}}
+ const checkAccess=async()=>{
+   if(checking||busy)return
+   setChecking(true);setProviderCheck(null)
+   try{
+    const {data}=await api.get<Status>('/generate/meta-images/status',{params:{verify:true},timeout:25000})
+    setStatus(data)
+    setProviderCheck(data.provider??{ok:false,message:'Meta access could not be verified. Check the API deployment and pilot configuration.'})
+   }catch{setProviderCheck({ok:false,message:'Could not complete the Meta access check. No image generation was attempted.'})}
+   finally{setChecking(false)}
+ }
  const generate=()=>run(async()=>{
    if(!ready)throw Error('Review the prompt and remaining pilot allowance first.')
    const refs=await loadReferences()
@@ -43,7 +55,10 @@ export default function MetaImagePanel({target,prompt,format,share,busy,referenc
   <p className="text-xs text-muted-foreground">Output is raster artwork, not native editable layers. Review spelling, branding and product details before saving. Existing intelligent import can reconstruct selected components where feasible.</p>
   {statusError?<p role="status">Meta status unavailable. You can still transfer manually.</p>:!status?<p>Checking Meta access…</p>:!status.enabled?<p role="status">Meta API pilot is disabled for this account. An administrator must configure approved access and a finite image allowance. Manual transfer remains available.</p>:<>
    <p className="text-sm">Pilot allowance remaining: <strong>{status.remaining}</strong> images. Every attempted image reserves allowance; failures are not automatically retried.</p>
-   {!share&&<p className="text-sm">Generate and review your creative prompt and approve external sharing to continue.</p>}
+   <button type="button" className={button} disabled={checking||busy} onClick={()=>void checkAccess()}>{checking?'Checking Meta API…':'Check Meta API access (no image generation)'}</button>
+   {providerCheck&&<p className="text-sm" role={providerCheck.ok?'status':'alert'}>{providerCheck.message}</p>}
+   {!prompt.trim()?<p className="text-sm">Generate the full creative prompt first.</p>:!share?<p className="text-sm">Review your creative prompt, select Complete creative and approve external sharing to continue.</p>:null}
+   {status.remaining<(carousel?1:count)&&<p className="text-sm">Insufficient pilot allowance for this selection.</p>}
    {referenceCount>(carousel?2:3)&&<p role="alert">Select at most {carousel?2:3} approved brand images for this pilot.</p>}
    {carousel?<div className="space-y-3">
     <label className="grid gap-1 text-sm">Number of slides<select className={button} disabled={!!images.length||busy} value={plan.length} onChange={e=>setPlan(v=>Array.from({length:Number(e.target.value)},(_,i)=>v[i]??''))}>{[2,3,4,5,6,7,8].map(n=><option key={n}>{n}</option>)}</select></label>
