@@ -1,7 +1,7 @@
 // Route-level, read-only UI audit. All network intercepted; no real providers or data.
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright')
 const {scanContrast}=require('./ui_contrast_browser.cjs')
-const fs=require('node:fs'),path=require('node:path')
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict')
 const base='http://127.0.0.1:4179'
 const dist=path.resolve(process.env.CC01_LOCAL_DIST||'frontend/dist')
 const out=process.env.UI01_EVIDENCE_DIR
@@ -33,6 +33,39 @@ const routes=process.env.UI01_ROUTES?process.env.UI01_ROUTES.split(','):allRoute
      await page.goto(base+route,{waitUntil:'domcontentloaded',timeout:10000});await page.waitForTimeout(500)
      const res=await scanContrast(route==='/video-studio-v3'?page.frameLocator('iframe[title="Video Studio V3"]'):page)
      const result={route,theme,url:new URL(page.url()).pathname,body:(await page.locator('body').innerText()).slice(0,160),errors:[...errors],...res}
+
+     // The visual journey is a non-destructive guide: ensure it opens, illustrates, tracks and closes.
+     if(['/home','/create-brief','/carousel-creator','/video-studio-v2','/video-studio-v3'].includes(route)){
+       const toggle=page.getByRole('button',{name:/My Journey/}).first()
+       await toggle.waitFor({state:'visible',timeout:5000})
+       const before=await page.url()
+       await toggle.click()
+       const panel=page.locator('.sg-vj-panel')
+       await panel.waitFor({state:'visible'})
+       assert.equal(await toggle.getAttribute('aria-expanded'),'true')
+       assert.ok(await panel.locator('.sg-vj-card').count()>=3)
+       if(route!=='/home')assert.equal(await panel.locator('[aria-current="step"]').count(),1)
+       assert.ok(await panel.locator('.sg-vj-art').first().evaluate(async el=>{
+         const css=getComputedStyle(el).backgroundImage
+         const url=css.match(/url\\(["']?([^"')]+)["']?\\)/)?.[1]
+         if(!url)return false
+         const image=new Image();image.src=url
+         try{await image.decode();return image.naturalWidth>0}catch{return false}
+       }))
+       if(route==='/create-brief'){
+        await page.setViewportSize({width:390,height:844})
+        await page.waitForTimeout(100)
+        const box=await panel.boundingBox()
+        assert.ok(box&&box.x>=0&&box.x+box.width<=391,'Journey must fit narrow viewport')
+        assert.ok(await panel.locator('.sg-vj-track').evaluate(el=>el.scrollWidth>el.clientWidth),'Journey must scroll horizontally on narrow viewport')
+        await page.setViewportSize({width:1440,height:1000})
+       }
+       await panel.getByRole('button',{name:'Close journey'}).click()
+       await panel.waitFor({state:'hidden'})
+       assert.equal(await toggle.getAttribute('aria-expanded'),'false')
+       assert.equal(page.url(),before)
+       console.log(theme,route,'illustrated journey passed')
+     }
      results.push(result)
      console.log(theme,route,'checked',res.checked,'failed',res.failures.length,'unmeasured',res.unmeasured.length,'errors',errors.length)
      if(out&&['/dashboard-classic','/post-creator-v2','/carousel-creator','/video-studio-v3','/assets','/templates','/settings'].includes(route))await page.screenshot({path:path.join(out,`${tag}-${theme}-${route.slice(1)}.png`)})

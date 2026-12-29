@@ -1,3 +1,5 @@
+import VisualJourney from '../../components/common-design/VisualJourney'
+import {postJourney} from '../../components/common-design/visualJourneyModel'
 import { scopedSessionKey, selectedWorkspace } from '../../api/saasContext'
 import ExternalCreativeWorkflow, {type ExternalCreativeSeed} from '../../components/common-design/ExternalCreativeWorkflow'
 import { videoStudioDraftsApi } from '../../api/client'
@@ -307,6 +309,7 @@ function Editor({ server, brandStore, onCreate, onBlank, onOpen, onCreativeDirec
       <button type="button" className="sg-post-save-template" aria-label="Save as Template" onClick={() => void openTemplateDialog()}><Star size={19}/> <span>Save as Template</span></button>
       <button type="button" className="sg-new-post-export" onClick={() => setDialog('export')}><Download size={19}/> Export <ChevronDown size={16}/></button>
       <button type="button" className="sg-post-header-icon sg-post-notifications" aria-label="Notifications" onClick={() => setDialog('notifications')}><Bell size={23}/></button>
+      {strategyTab==='editor'&&<VisualJourney title="Post Creator" steps={postJourney} active={finaliseOpen?'review':dialog==='preview'?'adapt':dialog==='export'?'export':'design'}/>}
       <button type="button" className="sg-post-avatar" aria-label="Account" onClick={() => setDialog('account')}>{initials}</button>
     </header>
     {notice && !dialog && <div className="sg-new-post-notice" role="status">{notice}<button type="button" aria-label="Dismiss status" onClick={() => setNotice('')}>×</button></div>}
@@ -509,7 +512,7 @@ export default function NewPostCreatorScreen({ server, storage, brandStore, libr
 
   return <>
     {opened ? <PostSessionProvider key={opened.id + ':' + opened.nonce} opened={opened} server={server} buffer={storage} brandStore={brandStore} libraryStore={libraryStore} onReload={c => { discardUnsynced(storage, c.id); open(c) }}><Editor server={server} brandStore={brandStore} onCreate={async()=>startWizard()} onBlank={()=>create()} onOpen={load} onCreativeDirector={openDirector} onExternalCreative={()=>setExternal(true)}/></PostSessionProvider>
-      : <div className="sg-new-post sg-new-post-start"><header className="sg-new-post-header"><Wordmark/><strong className="sg-new-post-studio">Content Studio</strong></header>
+      : <div className="sg-new-post sg-new-post-start"><header className="sg-new-post-header"><Wordmark/><strong className="sg-new-post-studio">Content Studio</strong><VisualJourney title="Post Creator" steps={postJourney} active="start"/></header>
         <main><h1>{loading ? 'Opening Post Creator' : 'Post Creator'}</h1>{error && <p role="alert">{error}</p>}
           {!loading && <><button type="button" onClick={startWizard}>{user&&readGuidedDraft(storage,wizardDraftKey)?'Resume saved post brief':'New post · Guided wizard'}</button><button type="button" onClick={()=>void create().catch(e=>setError(e.message))}>Blank canvas</button><button type="button" onClick={() => setProjects(true)}>My projects</button><button type="button" onClick={() => openDirector({kit:null})}>AI Creative Director</button><button type="button" onClick={()=>setExternal(true)}>Import External AI Creative</button></>}
         </main>

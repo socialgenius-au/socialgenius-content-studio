@@ -1,3 +1,5 @@
+import VisualJourney from '../../../components/common-design/VisualJourney'
+import {journeyStep} from '../../../components/common-design/visualJourneyModel'
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { Check, ChevronLeft, Sparkles } from 'lucide-react'
 import { carouselTemplatesApi } from '../../../api/client'
@@ -212,15 +214,16 @@ export default function ArtisticStyleSelection({ brandStore, session, setSession
     setSession(prev=>reconcileDirectorSession({...prev,context:input},designs))
     setHelp(false)
   }
+  const journey=<div className="flex justify-end"><VisualJourney title="AI Creative Director" steps={[journeyStep('styles','Artistic style','Select the artistic directions you like.',5),journeyStep('purpose','Communication purpose','Choose what the post should communicate.',4),journeyStep('mix','Mix & match','Combine selected design elements.',6),journeyStep('complete','Review creative','Review the design before editing.',7)]} active={session.stage}/></div>
   const helpPanel = help&&<DirectorHelp mode={session.stage==='styles'?'styles':'purpose'} context={session.context} brandStore={brandStore} designs={designs}
     onAcceptStyles={(styles,input)=>{setSession(prev=>selectStyles([...new Set([...prev.selectedStyles,...styles])],designs,{...prev,context:input}));setLimit(PAGE_SIZE);setHelp(false)}}
     onAcceptPurpose={(purpose,input)=>{choosePurpose(purpose,input);setHelp(false)}} onSaveContext={storeContext} onDismiss={()=>setHelp(false)}/>
-  if (session.stage==='mix'||session.stage==='complete') return <div ref={root}><CreativeMixMatch session={session} setSession={setSession} onPreview={onPreview} onCreate={onCreate} onRefresh={()=>setRefresh(n=>n+1)}/></div>
+  if (session.stage==='mix'||session.stage==='complete') return <div ref={root}>{journey}<CreativeMixMatch session={session} setSession={setSession} onPreview={onPreview} onCreate={onCreate} onRefresh={()=>setRefresh(n=>n+1)}/></div>
 
   if (session.stage==='purpose') {
     const shown = chosenPurpose ? visiblePurposeResults(chosenPurpose,session.exploreAlternatives,session.shortlistLimit) : []
     const total = chosenPurpose ? chosenPurpose.matches.length+(session.exploreAlternatives?chosenPurpose.alternatives.length:0) : 0
-    return <div className="sg-aicd" ref={root}>
+    return <div className="sg-aicd" ref={root}>{journey}
       <div className="sg-aicd-intro"><div><h3>What do you want to communicate?</h3><p>Choose one primary communication purpose for your post.</p></div>
         <button type="button" aria-expanded={help} onClick={()=>setHelp(v=>!v)}><Sparkles size={17}/> Help me choose what to communicate</button>
       </div>
@@ -262,7 +265,7 @@ export default function ArtisticStyleSelection({ brandStore, session, setSession
     </div>
   }
 
-  return <div className="sg-aicd" ref={root}>
+  return <div className="sg-aicd" ref={root}>{journey}
     <div className="sg-aicd-intro"><div><h3>What artistic styles appeal to you?</h3><p>Choose one or more styles to explore published creative designs.</p></div>
       <button type="button" aria-expanded={help} onClick={() => setHelp(v => !v)}><Sparkles size={17}/> Help me choose a style</button>
     </div>

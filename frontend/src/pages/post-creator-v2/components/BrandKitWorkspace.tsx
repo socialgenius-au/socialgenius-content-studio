@@ -1,3 +1,5 @@
+import VisualJourney from '../../../components/common-design/VisualJourney'
+import {brandJourney} from '../../../components/common-design/visualJourneyModel'
 import BrandLogoVariants from '../../../components/common-design/BrandLogoVariants'
 import FieldAssistant from './FieldAssistant'
 import {useEffect,useState} from 'react'
@@ -19,7 +21,7 @@ export default function BrandKitWorkspace({store,selected,onSaved,onContinue}:{s
  useEffect(()=>{let live=true;store.list().then(async l=>{if(!live)return;setList(l);await load(selected??l[0]?.id??null)}).catch(e=>setMessage(String(e)));return()=>{live=false}},[store])
  const save=async(next=false)=>{if(!name.trim()){setMessage('Enter a brand name.');return}setBusy(true);setMessage('');try{const data={...kit,brand_names:[{id:kit.brand_names[0]?.id??'main-brand',label:'Brand name',text:name.trim()},...kit.brand_names.slice(1)]};const k=id?await store.update(id,name.trim(),data):await store.create(name.trim(),data);setId(k.id);setKit(k.kit);setDirty(false);setList(await store.list());await onSaved(k);setMessage('Saved and selected for Content Strategy.');if(next)onContinue()}catch(e){setMessage(e instanceof Error?e.message:String(e))}finally{setBusy(false)}}
  const show=(...t:string[])=>tab==='Overview'||t.includes(tab)
- return <section className="sg-brand-workspace"><header><div><h1>01 — Brand Kit</h1><p>Establish your brand identity before creating your strategy.</p></div><select disabled={busy} value={id??''} onChange={e=>{if(!dirty||window.confirm('Discard unsaved changes?'))void load(e.target.value?Number(e.target.value):null)}}><option value="">Create a new Brand Kit</option>{list.map(k=><option key={k.id} value={k.id}>{k.name}</option>)}</select></header>
+ return <section className="sg-brand-workspace"><header><div><h1>01 — Brand Kit</h1><p>Establish your brand identity before creating your strategy.</p></div><select disabled={busy} value={id??''} onChange={e=>{if(!dirty||window.confirm('Discard unsaved changes?'))void load(e.target.value?Number(e.target.value):null)}}><option value="">Create a new Brand Kit</option>{list.map(k=><option key={k.id} value={k.id}>{k.name}</option>)}</select><VisualJourney title="Brand Kit" steps={brandJourney} active={tab} onSelect={setTab} canSelect={()=>!busy}/></header>
  <BrandIdentityStudio key={id??'new'} kit={kit} name={name} onName={v=>{setName(v);setDirty(true)}} onChange={change} onPick={setPicker} disabled={busy}/>
  <nav>{tabs.map(t=><button key={t} aria-pressed={tab===t} onClick={()=>setTab(t)}>{t}</button>)}</nav>
  <div className="sg-brand-preview" style={{background:kit.colors.background||'#f6f0e5',color:kit.colors.text||'#344b3b',fontFamily:kit.font_roles.heading||'Georgia'}}>{kit.logos[0]&&<img src={withMediaToken(absoluteUploadUrl(kit.logos[0].url))} alt="Brand logo"/>}<h2>{name||'Your brand name'}</h2><p>{kit.identity?.tagline||'Your tagline'}</p></div>

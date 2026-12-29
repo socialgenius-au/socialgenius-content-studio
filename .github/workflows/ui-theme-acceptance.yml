@@ -22,14 +22,18 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: node scripts/check_ui_theme.cjs && node scripts/sync_ui_v3_theme.cjs --check
       - name: Theme token contract and shared design engine
+        # Still test/build when the separate legacy-colour gate fails; that gate remains required.
+        if: ${{ !cancelled() }}
+        id: build
         working-directory: frontend
         run: |
           npm ci
-          npx vitest run src/styles/uiTheme.test.ts src/components/common-design/capabilities.test.tsx src/pages/carousel-creator/designScope.test.ts
+          npx vitest run src/styles/uiTheme.test.ts src/components/common-design/capabilities.test.tsx src/pages/carousel-creator/designScope.test.ts src/components/common-design/visualJourneyModel.test.ts
           npm run build
           npm install --no-save --package-lock=false playwright
           npx playwright install --with-deps chromium
       - name: Actual editor and rendered route contrast checks (isolated mocked APIs)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         env:
           PLAYWRIGHT_MODULE: ${{ github.workspace }}/frontend/node_modules/playwright
           CC01_LOCAL_DIST: ${{ github.workspace }}/frontend/dist

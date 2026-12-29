@@ -1,3 +1,5 @@
+import VisualJourney from './common-design/VisualJourney'
+import {studioJourney,studioStage} from './common-design/visualJourneyModel'
 import type { ReactNode, CSSProperties } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
@@ -37,7 +39,7 @@ export default function Layout({ children }: { children: ReactNode }) {
         </div>
 
         <div style={s.navRight}>
-          <span style={s.badge}>{user?.username}</span>
+          <VisualJourney title="Content Studio" steps={studioJourney} active={studioStage(location.pathname)}/><span style={s.badge}>{user?.username}</span>
           <button onClick={handleLogout} style={s.logoutBtn}>Sign out</button>
         </div>
       </nav>

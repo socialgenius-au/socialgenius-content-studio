@@ -226,3 +226,33 @@
 }
 /* Fixed-light legacy chrome uses the light semantic scope, regardless of OS mode. */
 .sg-ui-light { color: hsl(var(--foreground)); }
+
+/* Visual Journey is fixed to the approved ivory/emerald guide, independent of artwork and OS mode. */
+:root {
+  --ui-journey-control-border: #a8b8ad;
+  --ui-journey-button-surface: #fffdf7;
+  --ui-journey-button-ink: #15533e;
+  --ui-journey-active: #176b50;
+  --ui-journey-button-active: #e8f1e8;
+  --ui-journey-count-surface: #e6ece3;
+  --ui-journey-count-ink: #234936;
+  --ui-journey-surface: #f8f5ec;
+  --ui-journey-body-ink: #183a2c;
+  --ui-journey-panel-border: #c3c9b8;
+  --ui-journey-shadow: #193b292b;
+  --ui-journey-heading: #164b36;
+  --ui-journey-subtitle: #506456;
+  --ui-journey-scroll-thumb: #9ead9b;
+  --ui-journey-scroll-track: #e8e6da;
+  --ui-journey-pending-border: #b8bcb0;
+  --ui-journey-card: #fffdf8;
+  --ui-journey-card-ink: #214435;
+  --ui-journey-active-surface: #e9f2e7;
+  --ui-journey-complete-border: #62977a;
+  --ui-journey-delivery-border: #b7a05f;
+  --ui-journey-delivery-surface: #fcf6e4;
+  --ui-journey-image-placeholder: #ecebdc;
+  --ui-journey-card-heading: #164631;
+  --ui-journey-card-body: #526557;
+  --ui-journey-state-label: #59675c;
+}

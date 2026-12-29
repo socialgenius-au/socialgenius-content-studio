@@ -1,0 +1,25 @@
+/* Shared visual guide: deliberately independent of creator artwork and legacy themes. */
+.sg-vj-anchor{display:inline-flex;align-items:center;flex:0 0 auto;min-width:0}
+.sg-vj-anchor .sg-vj-toggle,.sg-vj-panel .sg-vj-close{appearance:none!important;border:1px solid var(--ui-journey-control-border)!important;background:var(--ui-journey-button-surface)!important;color:var(--ui-journey-button-ink)!important;border-radius:8px!important;box-shadow:none!important;cursor:pointer;display:inline-flex!important;align-items:center;justify-content:center;gap:7px;padding:7px 10px!important;min-height:36px;font:600 13px/1.3 system-ui,sans-serif!important;white-space:nowrap;text-transform:none!important}
+.sg-vj-toggle[aria-expanded=true]{border-color:var(--ui-journey-active)!important;background:var(--ui-journey-button-active)!important}
+.sg-vj-count{font:700 11px/1 system-ui,sans-serif;background:var(--ui-journey-count-surface);border-radius:10px;padding:5px 6px;color:var(--ui-journey-count-ink)}
+.sg-vj-panel{box-sizing:border-box;position:fixed;z-index:2147482000;overflow:auto;background:var(--ui-journey-surface)!important;color:var(--ui-journey-body-ink)!important;border:1px solid var(--ui-journey-panel-border)!important;border-radius:13px;padding:14px!important;box-shadow:0 18px 50px var(--ui-journey-shadow);font:14px/1.35 system-ui,sans-serif!important;text-align:left;color-scheme:light}
+.sg-vj-panel .sg-vj-heading{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:11px}
+.sg-vj-panel .sg-vj-heading strong{font:650 18px/1.2 system-ui,sans-serif;color:var(--ui-journey-heading)}
+.sg-vj-panel .sg-vj-heading p{font:500 12px/1.4 system-ui,sans-serif;color:var(--ui-journey-subtitle);margin:3px 0 0}
+.sg-vj-panel .sg-vj-close{min-width:36px;padding:5px!important}
+.sg-vj-panel .sg-vj-track{display:flex;align-items:stretch;gap:10px;list-style:none;margin:0;padding:2px 2px 8px;overflow-x:auto;scrollbar-color:var(--ui-journey-scroll-thumb) var(--ui-journey-scroll-track);scroll-snap-type:x proximity}
+.sg-vj-panel .sg-vj-track>li{flex:1 0 143px;min-width:143px;max-width:188px;display:flex;scroll-snap-align:start}
+.sg-vj-panel .sg-vj-card{box-sizing:border-box;display:flex!important;flex-direction:column;align-items:stretch;gap:0;padding:0!important;width:100%;min-width:0;min-height:100%;border:1px solid var(--ui-journey-pending-border)!important;border-radius:9px!important;overflow:hidden;background:var(--ui-journey-card)!important;color:var(--ui-journey-card-ink)!important;text-align:left!important;font:13px/1.3 system-ui,sans-serif!important;box-shadow:none!important;white-space:normal!important;text-transform:none!important}
+.sg-vj-panel button.sg-vj-card{cursor:pointer}
+.sg-vj-panel .sg-vj-current{border:2px solid var(--ui-journey-active)!important;background:var(--ui-journey-active-surface)!important;box-shadow:0 0 0 1px var(--ui-journey-active)!important}
+.sg-vj-panel .sg-vj-complete{border:1px solid var(--ui-journey-complete-border)!important}
+.sg-vj-panel .sg-vj-delivery:not(.sg-vj-current):not(.sg-vj-complete){border-color:var(--ui-journey-delivery-border)!important;background:var(--ui-journey-delivery-surface)!important}
+.sg-vj-panel .sg-vj-art{width:100%;aspect-ratio:1;background-image:url('/visual-journey/stages.jpg');background-size:400% 400%;background-repeat:no-repeat;background-color:var(--ui-journey-image-placeholder)}
+.sg-vj-panel .sg-vj-card-copy{display:flex;flex-direction:column;gap:5px;padding:9px}
+.sg-vj-panel .sg-vj-card-copy strong{font:700 13px/1.25 system-ui,sans-serif;color:var(--ui-journey-card-heading)}
+.sg-vj-panel .sg-vj-card-copy small{font:400 11px/1.35 system-ui,sans-serif;color:var(--ui-journey-card-body)}
+.sg-vj-panel .sg-vj-state{display:flex;gap:4px;align-items:center;font:650 10px/1.25 system-ui,sans-serif;color:var(--ui-journey-state-label)}
+.sg-vj-panel .sg-vj-current .sg-vj-state,.sg-vj-panel .sg-vj-complete .sg-vj-state{color:var(--ui-journey-active)}
+.sg-vj-anchor button:focus-visible,.sg-vj-panel button:focus-visible{outline:2px solid var(--ui-journey-active)!important;outline-offset:2px!important}
+@media(max-width:600px){.sg-vj-anchor .sg-vj-toggle{gap:5px;padding:6px 7px!important}.sg-vj-panel{padding:10px!important}.sg-vj-panel .sg-vj-track>li{flex-basis:136px;min-width:136px}}

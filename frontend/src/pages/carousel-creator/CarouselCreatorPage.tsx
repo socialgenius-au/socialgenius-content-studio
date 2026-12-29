@@ -1,3 +1,5 @@
+import VisualJourney from '../../components/common-design/VisualJourney'
+import {carouselJourney} from '../../components/common-design/visualJourneyModel'
 import {applyMatchingLogo} from '../../lib/carousel/logoVariants'
 import { postBrandMark, illustratedTemplates, illustratedPage } from '../post-creator-v2/illustratedTemplates'
 import '../../components/editor/resizableEditor.css'
@@ -207,7 +209,7 @@ function Editor({ opened, server, buffer, brandStore, templateStore, libraryStor
           <button type="button" className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-border bg-card hover:bg-muted disabled:opacity-40" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" disabled={state.future.length === 0} onClick={() => dispatch({ type: 'redo' })} data-testid="redo"><Redo2 className="h-4 w-4" /></button>
         </div>
         <label className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border bg-card px-2 text-xs"><input type="checkbox" checked={snap} onChange={e => setSnap(e.target.checked)} data-testid="snap-toggle" />Snap</label>
-        <SaveBadge state={sync} onRetry={engine ? () => engine.retryNow() : undefined} />
+        <SaveBadge state={sync} onRetry={engine ? () => engine.retryNow() : undefined} /><VisualJourney title="Carousel Creator" steps={carouselJourney} active={previewOpen?'preview':tab==='export'?'export':'design'}/>
       </header>
 
       {readWizard(state.doc)?<button className="rounded border border-border px-3 py-2 text-sm" onClick={()=>void saveNow().then(ok=>{if(ok)onWizard(state.doc.id)})}>Resume Intelligent Carousel Wizard / Import Creative</button>:<a className="rounded border border-border px-3 py-2 text-sm" href="/create-brief?external=carousel" target="_blank" rel="noopener">Import External AI Creative</a>}
@@ -438,7 +440,7 @@ export default function CarouselCreatorPage({ server: serverProp, storage: stora
   return (
     <div className="sg-carousel-gold space-y-3">
       <section className="rounded-2xl border border-purple-900/20 bg-gradient-to-r from-[#241034] to-[#4c176d] p-5 text-white" aria-label="Unified Carousel Creator start">
-        <div className="flex flex-wrap items-center justify-between gap-3"><div><div className="sg-carousel-wordmark"><img src={postBrandMark} alt="" />Social Genius · Content Studio</div><h1 className="mt-1 text-2xl font-bold">Create a carousel</h1><p className="mt-1 text-sm text-purple-100">One editable workspace for templates, designs, slides and export.</p></div><select aria-label="Creator mode" value="carousel" onChange={e=>{if(e.target.value==='post')window.location.assign('/post-creator-v2')}} className="rounded-lg border border-purple-300 bg-[#321548] px-4 py-2 text-white"><option value="post">Post Creator</option><option value="carousel">Carousel Creator</option></select></div>
+        <div className="flex flex-wrap items-center justify-between gap-3"><div><div className="sg-carousel-wordmark"><img src={postBrandMark} alt="" />Social Genius · Content Studio</div><h1 className="mt-1 text-2xl font-bold">Create a carousel</h1><p className="mt-1 text-sm text-purple-100">One editable workspace for templates, designs, slides and export.</p></div><VisualJourney title="Carousel Creator" steps={carouselJourney} active="start"/><select aria-label="Creator mode" value="carousel" onChange={e=>{if(e.target.value==='post')window.location.assign('/post-creator-v2')}} className="rounded-lg border border-purple-300 bg-[#321548] px-4 py-2 text-white"><option value="post">Post Creator</option><option value="carousel">Carousel Creator</option></select></div>
         <div className="mt-5 grid gap-3 md:grid-cols-3">
           <button type="button" onClick={()=>setParams({wizard:"1"})} className="rounded-xl bg-amber-400 p-4 text-left font-bold text-slate-950">Intelligent Carousel Wizard <span className="mt-1 block text-xs font-normal">Create a strategically planned, visually consistent and fully editable multi-slide carousel.</span></button>
           <button type="button" className="rounded-xl border border-purple-300 p-4 text-left" onClick={()=>setParams({wizard:"1",source:"calendar"})}>From Content Calendar</button><button type="button" className="rounded-xl border border-purple-300 p-4 text-left" onClick={()=>setParams({wizard:"1",source:"blueprint"})}>From a blueprint</button>

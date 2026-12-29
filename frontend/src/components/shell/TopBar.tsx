@@ -1,3 +1,6 @@
+import VisualJourney from '../../components/common-design/VisualJourney'
+import {studioJourney,studioStage} from '../../components/common-design/visualJourneyModel'
+import {useLocation} from 'react-router-dom'
 import { useState } from 'react'
 import { Search, Bell, Sparkles, Sun, Moon, Monitor, LogOut, User as UserIcon, Menu } from 'lucide-react'
 import { ClientSwitcher } from './ClientSwitcher'
@@ -32,6 +35,7 @@ interface TopBarProps {
 
 export function TopBar({ showMenuButton = false, onOpenMenu }: TopBarProps = {}) {
   const { client } = useClient()
+  const {pathname}=useLocation()
   const { user, logout } = useAuth()
   const { mode, resolvedTheme, setMode } = useTheme()
   const { open: openCompanion, contextLabel } = useAICompanion()
@@ -100,6 +104,7 @@ export function TopBar({ showMenuButton = false, onOpenMenu }: TopBarProps = {})
           <span className="hidden lg:inline">AI Companion</span>
         </Button>
 
+        <VisualJourney title="Content Studio" steps={studioJourney} active={studioStage(pathname)}/>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button className="shrink-0">

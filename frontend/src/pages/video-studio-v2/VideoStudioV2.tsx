@@ -1,3 +1,5 @@
+import VisualJourney from '../../components/common-design/VisualJourney'
+import {journeyStep} from '../../components/common-design/visualJourneyModel'
 
 import React, { useEffect, useRef, useState } from "react";
 import {
@@ -201,6 +203,7 @@ export default function VideoStudioV2() {
             <strong>{workflow[currentIndex].label}</strong>
           </div>
 
+          <VisualJourney title="Video Studio" steps={workflow.map((item,i)=>journeyStep(item.id,item.label,['Set the video brief.','Understand the audience and market.','Explore a creative direction.','Edit the scenes and timeline.','Review the final video.','Learn from the results.'][i],[4,0,5,13,7,2][i]))} active={stage} onSelect={id=>setStage(id as WorkflowStage)}/>
           <div className="vsv2-theme">
             <button className={theme === "light" ? "active" : ""} onClick={() => switchTheme("light")}><Sun size={14} />Light</button>
             <button className={theme === "dark" ? "active" : ""} onClick={() => switchTheme("dark")}><Moon size={14} />Dark</button>
