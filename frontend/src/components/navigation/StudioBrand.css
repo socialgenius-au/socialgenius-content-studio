@@ -53,3 +53,10 @@ img[src$="Social-Genius-Square-Logo.png"]{object-fit:contain;clip-path:none!impo
  .sg-template-editor-grid>section,.sg-template-editor-grid>div{min-width:0;max-width:100%}
  .sg-template-editor-grid input:not([type=checkbox]),.sg-template-editor-grid textarea,.sg-template-editor-grid select{max-width:100%;min-width:0}
 }
+
+@media(max-width:700px){
+ .sg-template-editor-grid{width:100%}
+ .sg-template-editor-grid>section>*{min-width:0;max-width:100%;overflow-wrap:anywhere}
+ .sg-template-editor-grid label{min-width:0;max-width:100%;display:block}
+ .sg-template-editor-grid input:not([type=checkbox]),.sg-template-editor-grid textarea,.sg-template-editor-grid select{box-sizing:border-box;width:100%;max-width:100%}
+}

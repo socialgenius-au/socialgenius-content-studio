@@ -220,6 +220,7 @@ header::after{background:var(--ui-gold)}
 .nav button.active,.rail button.active{background:var(--ui-selected);color:var(--ui-selected-text);border-color:var(--ui-gold)}
 
 /* SG-UI-03: editor chrome, not the actual media, canvas or rendered video. */
+.panel h3{color:var(--text-primary)}
 .suggestion,.suggestion:first-of-type{background:var(--panel-surface);color:var(--text-primary);border:1px solid var(--ui-border)}
 .suggestion:hover{background:var(--ui-selected);color:var(--ui-selected-text)}
 .timeline .track{border-color:var(--ui-border)}
@@ -245,13 +246,15 @@ input[type=range]{accent-color:var(--ui-nav)}
  .nav h3,.nav footer{display:none}
  .nav button{font-size:12px;flex:none;padding:7px;margin:0!important}
  #app.nav-off .nav,.nav.hidden{display:none}
- main{height:auto;overflow:visible;width:100%}
+ main{display:block;height:auto;overflow:visible;width:100%}
  header,.toolbar{height:auto;flex-wrap:wrap;padding:7px;gap:5px}
  .toolbar button,header button{padding:6px;font-size:12px}
- .workspace,.workspace.tools-off{grid-template-columns:minmax(0,1fr);width:100%;min-width:0;overflow:visible;padding:6px}
- .right{grid-template-rows:auto auto;overflow:visible}
- .upper,.upper.ai-off{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto;overflow:visible}
+ .workspace,.workspace.tools-off{display:flex;flex-direction:column;flex:none;height:auto;width:100%;min-width:0;overflow:visible;padding:6px}
+ .workspace .right{order:0}.workspace .left{order:1}
+ .right,.upper,.upper.ai-off,.left{display:flex;flex-direction:column;height:auto;max-height:none;overflow:visible;flex:none}
+ .upper>*,.left>*{grid-column:auto;grid-row:auto;flex:none;max-height:none}
  .left,.right,.upper,.panel{min-width:0;max-width:100%}
+ .workspace .hidden,.upper .hidden{display:none!important}
  .preview{min-height:355px;height:auto}
  .timeline{overflow:auto}
  .timeline .track{grid-template-columns:72px minmax(0,1fr)}
