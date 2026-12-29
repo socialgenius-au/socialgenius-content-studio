@@ -1,6 +1,7 @@
 import VisualJourney from '../../../components/common-design/VisualJourney'
 import {journeyStep} from '../../../components/common-design/visualJourneyModel'
 import {summaryVisual} from '../../../components/common-design/visualJourneyPreview'
+import ResearchReference from '../../../components/commercial-intelligence/ResearchReference'
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { Check, ChevronLeft, Sparkles } from 'lucide-react'
 import { carouselTemplatesApi } from '../../../api/client'
@@ -97,6 +98,7 @@ function DirectorHelp({ mode, context, brandStore, designs, onAcceptStyles, onAc
   return <section className="sg-aicd-help" aria-label={mode==='styles'?'Style recommendations':'Communication purpose recommendations'}>
     <h3>{mode==='styles'?'Help me choose a style':'Help me choose what to communicate'}</h3>
     <p>{mode==='styles'?'Get suggestions from your Brand Kit or describe the look you want.':'Get suggestions from your business objective, content strategy and Brand Kit.'} Your selection stays yours.</p>
+    <ResearchReference onAudience={(finding)=>{if(!input.audience||window.confirm('Replace this draft audience with the research reference?'))update('audience',finding.value.slice(0,5000))}}/>
     <div className="sg-aicd-fields">
       <label>Brand Kit<select value={kitId} onChange={e=>setKitId(Number(e.target.value))}><option value={0}>No Brand Kit</option>
         {context.kit && !kits.some(k=>k.id===context.kit?.id) && <option value={context.kit.id}>{context.kit.name}</option>}

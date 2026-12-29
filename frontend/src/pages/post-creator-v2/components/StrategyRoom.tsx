@@ -1,6 +1,8 @@
 import VisualJourney from '../../../components/common-design/VisualJourney'
 import {journeyStep,studioJourney} from '../../../components/common-design/visualJourneyModel'
 import {summaryVisual,stageSource} from '../../../components/common-design/visualJourneyPreview'
+import {compactResearchContext,type IntelligenceContext} from '../../../services/commercialIntelligence'
+import ResearchReference from '../../../components/commercial-intelligence/ResearchReference'
 import FieldAssistant from './FieldAssistant'
 import { useMemo, useRef, useState } from 'react'
 import type { BrandKitStore } from '../../../lib/carousel/assetsStore'
@@ -23,6 +25,7 @@ const stageNames=['Brief & discovery','Inspirations','Explore & discuss','Decisi
 const situations=['I have a clear idea','I have several ideas','I have an objective but need ideas','I am completely confused','My current strategy is not working','I have a strategy to refine']
 export default function StrategyRoom({store,tab,onTab,onCreate,onOpen,kits,brandStore}:{brandStore:BrandKitStore;kits:BrandKitSummary[]|null;store:StrategyStore;tab:StrategyTab;onTab:(t:StrategyTab)=>void;onCreate:(e:Entry)=>void;onOpen:(id:string)=>void}){
  const {data:s,change,save,loading,status,error,ready}=store
+ const [research,setResearch]=useState<IntelligenceContext|null>(null),[includeResearch,setIncludeResearch]=useState(false)
  const [stage,setStage]=useState(0),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[quota,setQuota]=useState<AiQuota|null>(null)
  const [link,setLink]=useState(''),[note,setNote]=useState(''),[picker,setPicker]=useState(false)
  const [selectedVersion,setSelectedVersion]=useState<number|null>(null)
@@ -52,7 +55,7 @@ export default function StrategyRoom({store,tab,onTab,onCreate,onOpen,kits,brand
   if(task==='plan'&&entries.length){setMessage('A plan already exists for this version. Edit it below, or approve a new strategy version.');return}
   const images=task==='strategy'?s.references.filter(r=>r.analyse&&r.assetId).map(r=>r.assetId!):[]
   if(images.length>3){setMessage('Select at most three reference images for one AI analysis.');return}
-  if(!window.confirm('Use one shared Post Creator text AI attempt? '+(images.length?'Selected reference images will be sent to OpenAI for analysis. ':'')+'No paid artwork will be generated.'))return
+  if(!window.confirm('Use one shared Post Creator text AI attempt? '+(images.length?'Selected reference images will be sent to OpenAI for analysis. ':'')+(includeResearch&&research?'Selected approved research excerpts, including private findings if present, will be sent to the existing OpenAI provider. ':'')+'No paid artwork will be generated.'))return
   flight.current=true;setBusy(true);setMessage('')
   try{
    if(!await save())throw Error('Save the workspace before generating.')
@@ -60,7 +63,7 @@ export default function StrategyRoom({store,tab,onTab,onCreate,onOpen,kits,brand
    const kit=kitId?await brandStore.get(kitId):null
    const brand_identity=kit?{name:kit.name,identity:kit.kit.identity,colors:kit.kit.colors,font_roles:kit.kit.font_roles}:null
    const info=task==='strategy'?{brand_identity,brand:s.brand,idea:s.idea,situation:s.situation,mode:s.mode,client_decisions:s.decisions,locked:s.accepted,prior_direction:selectedDirection?.name,feedback:s.feedback,reference_notes:s.references.map(r=>({name:r.name,note:r.note,link:r.assetId?'Uploaded image':r.url,analysed:!!r.assetId&&r.analyse})),recent_discussion:s.discussion.slice(-6)}:{brand_identity,approved_strategy:{...version,references:version?.references.map(r=>({name:r.name,note:r.note}))}}
-   const body={task,brief:JSON.stringify(info),months:task==='strategy'?s.duration:version!.duration,posts_per_month:task==='strategy'?s.frequency:version!.frequency,image_ids:images}
+   const body={task,brief:JSON.stringify({...info,...(includeResearch&&research?{approved_commercial_research:compactResearchContext(research)}:{})}),months:task==='strategy'?s.duration:version!.duration,posts_per_month:task==='strategy'?s.frequency:version!.frequency,image_ids:images}
    const res=await generateApi.strategyProposal(body)
    setQuota(res.data.quota as AiQuota)
    if(task==='strategy'){const p=res.data.proposal as Proposal;change(d=>applyProposal(d,p));setStage(2)}
@@ -97,7 +100,7 @@ export default function StrategyRoom({store,tab,onTab,onCreate,onOpen,kits,brand
    const kit=version.brandKitId?await brandStore.get(version.brandKitId):null
    for(const e of targets){
     setEnrichProgress('Enriching '+(drafts.length+1)+' of '+targets.length+': '+e.title)
-    const res=await generateApi.fieldSuggestions({field:'Structured content topic brief',current:'',context:JSON.stringify({approvedStrategy:version.decisions,monthlyObjective:version.months.find(m=>m.month===e.month),brand:version.brand,brandIdentity:kit?.kit.identity,brandColors:kit?.kit.colors,brandFonts:kit?.kit.font_roles,requiredEnrichmentFields:ENRICH_FIELDS,supportedPlatforms:previewPlatforms,topic:e.title,existingBrief:e}),preference:'Each option text must be JSON with string keys objective,audience,message,visual,cta,platform,format and enrichment object with every requiredEnrichmentFields key. Use multiple relevant domains, pillars, motivations and platform-format pairs in enrichment strings. Include website article recommendation. Preserve title intent. Research is pending. Format Post, Carousel or Reel.',max_chars:5000})
+    const res=await generateApi.fieldSuggestions({field:'Structured content topic brief',current:'',context:JSON.stringify({approvedStrategy:version.decisions,monthlyObjective:version.months.find(m=>m.month===e.month),brand:version.brand,brandIdentity:kit?.kit.identity,brandColors:kit?.kit.colors,brandFonts:kit?.kit.font_roles,requiredEnrichmentFields:ENRICH_FIELDS,supportedPlatforms:previewPlatforms,topic:e.title,existingBrief:e}),preference:'Each option text must be JSON with string keys objective,audience,message,visual,cta,platform,format and enrichment object with every requiredEnrichmentFields key. Use multiple relevant domains, pillars, motivations and platform-format pairs in enrichment strings. Include website article recommendation. Preserve title intent. Do not imply research verification unless evidence is explicitly provided. Format Post, Carousel or Reel.',max_chars:5000})
     let patch:Partial<Entry>|undefined
     for(const option of res.data.options){
      try{
@@ -138,6 +141,8 @@ export default function StrategyRoom({store,tab,onTab,onCreate,onOpen,kits,brand
   {error&&<div className="sg-strategy-alert" role="alert">{error} <button onClick={()=>void save()}>Retry save</button></div>}
   {message&&<div className="sg-strategy-alert" role="status">{message}<button onClick={()=>setMessage('')}>Dismiss</button></div>}
   {quota&&<small className="sg-strategy-quota">Shared AI text allowance: {quota.text_day.used}/{quota.text_day.limit} today · {quota.text_month.used}/{quota.text_month.limit} this month (UTC). No automatic AI calls.</small>}
+  <ResearchReference onContext={data=>{setResearch(data);setIncludeResearch(false)}} onAudience={tab==='strategy'?(finding)=>{if(!s.decisions.audience||window.confirm('Replace the current draft audience? Your approved strategy versions will not change.'))setField('audience',finding.value.slice(0,5000))}:undefined}/>
+  {research?.reports.length? <label className="ci-check"><input type="checkbox" checked={includeResearch} onChange={e=>setIncludeResearch(e.target.checked)}/> Include approved research excerpts in next explicit AI strategy or plan request (authorise sharing with existing provider).</label>:null}
   <fieldset disabled={busy} className="sg-strategy-fieldset">
   {tab==='strategy'?<>
    <div className="sg-strategy-mode">

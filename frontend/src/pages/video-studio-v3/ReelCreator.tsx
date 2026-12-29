@@ -1,6 +1,7 @@
 import VisualJourney from '../../components/common-design/VisualJourney'
 import {videoJourney} from '../../components/common-design/visualJourneyModel'
 import {summaryVisual} from '../../components/common-design/visualJourneyPreview'
+import ResearchReference from '../../components/commercial-intelligence/ResearchReference'
 import { useEffect, useRef, useState } from 'react'
 import { brandKitsApi, videoStudioDraftsApi } from '../../api/client'
 import type { BrandKitSummary } from '../../lib/carousel/brandKit'
@@ -83,6 +84,7 @@ export default function ReelCreator(){
   <a className="inline-flex rounded border border-border px-4 py-3 font-semibold" href="/create-brief?external=reel">Import External AI Creative · cover / static scene artwork</a>
   <section className="border rounded-lg p-5 space-y-4">
    <h2 className="text-lg font-semibold">{reference?'Create master from reviewed reconstruction':'Define your Reel brief'}</h2>
+   <ResearchReference onAudience={calendarTopic?undefined:(finding)=>{if(!brief.audience||window.confirm('Replace your draft audience?'))setBrief(v=>({...v,audience:finding.value.slice(0,5000)}))}}/>
    {reference&&<p className="text-sm">Reference #{referenceId} · saved handoff #{handoffId}. Use only licensed or owned source footage and reviewed assets; original footage is excluded unless the saved rights status permits reuse.</p>}
    <div className="grid gap-3 sm:grid-cols-2">
     <label className="text-sm">Brand Kit<select className="block w-full border rounded p-2 bg-background" value={kitId} onChange={e=>{setKitId(e.target.value);setCalendarTopic('')}}><option value="">Select Brand Kit</option>{kits.map(k=><option value={k.id} key={k.id}>{k.name}</option>)}</select></label>

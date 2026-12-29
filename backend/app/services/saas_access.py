@@ -30,6 +30,8 @@ _LOCAL = (
 _PERSONAL = (
     r"/auth/me", r"/auth/change-password", r"/auth/email/verification/request", r"/media/token",
     r"/saas(?:/.*)?",
+    # CI resolves the human and the existing workspace grant itself, never the native storage principal.
+    r"/commercial-intelligence(?:/.*)?",
 )
 _PUBLISHED = (r"/creative-collections/capabilities", r"/creative-collections", r"/creative-collections/[0-9]+/templates/[0-9]+")
 

@@ -1,12 +1,14 @@
 import VisualJourney from '../../components/common-design/VisualJourney'
 import {postJourney} from '../../components/common-design/visualJourneyModel'
 import {documentJourneyPreview} from '../../components/common-design/visualJourneyPreview'
+import CommercialIntelligence from '../../components/commercial-intelligence/CommercialIntelligence'
+import {COMMERCIAL_INTELLIGENCE_ENABLED,commercialIntelligence} from '../../services/commercialIntelligence'
 import { scopedSessionKey, selectedWorkspace } from '../../api/saasContext'
 import ExternalCreativeWorkflow, {type ExternalCreativeSeed} from '../../components/common-design/ExternalCreativeWorkflow'
 import { videoStudioDraftsApi } from '../../api/client'
 import {independentCopy} from './directorFinalisation'
 import { useCallback, useEffect, useRef, useState, type ReactNode, type SetStateAction } from 'react'
-import { Bell, Check, ChevronDown, Cloud, Copy, Download, FolderOpen, Image, Layers, Play, Plus, Redo2, Star, Undo2, Sparkles, Target, Lightbulb, ListChecks, CalendarDays, Wand2 } from 'lucide-react'
+import { Bell, BookOpen, Check, ChevronDown, Cloud, Copy, Download, FolderOpen, Image, Layers, Play, Plus, Redo2, Star, Undo2, Sparkles, Target, Lightbulb, ListChecks, CalendarDays, Wand2 } from 'lucide-react'
 import { authApi, carouselTemplatesApi } from '../../api/client'
 import { useAuth } from '../../contexts/AuthContext'
 import type { CarouselServer, ServerCarousel, ServerCarouselSummary } from '../../lib/carousel/serverStore'
@@ -108,7 +110,9 @@ function Editor({ server, brandStore, onCreate, onBlank, onOpen, onCreativeDirec
   const [aiBusy,setAiBusy]=useState(false)
   const strategy=useStrategyRoom(server)
   const directorStrategy = strategy.ready && (strategy.data.brandKitId ?? null)===(s.kit?.id ?? null) ? strategy.data.decisions : undefined
-  const [strategyTab,setStrategyTab]=useState<StrategyTab|'editor'|'brand'>(()=>new URLSearchParams(window.location.search).get('strategyTab')==='calendar'?'calendar':'editor')
+  const [strategyTab,setStrategyTab]=useState<StrategyTab|'editor'|'brand'|'intelligence'>(()=>{const tab=new URLSearchParams(window.location.search).get('strategyTab');return tab==='calendar'?'calendar':COMMERCIAL_INTELLIGENCE_ENABLED&&tab==='intelligence'?'intelligence':'editor'})
+  const [refreshCount,setRefreshCount]=useState<number|null>(null)
+  useEffect(()=>{if(!COMMERCIAL_INTELLIGENCE_ENABLED||user?.role!=='admin')return;let active=true;commercialIntelligence.refreshRequests().then(q=>{if(active)setRefreshCount(q.filter(r=>r.status==='requested').length)}).catch(()=>{if(active)setRefreshCount(null)});return()=>{active=false}},[dialog,user?.role])
   const [activeBrand,setActiveBrand]=useState<BrandKit|null>(null)
   const [brandList,setBrandList]=useState(s.kits)
   useEffect(()=>{setBrandList(s.kits)},[s.kits])
@@ -309,7 +313,7 @@ function Editor({ server, brandStore, onCreate, onBlank, onOpen, onCreativeDirec
       <button type="button" disabled={busy} onClick={()=>void printDesign()}>Print</button>
       <button type="button" className="sg-post-save-template" aria-label="Save as Template" onClick={() => void openTemplateDialog()}><Star size={19}/> <span>Save as Template</span></button>
       <button type="button" className="sg-new-post-export" onClick={() => setDialog('export')}><Download size={19}/> Export <ChevronDown size={16}/></button>
-      <button type="button" className="sg-post-header-icon sg-post-notifications" aria-label="Notifications" onClick={() => setDialog('notifications')}><Bell size={23}/></button>
+      <button type="button" className="sg-post-header-icon sg-post-notifications" aria-label="Notifications" onClick={() => setDialog('notifications')}><Bell size={23}/>{COMMERCIAL_INTELLIGENCE_ENABLED&&!!refreshCount&&<small className="sg-rail-count">{refreshCount}</small>}</button>
       {strategyTab==='editor'&&<VisualJourney title="Post Creator" steps={postJourney} active={finaliseOpen?'review':dialog==='preview'?'adapt':dialog==='export'?'export':'design'} previewFor={documentJourneyPreview({doc:s.doc,active:finaliseOpen?'review':dialog==='preview'?'adapt':dialog==='export'?'export':'design',pageId:s.state.activeSlideId,tokens:s.tokens,brief:[s.workflow.brief.audience,s.workflow.brief.goal,s.workflow.brief.keyMessage],brand:s.kit?.name,adaptation:chosen.length?variants[0]?.doc:undefined})}/>}
       <button type="button" className="sg-post-avatar" aria-label="Account" onClick={() => setDialog('account')}>{initials}</button>
     </header>
@@ -321,6 +325,7 @@ function Editor({ server, brandStore, onCreate, onBlank, onOpen, onCreativeDirec
     </div>}
     <div className="sg-new-post-main sg-workflow-layout">
     <HoverToolRail className="sg-strategy-nav sg-workflow-rail" label="Content workflow" side="right">
+      {COMMERCIAL_INTELLIGENCE_ENABLED&&<button type="button" aria-label="Commercial Intelligence" aria-pressed={strategyTab==='intelligence'} onClick={()=>setStrategyTab('intelligence')}><BookOpen size={20}/></button>}
       {([['brand','Brand Kit',Target],['strategy','Content Strategy',Lightbulb],['plan','Content Plan',ListChecks],['calendar','Content Calendar',CalendarDays],['editor','Post Creator',Image]] as const).map(([key,label,Icon])=><button key={key} type="button" aria-label={label} aria-pressed={strategyTab===key} onClick={()=>setStrategyTab(key)}><Icon size={20}/></button>)}
       <button type="button" aria-label="AI Creative Director" onClick={()=>void ensureSaved(async()=>onCreativeDirector({
         kit:s.kit, brief:s.workflow.brief, references:s.workflow.references, brandName:directorStrategy?strategy.data.brand||undefined:undefined, visualDirection:directorStrategy?.visual,
@@ -333,7 +338,7 @@ function Editor({ server, brandStore, onCreate, onBlank, onOpen, onCreativeDirec
       {due.length>0&&<button type="button" aria-label={'Due today / overdue · '+due.length} onClick={()=>setDialog('strategy-reminder')}><Bell size={20}/><small className="sg-rail-count">{due.length}</small></button>}
     </HoverToolRail>
     <div className="sg-workflow-content">
-      {strategyTab==='editor'?(!adaptationEditing&&<PostWorkspace onLivePreview={()=>setDialog('preview')} onProjects={() => setDialog('projects')} templateRevision={templateRevision} onTemplateSelected={setSelectedTemplate} selectedTemplateId={selectedTemplate?.id ?? null}/>):strategyTab==='brand'?<BrandKitWorkspace store={brandStore} selected={strategy.data.brandKitId??s.kit?.id} onSaved={async kit=>{setActiveBrand(kit);setBrandList(await brandStore.list());strategy.change(d=>({...d,brandKitId:kit.id,brand:kit.kit.brand_names[0]?.text||kit.name}));await s.chooseKit(kit.id);if(!await strategy.save())throw Error('Brand Kit saved, but strategy selection could not be saved.');}} onContinue={()=>setStrategyTab('strategy')}/>:<StrategyRoom brandStore={brandStore} store={strategy} tab={strategyTab} onTab={setStrategyTab} kits={brandList} onCreate={entry=>void launchPlanned(entry)} onOpen={id=>void openStrategyProject(id)}/>}
+      {strategyTab==='intelligence'?<CommercialIntelligence/>:strategyTab==='editor'?(!adaptationEditing&&<PostWorkspace onLivePreview={()=>setDialog('preview')} onProjects={() => setDialog('projects')} templateRevision={templateRevision} onTemplateSelected={setSelectedTemplate} selectedTemplateId={selectedTemplate?.id ?? null}/>):strategyTab==='brand'?<BrandKitWorkspace store={brandStore} selected={strategy.data.brandKitId??s.kit?.id} onSaved={async kit=>{setActiveBrand(kit);setBrandList(await brandStore.list());strategy.change(d=>({...d,brandKitId:kit.id,brand:kit.kit.brand_names[0]?.text||kit.name}));await s.chooseKit(kit.id);if(!await strategy.save())throw Error('Brand Kit saved, but strategy selection could not be saved.');}} onContinue={()=>setStrategyTab('strategy')}/>:<StrategyRoom brandStore={brandStore} store={strategy} tab={strategyTab} onTab={setStrategyTab} kits={brandList} onCreate={entry=>void launchPlanned(entry)} onOpen={id=>void openStrategyProject(id)}/>}
     </div>
     </div>
     <CreativeRefinement open={refinementOpen} initialInstruction={refinementInstruction} onClose={()=>setRefinementOpen(false)}/>
@@ -409,7 +414,7 @@ function Editor({ server, brandStore, onCreate, onBlank, onOpen, onCreativeDirec
       if (ok) logout()
       else { setDialog(null); setNotice('Save this project before signing out.') }
     })}>Sign out</button></PostDialog>}
-    {dialog === 'notifications' && <PostDialog title="Notifications" onClose={() => setDialog(null)}><SaveBadge state={s.sync} onRetry={s.retry}/></PostDialog>}
+    {dialog === 'notifications' && <PostDialog title="Notifications" onClose={() => setDialog(null)}><SaveBadge state={s.sync} onRetry={s.retry}/>{COMMERCIAL_INTELLIGENCE_ENABLED&&user?.role==='admin'&&<button type="button" onClick={()=>{setDialog(null);setStrategyTab('intelligence')}}>Commercial Intelligence refresh requests{refreshCount===null?'':' · '+refreshCount+' active'}</button>}</PostDialog>}
   </div>
 }
 
@@ -515,7 +520,7 @@ export default function NewPostCreatorScreen({ server, storage, brandStore, libr
     {opened ? <PostSessionProvider key={opened.id + ':' + opened.nonce} opened={opened} server={server} buffer={storage} brandStore={brandStore} libraryStore={libraryStore} onReload={c => { discardUnsynced(storage, c.id); open(c) }}><Editor server={server} brandStore={brandStore} onCreate={async()=>startWizard()} onBlank={()=>create()} onOpen={load} onCreativeDirector={openDirector} onExternalCreative={()=>setExternal(true)}/></PostSessionProvider>
       : <div className="sg-new-post sg-new-post-start"><header className="sg-new-post-header"><Wordmark/><strong className="sg-new-post-studio">Content Studio</strong><VisualJourney title="Post Creator" steps={postJourney} active="start"/></header>
         <main><h1>{loading ? 'Opening Post Creator' : 'Post Creator'}</h1>{error && <p role="alert">{error}</p>}
-          {!loading && <><button type="button" onClick={startWizard}>{user&&readGuidedDraft(storage,wizardDraftKey)?'Resume saved post brief':'New post · Guided wizard'}</button><button type="button" onClick={()=>void create().catch(e=>setError(e.message))}>Blank canvas</button><button type="button" onClick={() => setProjects(true)}>My projects</button><button type="button" onClick={() => openDirector({kit:null})}>AI Creative Director</button><button type="button" onClick={()=>setExternal(true)}>Import External AI Creative</button></>}
+          {!loading && <>{COMMERCIAL_INTELLIGENCE_ENABLED&&<button type="button" onClick={()=>window.location.assign('/commercial-intelligence')}><BookOpen size={18}/> Commercial Intelligence</button>}<button type="button" onClick={startWizard}>{user&&readGuidedDraft(storage,wizardDraftKey)?'Resume saved post brief':'New post · Guided wizard'}</button><button type="button" onClick={()=>void create().catch(e=>setError(e.message))}>Blank canvas</button><button type="button" onClick={() => setProjects(true)}>My projects</button><button type="button" onClick={() => openDirector({kit:null})}>AI Creative Director</button><button type="button" onClick={()=>setExternal(true)}>Import External AI Creative</button></>}
         </main>
       </div>}
     {projects && <PostDialog title="Projects" onClose={() => setProjects(false)}><button type="button" className="sg-post-dialog-primary" onClick={() => openDirector({kit:null})}>AI Creative Director</button><button type="button" onClick={()=>{setProjects(false);setExternal(true)}}>Import External AI Creative</button><ProjectList server={server} onCreate={async()=>startWizard()} onBlank={()=>create()} onOpen={load} onDuplicate={async id=>load((await server.duplicate(id)).id)}/></PostDialog>}

@@ -1,3 +1,4 @@
+import {COMMERCIAL_INTELLIGENCE_ENABLED} from './services/commercialIntelligence'
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { Suspense, lazy, type ReactNode } from 'react'
 import { AuthProvider, useAuth } from './contexts/AuthContext'
@@ -37,6 +38,7 @@ const DashboardPage = lazy(() => import('./pages/DashboardPage'))
 const ClientsPage = lazy(() => import('./pages/ClientsPage'))
 const NewClientPage = lazy(() => import('./pages/NewClientPage'))
 const ClientOverviewPage = lazy(() => import('./pages/ClientOverviewPage'))
+const CommercialIntelligencePage = lazy(() => import('./pages/CommercialIntelligencePage'))
 const IntelligencePage = lazy(() => import('./pages/IntelligencePage'))
 const PositioningPage = lazy(() => import('./pages/PositioningPage'))
 const AuditPage = lazy(() => import('./pages/AuditPage'))
@@ -86,15 +88,16 @@ function AppRoutes() {
   const location = useLocation()
   const path=location.pathname.replace(/\/$/,'')
   const accountPages=['/subscriptions','/subscription-invite','/login','/verify-email','/forgot-password','/reset-password']
-  const workspacePages=['/post-creator-v2','/carousel-creator','/reel-creator','/create-brief','/video-studio-v3','/virtual-asset-library']
+  const workspacePages=['/post-creator-v2','/carousel-creator','/reel-creator','/create-brief','/video-studio-v3','/virtual-asset-library',...(COMMERCIAL_INTELLIGENCE_ENABLED?['/commercial-intelligence']:[])]
   if(user?.saas_managed && user.role!=='admin' && !accountPages.includes(path) && (!selectedWorkspace() || !workspacePages.includes(path))) return <Navigate to="/subscriptions" replace />
-  if (user?.role === 'post_creator_client' && !['/post-creator-v2','/subscriptions','/subscription-invite'].includes(path)) return <Navigate to="/post-creator-v2" replace />
+  if (user?.role === 'post_creator_client' && !['/post-creator-v2','/subscriptions','/subscription-invite',...(COMMERCIAL_INTELLIGENCE_ENABLED?['/commercial-intelligence']:[])].includes(path)) return <Navigate to="/post-creator-v2" replace />
 
   // Public recovery routes must render even if the backend is unavailable.
   // Protected routes retain their own RequireAuth loading guard.
 
   return (
     <Routes>
+      {COMMERCIAL_INTELLIGENCE_ENABLED&&<Route path="/commercial-intelligence" element={<RequireAuth><Suspense fallback={<PageFallback/>}><CommercialIntelligencePage/></Suspense></RequireAuth>}/>}
       <Route path="/subscriptions" element={<RequireAuth><Suspense fallback={<PageFallback/>}><SaaSDashboard/></Suspense></RequireAuth>}/>
       <Route path="/subscription-invite" element={<Suspense fallback={<PageFallback/>}><SubscriptionInvite/></Suspense>}/>
       <Route path="/login" element={user ? <Navigate to="/dashboard" replace /> : <Login />} />

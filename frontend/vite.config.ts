@@ -12,6 +12,7 @@ export default defineConfig({
   server: {
     port: 3000,
     proxy: {
+      '/commercial-intelligence/': { target: 'http://localhost:8000', changeOrigin: true },
       '/saas':       { target: 'http://localhost:8000', changeOrigin: true },
       '/auth':       { target: 'http://localhost:8000', changeOrigin: true },
       '/plan':       { target: 'http://localhost:8000', changeOrigin: true },

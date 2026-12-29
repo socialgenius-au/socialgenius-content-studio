@@ -31,6 +31,7 @@ from app.models.carousel_template import CarouselTemplate
 from app.models.library_item import LibraryItem
 
 from app.models import saas  # register additive SG-SAAS-01 tables
+from app.models import commercial_intelligence  # register additive CI-01 tables
 
 __all__ = [
     "User", "Brand", "Job", "Asset", "Transcript", "Template", "VideoStudioDraft",

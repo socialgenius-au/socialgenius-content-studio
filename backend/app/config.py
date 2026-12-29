@@ -25,6 +25,9 @@ _DEFAULT_ANTHROPIC_REASONER_MODEL = "claude-sonnet-5"
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
+    # Acceptance-only opt-in; production stays disabled unless explicitly enabled.
+    COMMERCIAL_INTELLIGENCE_ENABLED: bool = False
+
     DATABASE_URL: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/socialgenius"
     SECRET_KEY: str = "change-me-in-production-use-32-chars-minimum"
     ALGORITHM: str = "HS256"

@@ -1,3 +1,4 @@
+import {COMMERCIAL_INTELLIGENCE_ENABLED} from '../services/commercialIntelligence'
 import type { LucideIcon } from 'lucide-react'
 import {
   LayoutDashboard, Users, Radar, Target, ClipboardCheck, Map, Megaphone, Sparkles,
@@ -54,6 +55,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { id: 'studio', label: 'Video Studio', icon: Clapperboard, path: VIDEO_STUDIO_ROUTE, roles: ['admin', 'content_creator'], clientScoped: false },
       { id: 'deconstructor', label: 'Reconstruct', icon: GitBranch, path: '/deconstructor', roles: ['admin', 'content_creator'], clientScoped: false },
       { id: 'repurpose', label: 'Repurpose', icon: Scissors, path: '/clients/{clientId}/repurpose', roles: ['admin', 'content_creator'], clientScoped: true },
+      ...(COMMERCIAL_INTELLIGENCE_ENABLED?[{id:'commercial-intelligence',label:'Commercial Intelligence',icon:BookOpen,path:'/commercial-intelligence',roles:ALL,clientScoped:false}]:[]),
       { id: 'brand-kit', label: 'Brand Kit', icon: Palette, path: '/clients/{clientId}/brand-kit', roles: ['admin', 'content_creator', 'strategist'], clientScoped: true },
       { id: 'library', label: 'Library', icon: Library, path: '/clients/{clientId}/library', roles: ['admin', 'content_creator', 'strategist'], clientScoped: true },
     ],

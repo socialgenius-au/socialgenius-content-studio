@@ -7,6 +7,9 @@ RUN npm ci
 # VITE_API_URL is injected at build time — set it in Railway service variables
 ARG VITE_API_URL
 ENV VITE_API_URL=$VITE_API_URL
+# Explicit acceptance build opt-in. Production defaults to off.
+ARG VITE_COMMERCIAL_INTELLIGENCE_ENABLED=false
+ENV VITE_COMMERCIAL_INTELLIGENCE_ENABLED=$VITE_COMMERCIAL_INTELLIGENCE_ENABLED
 
 COPY . .
 RUN npm run build

@@ -5,6 +5,9 @@ COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 ARG VITE_API_URL
 ENV VITE_API_URL=$VITE_API_URL
+# Commercial Intelligence remains off unless the existing acceptance service opts in.
+ARG VITE_COMMERCIAL_INTELLIGENCE_ENABLED=false
+ENV VITE_COMMERCIAL_INTELLIGENCE_ENABLED=$VITE_COMMERCIAL_INTELLIGENCE_ENABLED
 COPY frontend/ ./
 COPY ui-v3/index.html ui-v3/productionStyles.js ui-v3/recordingStudio.js ui-v3/reelCaptions.js /app/ui-v3/
 RUN npm run build
