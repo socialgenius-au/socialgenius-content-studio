@@ -15,7 +15,7 @@ interface MetricCardProps {
 
 const TONE_RING: Record<NonNullable<MetricCardProps['tone']>, string> = {
   default: 'text-foreground',
-  accent: 'text-sg-lime',
+  accent: 'text-primary',
   warning: 'text-warning',
   destructive: 'text-destructive',
 }

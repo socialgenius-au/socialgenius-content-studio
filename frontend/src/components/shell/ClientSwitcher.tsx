@@ -9,7 +9,7 @@ export function ClientSwitcher() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button className="flex items-center gap-2 rounded-lg border border-border bg-background px-2.5 py-1.5 text-left transition-colors hover:bg-muted">
+        <button aria-label="Switch client workspace" className="sg-client-switcher flex items-center gap-2 rounded-lg border border-input bg-background px-2.5 py-1.5 text-left text-foreground transition-colors hover:bg-muted">
           {client ? (
             <div
               className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[11px] font-bold text-white"
@@ -22,9 +22,9 @@ export function ClientSwitcher() {
               <Building2 className="h-3.5 w-3.5" />
             </div>
           )}
-          <div className="flex flex-col leading-tight">
-            <span className="text-xs font-semibold">{client?.name ?? 'Select client'}</span>
-            {client && <span className="text-[10px] text-muted-foreground">{client.industry}</span>}
+          <div className="flex min-w-0 flex-col leading-tight">
+            <span className="truncate text-xs font-semibold">{client?.name ?? 'Select client'}</span>
+            {client && <span className="truncate text-[10px] text-muted-foreground">{client.industry}</span>}
           </div>
           <ChevronsUpDown className="ml-1 h-3.5 w-3.5 text-muted-foreground" />
         </button>
@@ -39,7 +39,7 @@ export function ClientSwitcher() {
             </div>
             <div className="flex flex-1 flex-col leading-tight">
               <span className="text-xs font-medium">{c.name}</span>
-              <span className="text-[10px] text-muted-foreground">{c.industry}</span>
+              <span className="truncate text-[10px] text-muted-foreground">{c.industry}</span>
             </div>
             {client?.id === c.id && <Check className="h-3.5 w-3.5 text-primary" />}
           </DropdownMenuItem>

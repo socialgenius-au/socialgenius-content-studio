@@ -75,12 +75,17 @@ describe('wiring', () => {
     expect(app).toMatch(/useEffect\(\(\) => \{ setNavOpen\(false\) \}, \[pathname, narrow\]\)/)
     expect(app).toContain('p-5 sm:p-8')                                   // less padding on phones
   })
-  it('the top bar has an Open navigation button only when asked, and hides the breadcrumbs below the lg breakpoint so the header fits', () => {
+  it('workspace controls are portalled into the universal header with no secondary header/journey/account', () => {
     expect(top).toContain('aria-label="Open navigation"')
     expect(top).toContain('{showMenuButton && (')
-    expect(top).toContain('<div className="hidden lg:block"><Breadcrumbs /></div>')
-    expect(top).toContain('<span className="hidden lg:inline">AI Companion</span>')       // icon-only below lg, so the header fits a 768px tablet
-    expect(top).toMatch(/className="[^"]*w-40[^"]*pl-8 lg:w-64/)
-    expect((top.match(/shrink-0/g) ?? []).length).toBeGreaterThanOrEqual(5)             // the icon buttons keep their tap size instead of being squashed
+    expect(top).toContain('useWorkspaceHeaderSlot()')
+    expect(top).toContain('createPortal(')
+    expect(top).not.toContain('<header')
+    expect(top).not.toContain('<VisualJourney')
+    expect(top).not.toContain('logout')
+    expect(top).toContain('aria-label="Open search"')
+    expect(top).toContain('aria-label="Notifications"')
+    expect(top).toContain('aria-label="AI Companion"')
+    expect(app).toContain('<WorkspaceContextStrip />')
   })
 })

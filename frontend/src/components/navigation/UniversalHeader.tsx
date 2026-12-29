@@ -1,15 +1,24 @@
-import {useEffect,useRef,useState,type MouseEvent,type ReactNode} from 'react'
+import {createContext,useContext,useEffect,useRef,useState,type MouseEvent,type ReactNode} from 'react'
 import {Link,useLocation} from 'react-router-dom'
 import {BookOpen,Home,UserCircle,ChevronDown,LogOut,Settings,FolderOpen} from 'lucide-react'
 import {useAuth} from '../../contexts/AuthContext'
 import {selectedWorkspace} from '../../api/saasContext'
 import {COMMERCIAL_INTELLIGENCE_ENABLED} from '../../services/commercialIntelligence'
-import VisualJourney from '../common-design/VisualJourney'
+import VisualJourney, {type VisualJourneyProps} from '../common-design/VisualJourney'
 import {studioJourney,studioStage} from '../common-design/visualJourneyModel'
 import {rememberCreatorRoute,useSafeNavigation} from './navigationSafety'
 import './UniversalHeader.css'
 
-export function UniversalHeader(){
+const HeaderSlot = createContext<HTMLElement|null>(null)
+const JourneyRegistration = createContext<((journey:VisualJourneyProps|undefined)=>void)|null>(null)
+export const useWorkspaceHeaderSlot=()=>useContext(HeaderSlot)
+// A route can supply its real workflow roadmap to the one universal control.
+export function useUniversalJourney(journey:VisualJourneyProps|undefined){
+ const register=useContext(JourneyRegistration)
+ useEffect(()=>{register?.(journey);return()=>register?.(undefined)},[register,journey])
+}
+
+export function UniversalHeader({workspaceSlotRef,journey}:{workspaceSlotRef?:(element:HTMLDivElement|null)=>void;journey?:VisualJourneyProps}={}){
  const {user,logout}=useAuth(),location=useLocation(),{go,leave}=useSafeNavigation()
  const [account,setAccount]=useState(false),[busy,setBusy]=useState(false)
  const accountRef=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null)
@@ -35,8 +44,9 @@ export function UniversalHeader(){
   <nav aria-label="Universal navigation" className="sg-universal-nav">
    <Link to="/home" aria-current={location.pathname==='/home'?'page':undefined} onClick={homeClick('/home')}><Home size={17}/><span>Home</span></Link>
    {ciAllowed&&<Link to="/commercial-intelligence" aria-current={location.pathname==='/commercial-intelligence'?'page':undefined} onClick={homeClick('/commercial-intelligence')}><BookOpen size={17}/><span>Commercial Intelligence</span></Link>}
-   <VisualJourney title="Content Studio" steps={studioJourney} active={studioStage(location.pathname)} preferContextual/>
+   <VisualJourney {...(journey??{title:"Content Studio",steps:studioJourney,active:studioStage(location.pathname),preferContextual:true})}/>
   </nav>
+  {workspaceSlotRef&&<div className="sg-workspace-header-slot" ref={workspaceSlotRef}/>}
   <div className="sg-universal-account" ref={accountRef}>
    <button ref={trigger} type="button" aria-expanded={account} onClick={()=>setAccount(!account)} disabled={busy}><UserCircle size={18}/><span>Account</span><ChevronDown size={14}/></button>
    {account&&<section className="sg-universal-account-menu" aria-label="Account controls"><strong>{user.username}</strong><small>{user.role.replace(/_/g,' ')}{selectedWorkspace()?' · Workspace selected':''}</small>
@@ -50,5 +60,7 @@ export function UniversalHeader(){
 
 export function AuthenticatedFrame({children}:{children:ReactNode}){
  const {user}=useAuth()
- return user?<div className="sg-app-frame"><UniversalHeader/><div className="sg-app-viewport">{children}</div></div>:<>{children}</>
+ const [slot,setSlot]=useState<HTMLElement|null>(null)
+ const [journey,setJourney]=useState<VisualJourneyProps|undefined>()
+ return user?<HeaderSlot.Provider value={slot}><JourneyRegistration.Provider value={setJourney}><div className="sg-app-frame"><UniversalHeader workspaceSlotRef={setSlot} journey={journey}/><div className="sg-app-viewport">{children}</div></div></JourneyRegistration.Provider></HeaderSlot.Provider>:<>{children}</>
 }

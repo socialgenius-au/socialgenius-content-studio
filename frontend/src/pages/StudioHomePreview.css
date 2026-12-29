@@ -143,3 +143,19 @@
 .sg-permitted-home{padding:24px;max-width:1000px;margin:auto}.sg-permitted-home .sg-hero{min-height:135px}.sg-permitted-links{display:grid;gap:8px}.sg-permitted-links a{display:grid;grid-template-columns:1fr auto;margin-top:0}.sg-permitted-links small{grid-column:1}.sg-permitted-links a svg{grid-column:2;grid-row:1/3}.sg-permitted-links{margin-top:20px}
 .sg-home :is(a,button,input,select):focus-visible,.sg-permitted-home a:focus-visible{outline:2px solid var(--ui-focus);outline-offset:3px}
 @media(max-width:750px){.sg-home .sg-side{top:var(--sg-header-height,0px);overflow:auto}.sg-permitted-home{padding:12px}}
+
+/* Role dashboard: one global brand/header and readable sample dashboard cards. */
+.sg-role-dashboard .sg-dashboard-side{min-height:var(--sg-content-height);padding:12px 9px}
+.sg-role-dashboard .sg-dashboard-side .sg-nav-link{border:1px solid transparent}
+.sg-role-dashboard .sg-dashboard-side .sg-nav-link.sg-active{background:hsl(var(--card));color:hsl(var(--primary));border-color:var(--ui-gold)}
+.sg-role-dashboard .sg-dashboard-side .sg-nav-link.sg-active svg{color:hsl(var(--primary))}
+.sg-dashboard-breadcrumb{display:flex;gap:7px;align-items:center;font-size:13px;color:hsl(var(--muted-foreground));margin-bottom:14px}
+.sg-dashboard-breadcrumb a{color:hsl(var(--primary));font-weight:600;text-decoration:none}
+.sg-dashboard-breadcrumb a:hover{text-decoration:underline}
+.sg-role-dashboard .sg-dashboard-quick a{border:1px solid var(--ui-gold);color:hsl(var(--primary))}
+.sg-role-dashboard .sg-role-tabs [aria-current=page]{background:hsl(var(--primary));color:hsl(var(--primary-foreground));border-color:var(--ui-gold)}
+.sg-role-dashboard .sg-kpi-grid .sg-home-panel{border-bottom-color:var(--ui-gold)}
+.sg-role-dashboard .sg-kpi-decoration i{background:var(--ui-gold)}
+.sg-role-dashboard .sg-hero-copy p{color:var(--ui-nav-text)}
+.sg-role-dashboard .sg-dashboard-side :focus-visible{outline-color:var(--ui-nav-muted)}
+@media(max-width:750px){.sg-role-dashboard .sg-dashboard-side{min-height:0}.sg-role-dashboard .sg-dashboard-side nav{flex-wrap:wrap}.sg-role-dashboard .sg-dashboard-side .sg-nav-link{flex:0 0 auto}}

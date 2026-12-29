@@ -22,7 +22,7 @@ const industryPhotos = [
 ]
 export function PortfolioPhoto({ industry }: { industry: string }) {
   const photo = industryPhotos.find(item => item.match.test(industry))
-  return photo ? <img className="sg-portfolio-photo" src={photo.url} alt={photo.alt} loading="lazy" /> : <ShowcaseMedia asset={/property|real estate/i.test(industry)?'property':/health|beauty|fitness|wellness/i.test(industry)?'wellness':'workspace'} label="Illustrative industry photography" />
+  return photo ? <img className="sg-portfolio-photo" src={photo.url} alt={photo.alt} loading="lazy" onError={e=>{if(!e.currentTarget.src.endsWith('/studio-showcase/workspace.jpg')){e.currentTarget.src='/studio-showcase/workspace.jpg';e.currentTarget.alt='Illustrative industry photography'}}} /> : <ShowcaseMedia asset={/property|real estate/i.test(industry)?'property':/health|beauty|fitness|wellness/i.test(industry)?'wellness':'workspace'} label="Illustrative industry photography" />
 }
 interface Attention {
   overdueTasks: number
@@ -58,34 +58,18 @@ export default function ClientsPage() {
 
   return (
     <div className="sg-portfolio-page flex flex-col gap-5">
-      <style>{`
-.sg-portfolio-page{color:#f5e9d2}
-body:has(.sg-portfolio-page) #root{background:#0b0b0b}
-body:has(.sg-portfolio-page) #root div:has(>aside[aria-label="Main navigation"]){background:#0b0b0b;color:#f5e9d2}
-body:has(.sg-portfolio-page) aside[aria-label="Main navigation"]{background:#11100e;color:#f5e9d2;border-color:#65502c}
-body:has(.sg-portfolio-page) aside[aria-label="Main navigation"] nav a{color:#e5d6b8}
-body:has(.sg-portfolio-page) aside[aria-label="Main navigation"] nav a[aria-current="page"]{background:linear-gradient(110deg,#f3d58a,#b88634);color:#17120b;box-shadow:none}
-body:has(.sg-portfolio-page) aside[aria-label="Main navigation"] nav button{color:#c8a86b}
-body:has(.sg-portfolio-page) #root header{background:#15120e;border-color:#65502c;color:#f5e9d2}
-.sg-portfolio-page h1{font-family:Georgia,serif;color:#f2d28b;font-size:32px}
-.sg-portfolio-page .sg-portfolio-visual{background:linear-gradient(145deg,#201b13,#101010);border:1px solid #755b31;color:#f5e9d2;transition:transform .2s,border-color .2s}
-.sg-portfolio-page .sg-portfolio-visual:hover{transform:translateY(-3px);border-color:#f0c76c}
-.sg-portfolio-page .sg-portfolio-photo,.sg-portfolio-page .sg-showcase-media{width:100%;height:190px;object-fit:cover;display:block}
-.sg-portfolio-page input{background:#181510;border-color:#755b31;color:#f5e9d2}
-.sg-portfolio-page .text-muted-foreground{color:#c7bba6}
-.sg-portfolio-page button.bg-sg-forest{background:linear-gradient(110deg,#f3d58a,#b88634);color:#17120b}
-`}</style>
+
       <PageHeader
         title="Client Portfolio"
         description="Every client workspace Social Genius manages."
         actions={
-          <Button size="sm" className="gap-1.5 bg-sg-forest text-sg-ivory hover:bg-sg-forest/90" onClick={() => navigate('/clients/new')}>
+          <Button size="sm" className="gap-1.5 bg-primary text-primary-foreground" onClick={() => navigate('/clients/new')}>
             <UserPlus className="h-3.5 w-3.5" /> New Client
           </Button>
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{[['Total clients',clients.length],['Positioning started',clients.filter(c=>c.positioningStatus!=='not_started').length],['Not started',clients.filter(c=>c.positioningStatus==='not_started').length]].map(([label,value])=><div key={label} style={{background:'#191611',border:'1px solid #755b31',borderRadius:12,padding:16}}><div style={{color:'#c7bba6',fontSize:12}}>{label}</div><strong style={{fontSize:28,color:'#f2d28b'}}>{value}</strong></div>)}</div>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{[['Total clients',clients.length],['Positioning started',clients.filter(c=>c.positioningStatus!=='not_started').length],['Not started',clients.filter(c=>c.positioningStatus==='not_started').length]].map(([label,value])=><div key={label} className="sg-portfolio-stat"><span>{label}</span><strong>{value}</strong></div>)}</div>
       <FilterBar searchValue={search} onSearchChange={setSearch} searchPlaceholder="Search clients or industry…" />
 
       {loading ? (
@@ -98,6 +82,8 @@ body:has(.sg-portfolio-page) #root header{background:#15120e;border-color:#65502
             <Card
               key={c.id}
               className="sg-portfolio-visual cursor-pointer overflow-hidden transition-colors hover:border-primary/50"
+              role="link" tabIndex={0} aria-label={`Open ${c.name} workspace`}
+              onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();navigate(`/clients/${c.id}/overview`)}}}
               onClick={() => navigate(`/clients/${c.id}/overview`)}
             >
               <PortfolioPhoto industry={c.industry} />

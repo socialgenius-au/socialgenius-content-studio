@@ -6,8 +6,8 @@ import './VisualJourney.css'
 import JourneyVisualPreview from './JourneyVisualPreview'
 import type {JourneyPreviewFor} from './visualJourneyPreview'
 
-type Props={title:string;steps:readonly JourneyStep[];active:string;completed?:readonly string[];onSelect?:(id:string)=>void;canSelect?:(id:string)=>boolean;previewFor?:JourneyPreviewFor;preferContextual?:boolean}
-export default function VisualJourney({title,steps,active,completed=[],onSelect,canSelect,previewFor,preferContextual=false}:Props){
+export type VisualJourneyProps={title:string;steps:readonly JourneyStep[];active:string;completed?:readonly string[];onSelect?:(id:string)=>void;canSelect?:(id:string)=>boolean;previewFor?:JourneyPreviewFor;preferContextual?:boolean}
+export default function VisualJourney({title,steps,active,completed=[],onSelect,canSelect,previewFor,preferContextual=false}:VisualJourneyProps){
  const id=useId()
  const anchor=useRef<HTMLButtonElement>(null)
  const panelRef=useRef<HTMLElement>(null)
