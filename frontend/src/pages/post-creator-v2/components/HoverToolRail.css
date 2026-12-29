@@ -10,10 +10,10 @@
   gap: 4px;
   padding: 6px 5px;
   box-sizing: border-box;
-  border: 1px solid #d9b66e;
+  border: 1px solid var(--ui-gold);
   border-radius: 10px;
-  background: #2c2418;
-  color: #fff5df;
+  background: hsl(var(--card));
+  color: hsl(var(--foreground));
   box-shadow: 0 5px 18px #0007;
   pointer-events: none;
   user-select: none;
@@ -26,7 +26,7 @@
   flex: 0 0 28px;
   width: 30px;
   height: 28px;
-  color: #edca83;
+  color: hsl(var(--primary));
 }
 .sg-tool-hover-icon > svg {width: 28px; height: 28px}
 .sg-tool-hover-icon > span {width: 26px!important;height:26px!important}

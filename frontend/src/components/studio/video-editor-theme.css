@@ -1,4 +1,4 @@
-/* Video Editor V1 — pixel-level dark theme.
+/* Video Editor V1 — shared application palette.
    Scoped entirely under .sg-video-editor so no other Content Studio page is affected.
    Re-declares the SAME custom-property names the existing studio leaf components already
    consume (--panel-bg, --border, --text-primary, etc.) so VideoControls/TextOverlayEditor/
@@ -8,33 +8,33 @@
 
 .sg-video-editor {
   /* Shell */
-  --sg-bg-0: #07120F;
-  --sg-bg-1: #0B1714;
-  --sg-bg-2: #101C19;
-  --sg-bg-3: #14221E;
-  --sg-bg-4: #1A2A25;
+  --sg-bg-0: hsl(var(--background));
+  --sg-bg-1: hsl(var(--input-surface));
+  --sg-bg-2: hsl(var(--card));
+  --sg-bg-3: hsl(var(--muted));
+  --sg-bg-4: hsl(var(--secondary));
 
   /* Borders */
-  --sg-border: #263933;
-  --sg-border-soft: #1D2E29;
-  --sg-border-strong: #355149;
+  --sg-border: hsl(var(--border));
+  --sg-border-soft: hsl(var(--border));
+  --sg-border-strong: hsl(var(--input));
 
   /* Brand green */
-  --sg-green: #36D66B;
-  --sg-green-hover: #48E57A;
-  --sg-green-dark: #15552E;
-  --sg-green-soft: #153D27;
+  --sg-green: hsl(var(--primary));
+  --sg-green-hover: var(--ui-nav-hover);
+  --sg-green-dark: var(--ui-nav);
+  --sg-green-soft: hsl(var(--accent));
 
   /* Gold */
-  --sg-gold: #D8A61C;
-  --sg-gold-hover: #E5B82D;
-  --sg-gold-soft: #3C3214;
+  --sg-gold: var(--ui-gold);
+  --sg-gold-hover: var(--ui-focus);
+  --sg-gold-soft: hsl(var(--warning-surface));
 
   /* Text */
-  --sg-text-primary: #F4F7F5;
-  --sg-text-secondary: #B9C5C0;
-  --sg-text-muted: #7F918A;
-  --sg-text-disabled: #52635D;
+  --sg-text-primary: hsl(var(--foreground));
+  --sg-text-secondary: hsl(var(--muted-foreground));
+  --sg-text-muted: hsl(var(--muted-foreground));
+  --sg-text-disabled: hsl(var(--muted-foreground));
 
   /* Track colours */
   --sg-video-fill: #163E73;
@@ -52,18 +52,18 @@
 
   /* Status */
   --sg-playhead: #FF4A4A;
-  --sg-warning: #FFB454;
-  --sg-error: #FF5D64;
-  --sg-info: #55A6FF;
+  --sg-warning: var(--ui-warning);
+  --sg-error: var(--ui-danger);
+  --sg-info: hsl(var(--primary));
 
   /* Preview */
-  --sg-canvas-surround: #070A09;
-  --sg-preview-border: #2C3A36;
+  --sg-canvas-surround: hsl(var(--ui-canvas-bg));
+  --sg-preview-border: hsl(var(--border));
 
   /* Spacing (8px rhythm, matches existing --space-* additively) */
   --sg-space-5: 20px;
 
-  /* ---- Remap the EXISTING shared token names so untouched leaf components go dark too ---- */
+  /* ---- Remap the EXISTING shared token names so untouched leaf components share the approved theme ---- */
   --canvas-bg: var(--sg-canvas-surround);
   --canvas-surface: var(--sg-bg-3);
   --panel-bg: var(--sg-bg-2);
@@ -74,9 +74,9 @@
   --text-secondary: var(--sg-text-secondary);
   --text-tertiary: var(--sg-text-muted);
   --brand-header: var(--sg-green-dark);
-  --brand-header-text: var(--sg-text-primary);
+  --brand-header-text: var(--ui-nav-text);
   --brand-accent: var(--sg-green);
-  --brand-accent-text: var(--sg-bg-0);
+  --brand-accent-text: var(--ui-nav-text);
   --danger: var(--sg-error);
   --ui-success: var(--sg-audio-border);
 
@@ -86,7 +86,7 @@
   background: var(--sg-bg-0);
   color: var(--sg-text-primary);
   font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 .sg-video-editor, .sg-video-editor *, .sg-video-editor *::before, .sg-video-editor *::after {

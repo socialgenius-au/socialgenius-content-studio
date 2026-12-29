@@ -124,7 +124,7 @@ export default function IntelligencePage() {
   if (!client || findings === null) {
     return (
       <div className="flex flex-col gap-5">
-        <PageHeader title="Strategic Intelligence" description="Macro to micro research feeding positioning and strategy." />
+        <PageHeader title="Strategic Intelligence — Client Assessment" description="Client strategic assessment feeding positioning and strategy." />
         <LoadingState rows={4} />
       </div>
     )
@@ -133,7 +133,7 @@ export default function IntelligencePage() {
   if (findings.length === 0) {
     return (
       <div className="flex flex-col gap-5">
-        <PageHeader title="Strategic Intelligence" description="Macro to micro research feeding positioning and strategy." />
+        <PageHeader title="Strategic Intelligence — Client Assessment" description="Client strategic assessment feeding positioning and strategy." />
         <EmptyState
           icon={Radar}
           title="No intelligence gathered yet"
@@ -149,7 +149,7 @@ export default function IntelligencePage() {
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
-        title="Strategic Intelligence"
+        title="Strategic Intelligence — Client Assessment"
         description="Macro to micro research — economy, industry, competitors, customers and signals feeding positioning and strategy."
         actions={
           <Button size="sm" className="gap-1.5" onClick={open}>

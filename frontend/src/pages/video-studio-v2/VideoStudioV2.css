@@ -2,7 +2,7 @@
 .vsv2{
   --v-bg:#f8faf9;--v-panel:#ffffff;--v-panel-2:#f7fbf8;--v-text:#14201a;--v-muted:var(--text-secondary);
   --v-line:#e0e7e2;--v-accent:#0e7a3f;--v-accent-2:#12a656;--v-soft:#e9f6ee;--v-shadow:0 7px 24px rgba(24,74,47,.06);
-  --v-sidebar:#ffffff;--v-chip:#eef7f1;--v-blue:#2478b8;--v-purple:#7550b8;--v-pink:#d28bc1;--v-aqua:#6fd8cb;
+  --v-sidebar:#ffffff;--v-chip:#eef7f1;--v-blue:#2478b8;--v-purple:hsl(var(--primary));--v-pink:hsl(var(--accent));--v-aqua:#6fd8cb;
   /* Phase 1 (V2 Inserts/B-roll): a warm tone distinct from V1's --v-blue and A1's --v-aqua —
      "secondary video, not primary" reads immediately on the timeline. */
   --v-amber:#c8791f;
@@ -24,7 +24,7 @@
 .vsv2.vsv2--dark{
   --v-bg:#05090a;--v-panel:#0b1517;--v-panel-2:#0e1c1f;--v-text:#eaf6f6;--v-muted:var(--text-secondary);
   --v-line:#173238;--v-accent:#2fe0e0;--v-accent-2:#5ff2ef;--v-soft:#0f2b2c;--v-shadow:0 10px 30px rgba(0,0,0,.45);
-  --v-sidebar:#050b0c;--v-chip:#0d2426;--v-blue:#3d9fd6;--v-purple:#9b7fd6;--v-pink:#d68fc2;--v-aqua:#2fe0e0;
+  --v-sidebar:#050b0c;--v-chip:#0d2426;--v-blue:#3d9fd6;--v-purple:hsl(var(--accent));--v-pink:#d68fc2;--v-aqua:#2fe0e0;
   --v-amber:#e0a13f;
   --v-teal:#3fc7c7;
   --v-lime:#a3e04a;

@@ -1,3 +1,4 @@
+import {useNavigationGuard} from '../../components/navigation/navigationSafety'
 import VisualJourney from '../../components/common-design/VisualJourney'
 import {carouselJourney} from '../../components/common-design/visualJourneyModel'
 import {documentJourneyPreview} from '../../components/common-design/visualJourneyPreview'
@@ -81,6 +82,12 @@ function Editor({ opened, server, buffer, brandStore, templateStore, libraryStor
   const [reviseSlide,setReviseSlide]=useState<string|null>(null)
   const [assistantPrompt, setAssistantPrompt] = useState('')
   const [engine, setEngine] = useState<SyncEngine | null>(null)
+  useNavigationGuard(async()=>{
+    if(!engine)return true
+    engine.persistNow();await engine.flush()
+    if(engine.getState().unsaved){window.alert('This carousel still has unsaved changes. Resolve the save error before leaving.');return false}
+    return true
+  })
   const [sync, setSync] = useState<SyncState>({ status: 'clean', version: opened.version, unsaved: false, attempts: 0 })
   const [resolving, setResolving] = useState(false)
   const [snap, setSnap] = useState(true)
@@ -194,15 +201,15 @@ function Editor({ opened, server, buffer, brandStore, templateStore, libraryStor
 
   return (
     <div className="sg-carousel-gold flex flex-col gap-3 xl:h-[calc(100dvh-7rem)] xl:min-h-[480px]" data-testid="carousel-editor" data-document-id={state.doc.id}>
-      <header className="flex flex-wrap items-center gap-2 rounded-xl border border-purple-900/20 bg-gradient-to-r from-[#241034] via-[#3b1659] to-[#241034] p-3 text-white" data-testid="editor-header">
+      <header className="flex flex-wrap items-center gap-2 rounded-xl border border-border/20 bg-gradient-to-r from-[#241034] via-[#3b1659] to-[#241034] p-3 text-white" data-testid="editor-header">
         <span className="sg-carousel-wordmark mr-2"><img src={postBrandMark} alt="" />Social Genius · Content Studio</span>
         <label className="sr-only" htmlFor="sg-creator-mode">Creator mode</label>
-        <select id="sg-creator-mode" aria-label="Creator mode" value="carousel" onChange={e => { if(e.target.value === 'post' && window.confirm('Switch to Post Creator? Your carousel remains saved separately.')) window.location.assign('/post-creator-v2') }} className="h-9 rounded-md border border-purple-400 bg-[#321548] px-3 text-sm font-semibold text-white"><option value="post">Post Creator</option><option value="carousel">Carousel Creator</option></select>
-        <button type="button" className="h-9 rounded-md bg-purple-600 px-3 text-sm font-semibold text-white hover:bg-purple-500" onClick={()=>setAssistantOpen(v=>!v)} aria-expanded={assistantOpen}>✦ AI Assistant</button>
-        <button type="button" className="h-9 rounded-md border border-purple-400 px-3 text-sm" onClick={()=>{setAssistantOpen(false);setTab('edit')}}>Manual editor</button>
-        <button type="button" className="h-9 rounded-md border border-purple-400 px-3 text-sm" onClick={()=>void saveNow()}>Save project</button>
-        <button type="button" className="h-9 rounded-md border border-purple-400 px-3 text-sm" onClick={()=>setTab('templates')}>Save as template</button>
-        <button type="button" className="h-9 rounded-md bg-amber-400 px-3 text-sm font-bold text-slate-900" onClick={()=>setTab('export')}>Export</button>
+        <select id="sg-creator-mode" aria-label="Creator mode" value="carousel" onChange={e => { if(e.target.value === 'post' && window.confirm('Switch to Post Creator? Your carousel remains saved separately.')) window.location.assign('/post-creator-v2') }} className="h-9 rounded-md border border-border bg-[#321548] px-3 text-sm font-semibold text-white"><option value="post">Post Creator</option><option value="carousel">Carousel Creator</option></select>
+        <button type="button" className="h-9 rounded-md bg-primary px-3 text-sm font-semibold text-white hover:bg-primary" onClick={()=>setAssistantOpen(v=>!v)} aria-expanded={assistantOpen}>✦ AI Assistant</button>
+        <button type="button" className="h-9 rounded-md border border-border px-3 text-sm" onClick={()=>{setAssistantOpen(false);setTab('edit')}}>Manual editor</button>
+        <button type="button" className="h-9 rounded-md border border-border px-3 text-sm" onClick={()=>void saveNow()}>Save project</button>
+        <button type="button" className="h-9 rounded-md border border-border px-3 text-sm" onClick={()=>setTab('templates')}>Save as template</button>
+        <button type="button" className="h-9 rounded-md bg-primary px-3 text-sm font-bold text-primary-foreground" onClick={()=>setTab('export')}>Export</button>
         <button type="button" onClick={() => void leave()} className="inline-flex h-9 items-center gap-1 rounded-md border border-border bg-card px-2.5 text-sm hover:bg-muted" data-testid="back-to-list"><ArrowLeft className="h-4 w-4" />All carousels</button>
         <input aria-label="Carousel name" className="order-last h-9 w-full min-w-0 rounded-md border border-transparent bg-transparent px-2 text-lg font-semibold hover:border-border focus:border-border focus:bg-background md:order-none md:w-auto md:flex-1" value={state.doc.title} onChange={e => dispatch({ type: 'setTitle', title: e.target.value })} data-testid="doc-title" />
         <div className="flex items-center gap-1">
@@ -216,12 +223,12 @@ function Editor({ opened, server, buffer, brandStore, templateStore, libraryStor
       {readWizard(state.doc)?<button className="rounded border border-border px-3 py-2 text-sm" onClick={()=>void saveNow().then(ok=>{if(ok)onWizard(state.doc.id)})}>Resume Intelligent Carousel Wizard / Import Creative</button>:<a className="rounded border border-border px-3 py-2 text-sm" href="/create-brief?external=carousel" target="_blank" rel="noopener">Import External AI Creative</a>}
       {state.doc.context.workflow?.productionFormat==='Carousel'&&<div className="flex gap-2"><a className="rounded border border-border px-3 py-2 text-sm" href="/post-creator-v2?strategyTab=calendar" onClick={e=>{e.preventDefault();void saveNow().then(ok=>{if(ok)window.location.assign('/post-creator-v2?strategyTab=calendar')})}}>Content Calendar</a>{!!state.doc.context.workflow?.storyboard&&<button className="rounded border border-border px-3 py-2 text-sm" disabled={!!linkedKit&&!kit} onClick={()=>setReviseSlide(state.activeSlideId)}>Revise selected storyboard slide</button>}</div>}
       {reviseSlide&&<ReviseStoryboardSlide key={reviseSlide} doc={state.doc} pageId={reviseSlide} kit={kit} onApply={doc=>dispatch({type:'commitDoc',doc,activeSlideId:reviseSlide})} onClose={()=>setReviseSlide(null)}/>}
-      {assistantOpen && <section aria-label="AI Assistant" className="rounded-xl border border-purple-300 bg-purple-50 p-4 text-slate-900 dark:bg-[#2a1740] dark:text-white">
+      {assistantOpen && <section aria-label="AI Assistant" className="rounded-xl border border-border bg-accent p-4 text-slate-900 dark:bg-[#2a1740] dark:text-white">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><strong>✦ AI Assistant</strong><button type="button" onClick={()=>setAssistantOpen(false)} aria-label="Close assistant">Close ×</button></div>
         <label htmlFor="sg-ai-prompt" className="mb-2 block text-sm">Describe the post or carousel you want to create or improve</label>
-        <textarea id="sg-ai-prompt" rows={3} value={assistantPrompt} onChange={e=>setAssistantPrompt(e.target.value)} placeholder="e.g. Create five slides about business automation with our brand colours" className="w-full rounded-lg border border-purple-200 bg-white p-3 text-slate-900" />
-        <p className="mt-2 text-xs text-purple-800 dark:text-purple-200">AI prompt-to-design is not connected yet. Use the existing manual tools below; your prompt stays in this session.</p>
-        <div className="mt-3 flex flex-wrap gap-2"><button type="button" onClick={()=>setTab('design')} className="rounded-lg bg-purple-700 px-3 py-2 text-sm text-white">Design tools</button><button type="button" onClick={()=>setTab('brand')} className="rounded-lg border border-purple-300 px-3 py-2 text-sm">Brand Kit</button><button type="button" onClick={()=>setTab('animate')} className="rounded-lg border border-purple-300 px-3 py-2 text-sm">Transitions & animation</button></div>
+        <textarea id="sg-ai-prompt" rows={3} value={assistantPrompt} onChange={e=>setAssistantPrompt(e.target.value)} placeholder="e.g. Create five slides about business automation with our brand colours" className="w-full rounded-lg border border-border bg-white p-3 text-slate-900" />
+        <p className="mt-2 text-xs text-primary dark:text-primary">AI prompt-to-design is not connected yet. Use the existing manual tools below; your prompt stays in this session.</p>
+        <div className="mt-3 flex flex-wrap gap-2"><button type="button" onClick={()=>setTab('design')} className="rounded-lg bg-primary px-3 py-2 text-sm text-white">Design tools</button><button type="button" onClick={()=>setTab('brand')} className="rounded-lg border border-border px-3 py-2 text-sm">Brand Kit</button><button type="button" onClick={()=>setTab('animate')} className="rounded-lg border border-border px-3 py-2 text-sm">Transitions & animation</button></div>
       </section>}
       <BrandTokensContext.Provider value={tokens}>
       <ConflictBanner state={sync} busy={resolving} onKeepMine={() => void resolve('keep-mine')} onUseServer={() => void resolve('use-server')} />
@@ -440,14 +447,14 @@ export default function CarouselCreatorPage({ server: serverProp, storage: stora
   }
   return (
     <div className="sg-carousel-gold space-y-3">
-      <section className="rounded-2xl border border-purple-900/20 bg-gradient-to-r from-[#241034] to-[#4c176d] p-5 text-white" aria-label="Unified Carousel Creator start">
-        <div className="flex flex-wrap items-center justify-between gap-3"><div><div className="sg-carousel-wordmark"><img src={postBrandMark} alt="" />Social Genius · Content Studio</div><h1 className="mt-1 text-2xl font-bold">Create a carousel</h1><p className="mt-1 text-sm text-purple-100">One editable workspace for templates, designs, slides and export.</p></div><VisualJourney title="Carousel Creator" steps={carouselJourney} active="start"/><select aria-label="Creator mode" value="carousel" onChange={e=>{if(e.target.value==='post')window.location.assign('/post-creator-v2')}} className="rounded-lg border border-purple-300 bg-[#321548] px-4 py-2 text-white"><option value="post">Post Creator</option><option value="carousel">Carousel Creator</option></select></div>
+      <section className="rounded-2xl border border-border/20 bg-gradient-to-r from-[#241034] to-[#4c176d] p-5 text-white" aria-label="Unified Carousel Creator start">
+        <div className="flex flex-wrap items-center justify-between gap-3"><div><div className="sg-carousel-wordmark"><img src={postBrandMark} alt="" />Social Genius · Content Studio</div><h1 className="mt-1 text-2xl font-bold">Create a carousel</h1><p className="mt-1 text-sm text-primary">One editable workspace for templates, designs, slides and export.</p></div><VisualJourney title="Carousel Creator" steps={carouselJourney} active="start"/><select aria-label="Creator mode" value="carousel" onChange={e=>{if(e.target.value==='post')window.location.assign('/post-creator-v2')}} className="rounded-lg border border-border bg-[#321548] px-4 py-2 text-white"><option value="post">Post Creator</option><option value="carousel">Carousel Creator</option></select></div>
         <div className="mt-5 grid gap-3 md:grid-cols-3">
-          <button type="button" onClick={()=>setParams({wizard:"1"})} className="rounded-xl bg-amber-400 p-4 text-left font-bold text-slate-950">Intelligent Carousel Wizard <span className="mt-1 block text-xs font-normal">Create a strategically planned, visually consistent and fully editable multi-slide carousel.</span></button>
-          <button type="button" className="rounded-xl border border-purple-300 p-4 text-left" onClick={()=>setParams({wizard:"1",source:"calendar"})}>From Content Calendar</button><button type="button" className="rounded-xl border border-purple-300 p-4 text-left" onClick={()=>setParams({wizard:"1",source:"blueprint"})}>From a blueprint</button>
-          <button type="button" onClick={()=>void create(createCarouselDocument({title:'Untitled carousel',themeId:'forest'}), 'forest')} disabled={busy} className="rounded-xl border border-purple-300 p-4 text-left font-bold disabled:opacity-50">＋ New blank carousel <span className="mt-1 block text-xs font-normal">Open the editable slide canvas</span></button>
-          <button type="button" onClick={()=>setShowClassicStart(true)} className="rounded-xl border border-purple-300 bg-purple-900/40 p-4 text-left font-semibold">Browse my templates <span className="mt-1 block text-xs font-normal">Reuse an existing editable design</span></button>
-          <button type="button" onClick={()=>setShowClassicStart(true)} className="rounded-xl border border-purple-300 bg-purple-900/40 p-4 text-left font-semibold">Advanced setup <span className="mt-1 block text-xs font-normal">Formats, brand kits and blueprints</span></button>
+          <button type="button" onClick={()=>setParams({wizard:"1"})} className="rounded-xl bg-primary p-4 text-left font-bold text-primary-foreground border border-[var(--ui-gold)]">Intelligent Carousel Wizard <span className="mt-1 block text-xs font-normal">Create a strategically planned, visually consistent and fully editable multi-slide carousel.</span></button>
+          <button type="button" className="rounded-xl border border-border p-4 text-left" onClick={()=>setParams({wizard:"1",source:"calendar"})}>From Content Calendar</button><button type="button" className="rounded-xl border border-border p-4 text-left" onClick={()=>setParams({wizard:"1",source:"blueprint"})}>From a blueprint</button>
+          <button type="button" onClick={()=>void create(createCarouselDocument({title:'Untitled carousel',themeId:'forest'}), 'forest')} disabled={busy} className="rounded-xl border border-border p-4 text-left font-bold disabled:opacity-50">＋ New blank carousel <span className="mt-1 block text-xs font-normal">Open the editable slide canvas</span></button>
+          <button type="button" onClick={()=>setShowClassicStart(true)} className="rounded-xl border border-border bg-accent p-4 text-left font-semibold">Browse my templates <span className="mt-1 block text-xs font-normal">Reuse an existing editable design</span></button>
+          <button type="button" onClick={()=>setShowClassicStart(true)} className="rounded-xl border border-border bg-accent p-4 text-left font-semibold">Advanced setup <span className="mt-1 block text-xs font-normal">Formats, brand kits and blueprints</span></button>
         </div>
       </section>
       <a className="inline-flex rounded border border-border bg-card px-4 py-3 font-semibold" href="/create-brief?external=carousel">Import External AI Creative</a>

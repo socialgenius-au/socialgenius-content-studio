@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { NavLink } from 'react-router-dom'
+import { Link, NavLink } from 'react-router-dom'
 import { ChevronDown, ChevronsLeft, ChevronsRight, X } from 'lucide-react'
 import { NAV_GROUPS, resolveNavPath, isNavItemVisible } from '@/config/navigation'
 import { useClient } from '@/contexts/ClientContext'
@@ -63,14 +63,14 @@ export function Sidebar({ narrow = false, open = false, onClose }: SidebarProps 
       <aside
         aria-label="Main navigation"
         className={cn(
-          'flex flex-col border-r border-[#604b29] bg-[#14120f] text-[#f5e8ce]',
+          'flex flex-col border-r border-[var(--ui-gold)] bg-primary text-primary-foreground',
           narrow ? 'fixed inset-y-0 left-0 z-50 w-64 max-w-[85vw] shadow-xl' : 'h-full shrink-0 transition-[width] duration-150',
           !narrow && (compact ? 'w-[76px]' : 'w-[248px]')
         )}
       >
-        <div className="flex min-h-[94px] shrink-0 items-center gap-3 border-b border-[#604b29] px-4 py-3 dark:border-white/15">
-          <img src="/social-genius-official-logo.svg" alt="Social Genius" className="h-11 w-11 shrink-0 object-contain" />
-          {!compact && <div className="min-w-0 flex flex-col leading-tight"><span className="text-[15px] font-bold tracking-tight text-[#f5e8ce]">Social Genius</span><span className="mt-1 text-[11px] font-medium text-[#f3cc78]">Content Studio</span><span className="mt-1 text-[10px] text-[#d6c5a6]">The Positioning People</span></div>}
+        <div className="flex min-h-[94px] shrink-0 items-center gap-3 border-b border-[var(--ui-gold)] px-4 py-3 dark:border-white/15">
+          <Link to="/home" aria-label="Social Genius Home" className="shrink-0"><img src="/social-genius-official-logo.svg" alt="Social Genius" className="h-11 w-11 object-contain" /></Link>
+          {!compact && <div className="min-w-0 flex flex-col leading-tight"><span className="text-[15px] font-bold tracking-tight text-primary-foreground">Social Genius</span><span className="mt-1 text-[11px] font-medium text-[#f3cc78]">Content Studio</span><span className="mt-1 text-[10px] text-[#d6c5a6]">The Positioning People</span></div>}
           {narrow && <button type="button" onClick={onClose} aria-label="Close navigation" className="ml-auto flex h-9 w-9 items-center justify-center rounded-md text-[#f3cc78] hover:bg-white/10"><X className="h-4 w-4" /></button>}
         </div>
         <nav className="flex-1 overflow-y-auto px-2 py-3">
@@ -83,7 +83,7 @@ export function Sidebar({ narrow = false, open = false, onClose }: SidebarProps 
                 {!compact && (
                   <button
                     onClick={() => toggleGroup(group.id)}
-                    className="flex w-full items-center justify-between px-2 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[#d4ae63] hover:text-[#ffe1a0]"
+                    className="flex w-full items-center justify-between px-2 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--ui-nav-muted)] hover:text-[#ffe1a0]"
                   >
                     {group.label}
                     <ChevronDown className={cn('h-3 w-3 transition-transform', groupCollapsed && '-rotate-90')} />
@@ -105,8 +105,8 @@ export function Sidebar({ narrow = false, open = false, onClose }: SidebarProps 
                               compact && 'justify-center px-0 py-2',
                               disabled && 'pointer-events-none opacity-40',
                               isActive
-                                ? 'bg-gradient-to-r from-[#f8d98c] to-[#bf8d38] text-[#17120a]'
-                                : 'text-[#e6d5b5] hover:bg-white/10 hover:text-[#ffe1a0]'
+                                ? 'bg-[var(--ui-nav-hover)] text-primary-foreground ring-1 ring-[var(--ui-gold)]'
+                                : 'text-primary-foreground hover:bg-white/10 hover:text-primary-foreground'
                             )
                           }
                         >
@@ -137,7 +137,7 @@ export function Sidebar({ narrow = false, open = false, onClose }: SidebarProps 
         {!narrow && (
           <button
             onClick={toggleCollapsed}
-            className="flex h-10 shrink-0 items-center justify-center gap-1.5 border-t border-border text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+            className="flex h-10 shrink-0 items-center justify-center gap-1.5 border-t border-[var(--ui-gold)] text-xs font-medium text-primary-foreground hover:bg-[var(--ui-nav-hover)] hover:text-primary-foreground"
           >
             {compact ? <ChevronsRight className="h-3.5 w-3.5" /> : <><ChevronsLeft className="h-3.5 w-3.5" /> Collapse</>}
           </button>

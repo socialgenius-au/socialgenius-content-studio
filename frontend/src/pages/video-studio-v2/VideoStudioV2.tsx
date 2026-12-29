@@ -5,13 +5,13 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   FileText, LayoutGrid, PenSquare, Clock, MonitorPlay,
   FolderOpen, Palette, Settings as SettingsIcon,
-  Sun, Moon, FileStack, type LucideIcon,
+  FileStack, type LucideIcon,
 } from "lucide-react";
 import "./VideoStudioV2.css";
 import { StudioProvider, useStudio, type CanvasFormatState, type CanvasItemPosition } from "../../contexts/StudioContext";
 import { PROJECT_STORAGE_KEY, parsePersistedProject, type PersistedProject } from "./projectPersistence";
 import { draftExtrasForSave, pickDraftExtras } from "./export/draftExtras";
-import { workflow, WorkflowStage, ThemeMode } from "./data/videoStudioMock";
+import { workflow, WorkflowStage } from "./data/videoStudioMock";
 import BriefTab from "./components/BriefTab";
 import IntelligenceTab from "./components/IntelligenceTab";
 import CreativeLabTab from "./components/CreativeLabTab";
@@ -133,22 +133,11 @@ export default function VideoStudioV2() {
     const saved = localStorage.getItem(STAGE_STORAGE_KEY);
     return isWorkflowStage(saved) ? saved : "brief";
   });
-  const [theme, setTheme] = useState<ThemeMode>("light");
   const [projectDialogRequest, setProjectDialogRequest] = useState(0);
 
   const setStage = (next: WorkflowStage) => {
     setStageState(next);
     localStorage.setItem(STAGE_STORAGE_KEY, next);
-  };
-
-  useEffect(() => {
-    const saved = localStorage.getItem("sg-video-studio-theme");
-    if (saved === "light" || saved === "dark") setTheme(saved);
-  }, []);
-
-  const switchTheme = (next: ThemeMode) => {
-    setTheme(next);
-    localStorage.setItem("sg-video-studio-theme", next);
   };
 
   const currentIndex = workflow.findIndex(x => x.id === stage);
@@ -164,7 +153,7 @@ export default function VideoStudioV2() {
   return (
     <StudioProvider>
     <ProjectPersistence />
-    <div className={`vsv2 ${theme === "dark" ? "vsv2--dark" : "vsv2--light"}`}>
+    <div className="vsv2 vsv2--light">
       <aside className="vsv2-sidebar">
         <div className="vsv2-brand">
           <div className="vsv2-brandmark">▶</div>
@@ -204,10 +193,7 @@ export default function VideoStudioV2() {
           </div>
 
           <VisualJourney title="Video Studio" steps={workflow.map((item,i)=>journeyStep(item.id,item.label,['Set the video brief.','Understand the audience and market.','Explore a creative direction.','Edit the scenes and timeline.','Review the final video.','Learn from the results.'][i],[4,0,5,13,7,2][i]))} active={stage} onSelect={id=>setStage(id as WorkflowStage)}/>
-          <div className="vsv2-theme">
-            <button className={theme === "light" ? "active" : ""} onClick={() => switchTheme("light")}><Sun size={14} />Light</button>
-            <button className={theme === "dark" ? "active" : ""} onClick={() => switchTheme("dark")}><Moon size={14} />Dark</button>
-          </div>
+
         </header>
 
         <div className="vsv2-stepper">

@@ -1,3 +1,4 @@
+import {useNavigationGuard} from '../components/navigation/navigationSafety'
 import VisualJourney from '../components/common-design/VisualJourney'
 import {journeyStep} from '../components/common-design/visualJourneyModel'
 import {summaryVisual} from '../components/common-design/visualJourneyPreview'
@@ -68,6 +69,7 @@ function LegacyContentBriefPage(){
   const [query,setQuery]=useState('')
   const update=(patch:Partial<Brief>)=>{setBrief(v=>({...v,...patch}));setSaved(false)}
   const save=()=>{sessionStorage.setItem(scopedSessionKey('sg-content-brief'),JSON.stringify(brief));setSaved(true)}
+  useNavigationGuard(()=>{try{const k=scopedSessionKey('sg-content-brief');if(JSON.stringify(brief)!==JSON.stringify(empty)&&sessionStorage.getItem(k)!==JSON.stringify(brief))save();return true}catch{window.alert('The brief could not be saved in this browser. Remain here and retry.');return false}})
   const toggle=(p:string)=>update({platforms:brief.platforms.includes(p)?brief.platforms.filter(x=>x!==p):[...brief.platforms,p]})
   const goNext=()=>{setValidation(true);if(!brief.topic.trim()||!brief.goal||!brief.audience.trim()||!brief.message.trim()||!brief.platforms.length)return;save();const target={post:'/post-creator-v2',carousel:'/carousel-creator',video:'/video-studio-v2'}[brief.contentType];navigate(target+'?fromBrief=1',{state:{contentBrief:brief,brandKitId:brief.brandKitId}})}
   return <div className="sgb-app">

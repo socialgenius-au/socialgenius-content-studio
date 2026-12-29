@@ -55,6 +55,7 @@ export function spritePosition(image:number){
 }
 
 export function studioStage(path:string){
- const leaf=path.split('/').filter(Boolean).pop()??''
- return ({intelligence:'intelligence',positioning:'strategy','brand-kit':'brand',brands:'brand',strategy:'strategy',campaigns:'plan',calendar:'calendar',create:'create',repurpose:'create',publish:'publish',analytics:'publish'} as Record<string,string>)[leaf]??''
+ const parts=path.split('/').filter(Boolean)
+ const leaf=parts[0]==='clients'&&parts.length>=3?parts[2]:parts[parts.length-1]??''
+ return ({'commercial-intelligence':'intelligence', 'post-creator-v2':'create','carousel-creator':'create','video-studio-v2':'create','video-studio-v3':'create','reel-creator':'create',intelligence:'intelligence',positioning:'strategy','brand-kit':'brand',brands:'brand',strategy:'strategy',campaigns:'plan','dashboard-classic':'plan',calendar:'calendar',create:'create',repurpose:'create',publish:'publish',analytics:'publish'} as Record<string,string>)[leaf]??''
 }

@@ -1,3 +1,4 @@
+import {useNavigationGuard} from '../components/navigation/navigationSafety'
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowRight, ShieldCheck, GitCompareArrows, Clock } from 'lucide-react'
 import { PageHeader } from '@/components/common/PageHeader'
@@ -95,6 +96,7 @@ export default function PositioningPage() {
 
   const [approvalDialog, setApprovalDialog] = useState<ApprovalAction | null>(null)
   const [approvalNote, setApprovalNote] = useState('')
+  useNavigationGuard(()=>!(approvalDialog&&approvalNote.trim()||compareOpen&&switchReason.trim())||window.confirm('There are unsubmitted positioning notes. Leave without submitting them?'))
 
   useEffect(() => {
     if (!client) return

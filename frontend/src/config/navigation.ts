@@ -39,6 +39,7 @@ export const NAV_GROUPS: NavGroup[] = [
     id: 'intelligence',
     label: 'Intelligence',
     items: [
+      ...(COMMERCIAL_INTELLIGENCE_ENABLED?[{id:'commercial-intelligence',label:'Commercial Intelligence',icon:BookOpen,path:'/commercial-intelligence',roles:ALL,clientScoped:false}]:[]),
       { id: 'intelligence', label: 'Strategic Intelligence', icon: Radar, path: '/clients/{clientId}/intelligence', roles: ['admin', 'strategist'], clientScoped: true },
       { id: 'positioning', label: 'Positioning', icon: Target, path: '/clients/{clientId}/positioning', roles: ['admin', 'strategist'], clientScoped: true },
       { id: 'audit', label: 'Social Audit', icon: ClipboardCheck, path: '/clients/{clientId}/audit', roles: ['admin', 'strategist'], clientScoped: true },
@@ -55,7 +56,6 @@ export const NAV_GROUPS: NavGroup[] = [
       { id: 'studio', label: 'Video Studio', icon: Clapperboard, path: VIDEO_STUDIO_ROUTE, roles: ['admin', 'content_creator'], clientScoped: false },
       { id: 'deconstructor', label: 'Reconstruct', icon: GitBranch, path: '/deconstructor', roles: ['admin', 'content_creator'], clientScoped: false },
       { id: 'repurpose', label: 'Repurpose', icon: Scissors, path: '/clients/{clientId}/repurpose', roles: ['admin', 'content_creator'], clientScoped: true },
-      ...(COMMERCIAL_INTELLIGENCE_ENABLED?[{id:'commercial-intelligence',label:'Commercial Intelligence',icon:BookOpen,path:'/commercial-intelligence',roles:ALL,clientScoped:false}]:[]),
       { id: 'brand-kit', label: 'Brand Kit', icon: Palette, path: '/clients/{clientId}/brand-kit', roles: ['admin', 'content_creator', 'strategist'], clientScoped: true },
       { id: 'library', label: 'Library', icon: Library, path: '/clients/{clientId}/library', roles: ['admin', 'content_creator', 'strategist'], clientScoped: true },
     ],

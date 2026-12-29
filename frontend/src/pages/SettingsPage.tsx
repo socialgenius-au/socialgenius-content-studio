@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Sun, Moon, Monitor, ShieldCheck, GitBranch, KeyRound } from 'lucide-react'
+import { ShieldCheck, GitBranch, KeyRound } from 'lucide-react'
 import { PageHeader } from '@/components/common/PageHeader'
 import { AiSpendCard } from '@/components/common/AiSpendCard'
 import { LoadingState } from '@/components/common/LoadingState'
@@ -9,13 +9,11 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { useAuth } from '@/contexts/AuthContext'
-import { useTheme, type ThemeMode } from '@/contexts/ThemeContext'
 import { useClient } from '@/contexts/ClientContext'
 import { useAICompanionContext } from '@/contexts/AICompanionContext'
 import { positioningService } from '@/services/positioningService'
 import { NAV_GROUPS } from '@/config/navigation'
 import type { PositioningFramework, StaffRole } from '@/types/domain'
-import { cn } from '@/lib/utils'
 
 const ROLES: { id: StaffRole; label: string; description: string }[] = [
   { id: 'admin', label: 'Admin', description: 'Everything.' },
@@ -23,12 +21,6 @@ const ROLES: { id: StaffRole; label: string; description: string }[] = [
   { id: 'content_creator', label: 'Content Creator', description: 'Campaigns, Create, Video, Library, Publish.' },
   { id: 'operations', label: 'Operations', description: 'Clients, Tasks, Calendar, Delivery.' },
   { id: 'sales', label: 'Sales', description: 'Leads, Inbox, Pipeline.' },
-]
-
-const THEME_OPTIONS: { id: ThemeMode; label: string; icon: typeof Sun }[] = [
-  { id: 'light', label: 'Light', icon: Sun },
-  { id: 'dark', label: 'Dark', icon: Moon },
-  { id: 'auto', label: 'Auto', icon: Monitor },
 ]
 
 const FRAMEWORK_STATUS_VARIANT: Record<PositioningFramework['status'], 'success' | 'secondary' | 'warning' | 'outline'> = {
@@ -40,7 +32,6 @@ const FRAMEWORK_STATUS_VARIANT: Record<PositioningFramework['status'], 'success'
 
 export default function SettingsPage() {
   const { user } = useAuth()
-  const { mode, setMode } = useTheme()
   const { client } = useClient()
   useAICompanionContext('Settings')
 
@@ -87,21 +78,7 @@ export default function SettingsPage() {
                 <CardDescription>Theme applies across the whole platform, including Video Studio.</CardDescription>
               </CardHeader>
               <CardContent>
-                <div className="inline-flex rounded-lg border border-border p-1">
-                  {THEME_OPTIONS.map(opt => (
-                    <button
-                      key={opt.id}
-                      onClick={() => setMode(opt.id)}
-                      className={cn(
-                        'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
-                        mode === opt.id ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'
-                      )}
-                    >
-                      <opt.icon className="h-3.5 w-3.5" />
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
+                <p className="text-sm text-foreground">Ivory, emerald and muted gold · shared Content Studio identity</p>
               </CardContent>
             </Card>
           </div>

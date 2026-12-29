@@ -1,3 +1,4 @@
+import {useNavigationGuard,useSafeNavigation} from '../components/navigation/navigationSafety'
 import VisualJourney from '../components/common-design/VisualJourney'
 import {journeyStep} from '../components/common-design/visualJourneyModel'
 import {summaryVisual} from '../components/common-design/visualJourneyPreview'
@@ -16,7 +17,9 @@ export default function ContentWorkflowPages(){
   const {stage:stageParam}=useParams()
   const stage:Stage=stageParam==='edit'?'edit':stageParam==='publish'?'publish':'generate'
   const step=stage==='generate'?1:stage==='edit'?2:3
-  const navigate=useNavigate()
+  const navigate=useNavigate(),{go}=useSafeNavigation()
+  const [restored]=useState(()=>{try{return JSON.parse(sessionStorage.getItem(scopedSessionKey('sg-content-workflow'))||'{}') as Record<string,unknown>}catch{return {}}})
+  const restoredText=(key:string,fallback:string)=>typeof restored[key]==='string'?restored[key] as string:fallback
   const [navCollapsed,setNavCollapsed]=useState(false)
   const [rightOpen,setRightOpen]=useState(true)
   const [panelWidths,setPanelWidths]=useState<[number,number,number]>(()=>{try{const v=JSON.parse(localStorage.getItem('sg-editor-panel-widths')||'null');return Array.isArray(v)&&v.length===3&&v.every((n:unknown)=>typeof n==='number'&&Number.isFinite(n))?[Math.max(145,Math.min(420,v[0])),Math.max(120,Math.min(340,v[1])),Math.max(190,Math.min(450,v[2]))]:[205,165,245]}catch{return [205,165,245]}})
@@ -43,35 +46,38 @@ export default function ContentWorkflowPages(){
   const [focusMode,setFocusMode]=useState(false)
   const [toolTab,setToolTab]=useState('Media')
   const [propertyTab,setPropertyTab]=useState('Edit')
-  const [generatorType,setGeneratorType]=useState('Image Generator')
-  const [provider,setProvider]=useState('Select connected model')
-  const [format,setFormat]=useState('Video')
-  const [tier,setTier]=useState('Medium')
-  const [prompt,setPrompt]=useState('')
-  const [ratio,setRatio]=useState('9:16')
+  const [generatorType,setGeneratorType]=useState(()=>restoredText('generatorType','Image Generator'))
+  const [provider,setProvider]=useState(()=>restoredText('provider','Select connected model'))
+  const [format,setFormat]=useState(()=>restoredText('format','Video'))
+  const [tier,setTier]=useState(()=>restoredText('tier','Medium'))
+  const [prompt,setPrompt]=useState(()=>restoredText('prompt',''))
+  const [ratio,setRatio]=useState(()=>restoredText('ratio','9:16'))
   const [selectedScene,setSelectedScene]=useState(0)
-  const [scenes,setScenes]=useState(['Opening Hook','Introduce the Problem','Show the Solution','Benefits','Call to Action'])
-  const [headline,setHeadline]=useState('Discover More')
-  const [caption,setCaption]=useState('')
-  const [resolution,setResolution]=useState('1080p')
-  const [exportQuality,setExportQuality]=useState('High')
-  const [publishPlatforms,setPublishPlatforms]=useState<string[]>(['Instagram'])
+  const [scenes,setScenes]=useState<string[]>(()=>Array.isArray(restored.scenes)&&restored.scenes.every(v=>typeof v==='string')?restored.scenes:['Opening Hook','Introduce the Problem','Show the Solution','Benefits','Call to Action'])
+  const [headline,setHeadline]=useState(()=>restoredText('headline','Discover More'))
+  const [caption,setCaption]=useState(()=>restoredText('caption',''))
+  const [resolution,setResolution]=useState(()=>restoredText('resolution','1080p'))
+  const [exportQuality,setExportQuality]=useState(()=>restoredText('exportQuality','High'))
+  const [publishPlatforms,setPublishPlatforms]=useState<string[]>(()=>Array.isArray(restored.publishPlatforms)&&restored.publishPlatforms.every(v=>typeof v==='string')?restored.publishPlatforms:['Instagram'])
   const [saved,setSaved]=useState(false)
   const [preview,setPreview]=useState(false)
-  const [mediaFile,setMediaFile]=useState('')
+  const [mediaFile,setMediaFile]=useState(()=>restoredText('mediaFile',''))
   useEffect(()=>{localStorage.setItem('sg-editor-panel-widths',JSON.stringify(panelWidths))},[panelWidths])
   useEffect(()=>{localStorage.setItem('sg-editor-track-visibility',JSON.stringify(trackVisibility))},[trackVisibility])
   const [brief]=useState<{topic?:string;goal?:string;brand?:string}>(()=>{try{return JSON.parse(sessionStorage.getItem(scopedSessionKey('sg-content-brief'))||'{}')}catch{return {}}})
-  const save=()=>{sessionStorage.setItem(scopedSessionKey('sg-content-workflow'),JSON.stringify({format,tier,prompt,ratio,scenes,headline,caption,provider,generatorType}));setSaved(true)}
+  const draft=JSON.stringify({format,tier,prompt,ratio,scenes,headline,caption,provider,generatorType,resolution,exportQuality,publishPlatforms,mediaFile})
+  const savedSnapshot=useRef(draft)
+  const save=()=>{sessionStorage.setItem(scopedSessionKey('sg-content-workflow'),draft);savedSnapshot.current=draft;setSaved(true)}
+  useNavigationGuard(()=>{if(savedSnapshot.current===draft)return true;try{save();return true}catch{window.alert('The workflow draft could not be saved in this browser.');return false}})
   const next=()=>{save();if(step<3)navigate(destinations[step+1])}
   return <div className="sgw-app">
     <aside className={'sgw-nav '+(navCollapsed?'sgw-nav-mini':'')}>
       <button className="sgw-collapse" onClick={()=>setNavCollapsed(!navCollapsed)} aria-label="Collapse navigation">{navCollapsed?<ChevronRight size={16}/>:<ChevronLeft size={16}/>}</button>
-      <Link to="/dashboard" className="sgw-brand"><img src="/social-genius-official-logo.svg" alt="Social Genius official logo"/>{!navCollapsed&&<><strong>Social Genius</strong><small>Content Studio</small><em>The Positioning People</em></>}</Link>
+      <Link to="/home" onClick={e=>{e.preventDefault();void go("/home")}} className="sgw-brand"><img src="/social-genius-official-logo.svg" alt="Social Genius official logo"/>{!navCollapsed&&<><strong>Social Genius</strong><small>Content Studio</small><em>The Positioning People</em></>}</Link>
       {navItems.map(({name,url,icon:Icon})=><Link key={name} to={url} className={'sgw-nav-item '+(url===destinations[step]?'active':'')} title={name}><Icon size={19}/>{!navCollapsed&&<span>{name}</span>}</Link>)}
     </aside>
     <div className="sgw-body">
-      <header className="sgw-top"><Link to="/dashboard">Social Genius <b>Content Studio</b></Link><span className="sgw-project-name">{brief.topic||'Untitled content project'}</span><button onClick={()=>setRightOpen(!rightOpen)}>{rightOpen?<PanelRightClose size={17}/>:<PanelRightOpen size={17}/>} AI Assistant</button><span className="sgw-avatar">AS</span><VisualJourney previewFor={(v,i)=>summaryVisual(i===0?'live':'projected',brief.topic,Object.values(brief).filter(x=>typeof x==='string').slice(0,4))} title="Content creation" steps={labels.map((label,i)=>journeyStep(['brief','generate','edit','publish'][i],label,['Prepare a clear content brief.','Create or import the artwork.','Refine editable design and media.','Review and deliver the final content.'][i],[4,5,6,9][i],i===3))} active={stage}/></header>
+      <header className="sgw-top"><Link to="/home" onClick={e=>{e.preventDefault();void go("/home")}}>Social Genius <b>Content Studio</b></Link><span className="sgw-project-name">{brief.topic||'Untitled content project'}</span><button onClick={()=>setRightOpen(!rightOpen)}>{rightOpen?<PanelRightClose size={17}/>:<PanelRightOpen size={17}/>} AI Assistant</button><span className="sgw-avatar">AS</span><VisualJourney previewFor={(v,i)=>summaryVisual(i===0?'live':'projected',brief.topic,Object.values(brief).filter(x=>typeof x==='string').slice(0,4))} title="Content creation" steps={labels.map((label,i)=>journeyStep(['brief','generate','edit','publish'][i],label,['Prepare a clear content brief.','Create or import the artwork.','Refine editable design and media.','Review and deliver the final content.'][i],[4,5,6,9][i],i===3))} active={stage}/></header>
       <main className="sgw-main">
         <div className="sgw-title"><div><p>CONTENT CREATION WORKFLOW</p><h1>{labels[step]}</h1><span>{stage==='generate'?'Choose your format and generation settings':stage==='edit'?'Refine your content, scenes and visual elements':'Review your content and prepare it for publishing'}</span></div><span className="sgw-step-badge">Step {step+1} of 4</span></div>
         <div className="sgw-steps">{labels.map((label,i)=><Link key={label} to={destinations[i]} className={i===step?'active':''}><span>{i<step?<Check size={16}/>:i+1}</span>{label}</Link>)}</div>

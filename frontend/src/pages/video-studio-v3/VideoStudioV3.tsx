@@ -1,3 +1,4 @@
+import {useNavigationGuard} from '../../components/navigation/navigationSafety'
 import VisualJourney from '../../components/common-design/VisualJourney'
 import {videoJourney} from '../../components/common-design/visualJourneyModel'
 import {summaryVisual,artVisual} from '../../components/common-design/visualJourneyPreview'
@@ -42,6 +43,8 @@ type PreviewBridge = Omit<VideoPreviewTransport,'host'|'width'|'height'|'renderW
  snapshot:()=>Omit<VideoPreviewTransport,'setPlaying'|'seek'|'setMuted'|'setVolume'|'setSpeed'|'setLoop'>
 }
 export default function VideoStudioV3({managedReelId,onManagedReel}:{managedReelId?:number;onManagedReel?:(meta:ReelMetadata)=>void} = {}) {
+ const departureCheck=useRef<(()=>Promise<boolean>)|null>(null)
+ useNavigationGuard(()=>departureCheck.current?.()??true)
  const frame = useRef<HTMLIFrameElement>(null)
  const openManaged = useRef<(()=>void)|null>(null)
  const sceneRef=useRef<PostDocument|null>(null)
@@ -193,6 +196,15 @@ export default function VideoStudioV3({managedReelId,onManagedReel}:{managedReel
    if(!autosaveBlocked)autosaveTimer=window.setTimeout(()=>void flushAuto(),1500)
   }
   queueDesignSave.current=()=>queueAutosave(currentSnapshot())
+  departureCheck.current=async()=>{
+   if(!loaded){const win=frame.current?.contentWindow as (Window&{sgCanLeave?:()=>boolean})|null;return win?.sgCanLeave?.()??true}
+   const current=currentSnapshot()
+   if(draftRequestPending||activeRender.current){window.alert('Wait for the current save or render before leaving.');return false}
+   if(!current||reviewKey(current)===savedContentKey)return true
+   queueAutosave(current);cancelScheduled();pendingDraft=current;await flushAuto()
+   if(reviewKey(current)!==savedContentKey){window.alert('The reel has unsaved changes. Use Cloud save to resolve the issue before leaving.');return false}
+   return true
+  }
   const preventLoss=(event:BeforeUnloadEvent)=>{
    if(!loaded)return
    const current=currentSnapshot()
@@ -649,7 +661,7 @@ export default function VideoStudioV3({managedReelId,onManagedReel}:{managedReel
   }
   window.addEventListener('message',receive)
   openManaged.current?.()
-  return () => { disposed = true; cancelScheduled(); queueDesignSave.current=null; activeRender.current?.abort(); openManaged.current=null; window.removeEventListener('beforeunload',preventLoss); window.removeEventListener('message',receive) }
+  return () => { disposed = true; departureCheck.current=null; cancelScheduled(); queueDesignSave.current=null; activeRender.current?.abort(); openManaged.current=null; window.removeEventListener('beforeunload',preventLoss); window.removeEventListener('message',receive) }
  },[managedReelId,onManagedReel])
  const openExistingControl=(id:string)=>{
   if(activeRender.current){setHandoffNotice('Wait for the current Reel export to finish.');return}
@@ -668,7 +680,7 @@ export default function VideoStudioV3({managedReelId,onManagedReel}:{managedReel
    }, window.location.origin)
   }} />
   {bridge&&transport&&frame.current?.contentDocument?.body&&createPortal(<UniversalLivePreview video={transport} onClose={()=>{changeAdaptation(null);setTransport(null);setBridge(null);bridge.close()}}/>,frame.current.contentDocument.body)}
-  <iframe ref={frame} onLoad={()=>openManaged.current?.()} title="Video Studio V3" allowFullScreen allow="camera; microphone; display-capture" srcDoc={extendedEditorHtml} style={{border:0,width:'100%',height:managedReelId!=null?'calc(100dvh - 174px)':'calc(100dvh - 82px)',display:'block'}} />
+  <iframe ref={frame} onLoad={()=>openManaged.current?.()} title="Video Studio V3" allowFullScreen allow="camera; microphone; display-capture" srcDoc={extendedEditorHtml} style={{border:0,width:'100%',height:managedReelId!=null?'calc(var(--sg-content-height, 100dvh) - 174px)':'calc(var(--sg-content-height, 100dvh) - 82px)',display:'block'}} />
  </div>
 }
 

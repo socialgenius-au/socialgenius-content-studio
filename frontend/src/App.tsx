@@ -1,3 +1,5 @@
+import {AuthenticatedFrame} from './components/navigation/UniversalHeader'
+import {NavigationSafetyProvider} from './components/navigation/navigationSafety'
 import {COMMERCIAL_INTELLIGENCE_ENABLED} from './services/commercialIntelligence'
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { Suspense, lazy, type ReactNode } from 'react'
@@ -87,10 +89,10 @@ function AppRoutes() {
   const { user, loading } = useAuth()
   const location = useLocation()
   const path=location.pathname.replace(/\/$/,'')
-  const accountPages=['/subscriptions','/subscription-invite','/login','/verify-email','/forgot-password','/reset-password']
-  const workspacePages=['/post-creator-v2','/carousel-creator','/reel-creator','/create-brief','/video-studio-v3','/virtual-asset-library',...(COMMERCIAL_INTELLIGENCE_ENABLED?['/commercial-intelligence']:[])]
+  const accountPages=['/home','/studio-home-preview','/subscriptions','/subscription-invite','/login','/verify-email','/forgot-password','/reset-password']
+  const workspacePages=['/post-creator-v2','/carousel-creator','/reel-creator','/create-brief','/video-studio-v3','/virtual-asset-library','/home','/studio-home-preview',...(COMMERCIAL_INTELLIGENCE_ENABLED?['/commercial-intelligence']:[])]
   if(user?.saas_managed && user.role!=='admin' && !accountPages.includes(path) && (!selectedWorkspace() || !workspacePages.includes(path))) return <Navigate to="/subscriptions" replace />
-  if (user?.role === 'post_creator_client' && !['/post-creator-v2','/subscriptions','/subscription-invite',...(COMMERCIAL_INTELLIGENCE_ENABLED?['/commercial-intelligence']:[])].includes(path)) return <Navigate to="/post-creator-v2" replace />
+  if (user?.role === 'post_creator_client' && !['/post-creator-v2','/home','/studio-home-preview','/subscriptions','/subscription-invite',...(COMMERCIAL_INTELLIGENCE_ENABLED?['/commercial-intelligence']:[])].includes(path)) return <Navigate to="/post-creator-v2" replace />
 
   // Public recovery routes must render even if the backend is unavailable.
   // Protected routes retain their own RequireAuth loading guard.
@@ -320,7 +322,7 @@ export default function App() {
     <BrowserRouter>
       <ThemeProvider>
         <AuthProvider>
-          <AppRoutes />
+          <NavigationSafetyProvider><AuthenticatedFrame><AppRoutes /></AuthenticatedFrame></NavigationSafetyProvider>
         </AuthProvider>
       </ThemeProvider>
     </BrowserRouter>

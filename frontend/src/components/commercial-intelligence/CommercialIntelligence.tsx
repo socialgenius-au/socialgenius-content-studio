@@ -1,3 +1,4 @@
+import {useNavigationGuard} from '../navigation/navigationSafety'
 import {useEffect,useMemo,useRef,useState} from 'react'
 import {BookOpen,Building2,ChevronDown,ChevronLeft,ChevronRight,ChevronUp,Download,FileSearch,FileText,Globe2,Maximize2,Minimize2,Plus,RefreshCw,Search,UploadCloud,Users,TrendingUp,X,ZoomIn,ZoomOut} from 'lucide-react'
 import {useAuth} from '../../contexts/AuthContext'
@@ -90,6 +91,7 @@ function LocalPreview({file}:{file:File}){
 }
 function ImportForm({owners,onSaved,marketSeed}:{owners:Workspace[];onSaved:(r:Report)=>void;marketSeed:Market|null}){
  const [market,setMarket]=useState<Market>(marketSeed??EMPTY_MARKET),[category,setCategory]=useState<Category>('industry'),[scope,setScope]=useState('shared'),[privateOwner,setPrivateOwner]=useState(''),[title,setTitle]=useState(''),[date,setDate]=useState(localDate()),[months,setMonths]=useState<3|6>(3),[notes,setNotes]=useState(''),[urls,setUrls]=useState(''),[json,setJson]=useState(''),[uploads,setUploads]=useState<Upload[]>([]),[preview,setPreview]=useState<Upload|null>(null),[busy,setBusy]=useState(false),[result,setResult]=useState(''),[error,setError]=useState('')
+ useNavigationGuard(()=>{if(busy){window.alert('An import is still running. Wait before leaving.');return false}return !(title.trim()||notes.trim()||urls.trim()||json.trim()||uploads.length)||window.confirm('This research import has unsubmitted changes. Leave without importing them?')})
  const changeCategory=(c:Category)=>{setCategory(c);if(c!=='industry'&&c!=='competitor')setScope('private')}
  const append=(files:FileList|null,role:OriginalFile['role'])=>{if(!files)return;const added=Array.from(files).map(file=>({file,role,id:crypto.randomUUID()}));setUploads(v=>[...v,...added]);setResult('')}
  const move=(i:number,dir:number)=>{setUploads(v=>{const n=[...v];[n[i],n[i+dir]]=[n[i+dir],n[i]];return n});setResult('')}

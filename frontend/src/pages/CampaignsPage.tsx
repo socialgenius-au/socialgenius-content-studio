@@ -1,3 +1,4 @@
+import {useNavigationGuard} from '../components/navigation/navigationSafety'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, Megaphone, Users2, ListChecks } from 'lucide-react'
@@ -34,6 +35,8 @@ export default function CampaignsPage() {
   const [campaigns, setCampaigns] = useState<Campaign[] | null>(null)
   const [detail, setDetail] = useState<Campaign | null | undefined>(undefined)
   const [initiatives, setInitiatives] = useState<StrategicInitiative[]>([])
+  const [unsavedStatuses,setUnsavedStatuses]=useState(false)
+  useNavigationGuard(()=>!unsavedStatuses||window.confirm('Campaign asset status changes have not been saved by the existing campaign workflow. Leave and discard those changes?'))
 
   useAICompanionContext(`Campaigns${client ? ` • ${client.name}` : ''}`)
 
@@ -48,7 +51,7 @@ export default function CampaignsPage() {
       setDetail(undefined)
       return
     }
-    setDetail(undefined)
+    setDetail(undefined);setUnsavedStatuses(false)
     campaignService.get(clientId, campaignId).then(c => setDetail(c ?? null))
   }, [clientId, campaignId])
 
@@ -58,6 +61,8 @@ export default function CampaignsPage() {
   )
 
   const updateAssetStatus = (assetId: string, status: CampaignAsset['status']) => {
+    if(detail?.assets.find(a=>a.id===assetId)?.status===status)return
+    setUnsavedStatuses(true)
     setDetail(prev => (prev ? { ...prev, assets: prev.assets.map(a => (a.id === assetId ? { ...a, status } : a)) } : prev))
   }
 

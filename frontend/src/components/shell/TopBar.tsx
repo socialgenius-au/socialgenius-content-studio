@@ -2,7 +2,7 @@ import VisualJourney from '../../components/common-design/VisualJourney'
 import {studioJourney,studioStage} from '../../components/common-design/visualJourneyModel'
 import {useLocation} from 'react-router-dom'
 import { useState } from 'react'
-import { Search, Bell, Sparkles, Sun, Moon, Monitor, LogOut, User as UserIcon, Menu } from 'lucide-react'
+import { Search, Bell, Sparkles, LogOut, User as UserIcon, Menu } from 'lucide-react'
 import { ClientSwitcher } from './ClientSwitcher'
 import { Breadcrumbs } from './Breadcrumbs'
 import { Input } from '@/components/ui/input'
@@ -16,7 +16,6 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useClient } from '@/contexts/ClientContext'
 import { useAuth } from '@/contexts/AuthContext'
-import { useTheme } from '@/contexts/ThemeContext'
 import { useAICompanion } from '@/contexts/AICompanionContext'
 import { StatusBadge } from '@/components/common/StatusBadge'
 import { MOCK_CAMPAIGNS } from '@/mocks/campaigns'
@@ -37,7 +36,6 @@ export function TopBar({ showMenuButton = false, onOpenMenu }: TopBarProps = {})
   const { client } = useClient()
   const {pathname}=useLocation()
   const { user, logout } = useAuth()
-  const { mode, resolvedTheme, setMode } = useTheme()
   const { open: openCompanion, contextLabel } = useAICompanion()
   const [search, setSearch] = useState('')
 
@@ -45,11 +43,8 @@ export function TopBar({ showMenuButton = false, onOpenMenu }: TopBarProps = {})
     ? (MOCK_CAMPAIGNS[client.id] ?? []).find(c => c.id === client.activeCampaignId)
     : null
 
-  const cycleTheme = () => setMode(mode === 'light' ? 'dark' : mode === 'dark' ? 'auto' : 'light')
-  const ThemeIcon = mode === 'auto' ? Monitor : resolvedTheme === 'dark' ? Moon : Sun
-
   return (
-    <header className="flex min-h-16 shrink-0 flex-wrap items-center gap-2 border-b border-[#604b29] bg-[#17140f] px-3 py-2 shadow-[0_2px_16px_rgba(77,33,115,0.05)] sm:gap-3 sm:px-4">
+    <header className="flex min-h-16 shrink-0 flex-wrap items-center gap-2 border-b border-border bg-card px-3 py-2 shadow-[0_2px_16px_rgba(77,33,115,0.05)] sm:gap-3 sm:px-4">
       {showMenuButton && (
         <Button type="button" variant="ghost" size="icon" className="h-9 w-9 shrink-0" onClick={onOpenMenu} aria-label="Open navigation">
           <Menu className="h-5 w-5" />
@@ -70,13 +65,13 @@ export function TopBar({ showMenuButton = false, onOpenMenu }: TopBarProps = {})
 
         <div className="relative hidden sm:block">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search projects, templates, assets…" className="h-9 w-40 rounded-full border-[#806332] bg-[#14120f] pl-8 text-[#f5e8ce] lg:w-64" />
+          <Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search projects, templates, assets…" className="h-9 w-40 rounded-full border-input bg-card pl-8 text-foreground lg:w-64" />
         </div>
 
         <Popover>
           <PopoverTrigger asChild>
             <Button variant="ghost" size="icon" className="relative h-8 w-8 shrink-0">
-              <Bell className="h-4 w-4 text-[#f3cc78]" />
+              <Bell className="h-4 w-4 text-primary" />
               <span className="absolute -right-0.5 -top-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-destructive text-[9px] font-bold text-destructive-foreground">
                 {MOCK_NOTIFICATIONS.length}
               </span>
@@ -95,11 +90,9 @@ export function TopBar({ showMenuButton = false, onOpenMenu }: TopBarProps = {})
           </PopoverContent>
         </Popover>
 
-        <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" onClick={cycleTheme} title={`Theme: ${mode}`}>
-          <ThemeIcon className="h-4 w-4 text-[#f3cc78]" />
-        </Button>
 
-        <Button size="sm" className="h-9 shrink-0 gap-1.5 rounded-xl bg-gradient-to-r from-[#f8d98c] to-[#bf8d38] text-[#17120a] shadow-sm hover:brightness-110" onClick={openCompanion}>
+
+        <Button size="sm" className="h-9 shrink-0 gap-1.5 rounded-xl bg-primary text-primary-foreground shadow-sm hover:brightness-110" onClick={openCompanion}>
           <Sparkles className="h-3.5 w-3.5" />
           <span className="hidden lg:inline">AI Companion</span>
         </Button>
@@ -109,7 +102,7 @@ export function TopBar({ showMenuButton = false, onOpenMenu }: TopBarProps = {})
           <DropdownMenuTrigger asChild>
             <button className="shrink-0">
               <Avatar className="h-8 w-8">
-                <AvatarFallback className="bg-[#e5bb68] text-[#17120a]">{(user?.username ?? 'U').slice(0, 2).toUpperCase()}</AvatarFallback>
+                <AvatarFallback className="bg-primary text-primary-foreground">{(user?.username ?? 'U').slice(0, 2).toUpperCase()}</AvatarFallback>
               </Avatar>
             </button>
           </DropdownMenuTrigger>

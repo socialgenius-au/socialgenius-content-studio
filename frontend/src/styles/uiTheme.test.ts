@@ -24,7 +24,7 @@ const pairs: [string,string,number][] = [
   ['success','card',4.5],['warning','card',4.5],['destructive','card',4.5],
   ['input','input-surface',3],['input','card',3],['ring','toolbar',3],['ring','card',3],
 ]
-for (const theme of ['light','dark','gold']) {
+for (const theme of ['light']) {
   const m = new RegExp('/\\* theme: '+theme+' \\*/[^{]+\\{([^}]+)\\}').exec(css)
   if (!m) throw new Error('Missing palette '+theme)
   const tokens=Object.fromEntries([...m[1].matchAll(/--([\w-]+):\s*([^;]+);/g)].map(x=>[x[1],x[2].trim()]))
@@ -46,3 +46,5 @@ it('chooses readable UI initials without modifying client colours',()=>{
   expect(contrastTextOnSwatch('#2FD8C8')).toBe('#000000')
   expect(contrastTextOnSwatch('#1E3D2A')).toBe('#ffffff')
 })
+
+it('uses only one application palette for all compatibility shells',()=>{expect(css).not.toMatch(/theme: (dark|gold)/);expect(css).not.toContain('color-scheme: dark')})

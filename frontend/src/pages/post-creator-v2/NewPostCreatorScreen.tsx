@@ -1,3 +1,4 @@
+import {useNavigationGuard,useDepartureGuard,rememberCreatorRoute} from '../../components/navigation/navigationSafety'
 import VisualJourney from '../../components/common-design/VisualJourney'
 import {postJourney} from '../../components/common-design/visualJourneyModel'
 import {documentJourneyPreview} from '../../components/common-design/visualJourneyPreview'
@@ -92,8 +93,8 @@ function ProjectList({ server, onCreate, onBlank, onOpen, onDuplicate }: { serve
 }
 
 function Wordmark() {
-  const {user}=useAuth()
-  return <a className="sg-new-post-brand" href={user?.role==='post_creator_client'?'/post-creator-v2':'/dashboard'}><img src={postBrandMark} alt=""/><span><strong>Social Genius</strong><small>The Positioning People</small></span></a>
+  const leave=useDepartureGuard(),{user}=useAuth()
+  return <a className="sg-new-post-brand" href="/home" onClick={e=>{if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();if(user)rememberCreatorRoute(user.id,window.location.pathname,window.location.search);void leave().then(ok=>{if(ok)window.location.assign('/home')})}}><img src={postBrandMark} alt=""/><span><strong>Social Genius</strong><small>The Positioning People</small></span></a>
 }
 
 function Editor({ server, brandStore, onCreate, onBlank, onOpen, onCreativeDirector, onExternalCreative }: { brandStore:BrandKitStore;server: CarouselServer; onCreate: () => Promise<void>; onBlank: () => Promise<void>; onOpen: (id: string) => Promise<void>; onCreativeDirector: (context: DirectorContext, linked?: (id:string)=>Promise<void>) => void; onExternalCreative:()=>void }) {
@@ -109,6 +110,11 @@ function Editor({ server, brandStore, onCreate, onBlank, onOpen, onCreativeDirec
   const [adaptationEditing,setAdaptationEditing]=useState(false)
   const [aiBusy,setAiBusy]=useState(false)
   const strategy=useStrategyRoom(server)
+  useNavigationGuard(async()=>{
+    if(aiBusy){window.alert('Your current operation is still running. Wait before leaving this project.');return false}
+    if(!await s.saveNow()||(strategy.ready&&!await strategy.save())){window.alert('Your project or strategy could not be saved. Resolve the save issue before leaving.');return false}
+    return true
+  })
   const directorStrategy = strategy.ready && (strategy.data.brandKitId ?? null)===(s.kit?.id ?? null) ? strategy.data.decisions : undefined
   const [strategyTab,setStrategyTab]=useState<StrategyTab|'editor'|'brand'|'intelligence'>(()=>{const tab=new URLSearchParams(window.location.search).get('strategyTab');return tab==='calendar'?'calendar':COMMERCIAL_INTELLIGENCE_ENABLED&&tab==='intelligence'?'intelligence':'editor'})
   const [refreshCount,setRefreshCount]=useState<number|null>(null)
@@ -435,6 +441,7 @@ export default function NewPostCreatorScreen({ server, storage, brandStore, libr
   const [director, setDirector] = useState<{ owner: number; context: DirectorContext; linked?: (id:string)=>Promise<void> } | null>(null)
   const [directorSession, setDirectorSession] = useState<{ owner: number; value: DirectorSession } | null>(null)
   const [directorPreview, setDirectorPreview] = useState<PostDocument | null>(null)
+  useNavigationGuard(()=>!directorPreview||window.confirm('This creative preview has not been saved as a project. Leave without the preview?'))
   useEffect(() => {
     setDirector(null); setDirectorSession(null); setDirectorPreview(null);closeExternal();setWizardOwner(null)
   }, [user?.id])

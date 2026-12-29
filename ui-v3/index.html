@@ -129,37 +129,37 @@ header::after{content:'';position:absolute;pointer-events:none;bottom:0;left:0;r
 header{position:relative}
 .radiant-demo{color:#f5c454;border-color:#b68a36}.scene video.thumb{width:54%;min-width:0;object-fit:cover}.scene{font-size:11px;overflow:hidden;text-align:left}/* UI-01 GENERATED PALETTE — BEGIN */
 :root {
-  color-scheme: dark;
-  --background: 0.00 0.00% 4.31%; /* #0B0B0B */
-  --foreground: 39.43 63.64% 89.22%; /* #F5E9D2 */
-  --card: 37.50 17.39% 9.02%; /* #1B1813 */
-  --popover: 36.00 17.86% 10.98%; /* #211D17 */
-  --primary: 40.00 73.71% 65.69%; /* #E8BD67 */
-  --primary-foreground: 34.29 41.18% 6.67%; /* #18120A */
-  --secondary: 35.29 26.15% 12.75%; /* #292218 */
-  --muted: 33.00 26.32% 14.90%; /* #30271C */
-  --muted-foreground: 37.89 28.79% 74.12%; /* #D0C2AA */
-  --accent: 34.88 42.57% 19.80%; /* #48361D */
-  --accent-foreground: 41.25 100.00% 90.59%; /* #FFF0CF */
-  --destructive: 7.67 100.00% 83.14%; /* #FFB4A9 */
-  --destructive-foreground: 0.00 47.54% 11.96%; /* #2D1010 */
-  --success: 140.23 53.09% 68.24%; /* #83D9A0 */
-  --warning: 37.62 100.00% 75.29%; /* #FFD081 */
-  --border: 35.45 41.25% 31.37%; /* #71562F */
-  --input: 37.66 37.30% 50.59%; /* #B08D52 */
-  --ring: 40.00 73.71% 65.69%; /* #E8BD67 */
-  --toolbar: 37.50 17.39% 9.02%; /* #1B1813 */
-  --toolbar-foreground: 39.43 63.64% 89.22%; /* #F5E9D2 */
-  --input-surface: 36.00 17.86% 10.98%; /* #211D17 */
-  --selected: 39.05 60.58% 59.22%; /* #D6AA58 */
-  --selected-foreground: 34.29 41.18% 6.67%; /* #18120A */
-  --hover: 34.88 42.57% 19.80%; /* #48361D */
-  --hover-foreground: 41.25 100.00% 90.59%; /* #FFF0CF */
-  --success-surface: 148.12 40.00% 15.69%; /* #183827 */
-  --warning-surface: 37.89 50.00% 14.90%; /* #392B13 */
-  --error-surface: 356.84 39.58% 18.82%; /* #431D1F */
-  --ui-canvas-surface: 37.50 12.12% 12.94%; /* #25221D */
-  --ui-canvas-bg: 0.00 0.00% 4.31%; /* #0B0B0B */
+  color-scheme: light;
+  --background: 36.92 39.39% 93.53%; /* #F5F0E8 */
+  --foreground: 100.00 4.00% 14.71%; /* #252724 */
+  --card: 0.00 0.00% 100.00%; /* #FFFFFF */
+  --popover: 0.00 0.00% 100.00%; /* #FFFFFF */
+  --primary: 159.00 59.00% 20.00%; /* approved emerald */
+  --primary-foreground: 0.00 0.00% 100.00%; /* #FFFFFF */
+  --secondary: 41.25 29.63% 89.41%; /* #ECE7DC */
+  --muted: 40.00 28.57% 91.76%; /* #F0ECE4 */
+  --muted-foreground: 90.00 3.53% 33.33%; /* #555852 */
+  --accent: 80.62 41.03% 84.71%; /* #DDE8C8 */
+  --accent-foreground: 100.71 32.56% 16.86%; /* #26391D */
+  --destructive: 0.00 60.98% 40.20%; /* #A52828 */
+  --destructive-foreground: 0.00 0.00% 100.00%; /* #FFFFFF */
+  --success: 145.45 48.53% 26.67%; /* #23653F */
+  --warning: 36.10 91.11% 26.47%; /* #815006 */
+  --border: 40.00 20.79% 80.20%; /* #D7D0C2 */
+  --input: 37.50 10.34% 45.49%; /* #807768 */
+  --ring: 41.25 100.00% 25.10%; /* #805800 */
+  --toolbar: 45.00 25.00% 96.86%; /* #F9F8F5 */
+  --toolbar-foreground: 100.00 4.00% 14.71%; /* #252724 */
+  --input-surface: 0.00 0.00% 100.00%; /* #FFFFFF */
+  --selected: 159.00 59.00% 20.00%; /* approved emerald */
+  --selected-foreground: 0.00 0.00% 100.00%; /* #FFFFFF */
+  --hover: 39.00 31.25% 87.45%; /* #E9E2D5 */
+  --hover-foreground: 100.00 4.00% 14.71%; /* #252724 */
+  --success-surface: 136.00 38.46% 92.35%; /* #E4F3E8 */
+  --warning-surface: 39.47 100.00% 92.55%; /* #FFF2D9 */
+  --error-surface: 5.45 84.62% 94.90%; /* #FDE9E7 */
+  --ui-canvas-surface: 43.20 24.75% 80.20%; /* #D9D2C0 */
+  --ui-canvas-bg: 42.35 27.87% 88.04%; /* #E9E4D8 */
   --card-foreground: var(--foreground);
   --popover-foreground: var(--foreground);
   --secondary-foreground: var(--foreground);
@@ -186,6 +186,11 @@ header{position:relative}
   --canvas-bg: hsl(var(--ui-canvas-bg));
   --canvas-surface: hsl(var(--ui-canvas-surface));
   --danger: hsl(var(--destructive));
+  --ui-nav: hsl(var(--primary));
+  --ui-nav-text: hsl(var(--primary-foreground));
+  --ui-nav-hover: hsl(159 52% 29%);
+  --ui-nav-muted: hsl(155 25% 89%);
+  --ui-gold: hsl(42 36% 58%);
 }
 /* UI-01 GENERATED PALETTE — END */
 
@@ -200,6 +205,13 @@ body{background:hsl(var(--background));color:hsl(var(--foreground))}
 :where(button):not(.canvas *):is(.active,[aria-pressed=true]){background:var(--ui-selected);color:var(--ui-selected-text)}
 :where(button,input,select,textarea):not(.canvas *):focus-visible{outline:2px solid var(--ui-focus);outline-offset:2px}
 dialog:not(.canvas *){background:hsl(var(--popover));color:hsl(var(--foreground));border-color:var(--ui-control-border)}
+/* UI-02 shared editor chrome; media, canvas, track and exported content retain their own colours. */
+header,.toolbar,.rail,.nav{background:var(--panel-bg);color:var(--text-primary);border-color:var(--ui-border);box-shadow:none}
+header h2,.nav h3,.nav small,.nav button,.rail button{color:var(--text-primary)}
+header::after{background:var(--ui-gold)}
+.nav button,.rail button{background:var(--panel-bg);border-color:var(--ui-border)}
+.nav button:hover,.rail button:hover{background:var(--ui-hover);color:var(--ui-hover-text)}
+.nav button.active,.rail button.active{background:var(--ui-selected);color:var(--ui-selected-text);border-color:var(--ui-gold)}
 </style></head><body><div id="app"><aside class="rail" aria-label="Quick navigation"><b>SG</b><button>⌂</button><button>◉</button><button>▧</button><button class="active">▤</button><button>◇</button><button>▱</button></aside><nav class="nav" id="nav"><h3>Social Genius<br>Content Studio</h3><button class="">Home</button><button class="">Campaigns</button><button class="">Post Creator</button><button class="active">Video Studio</button><button class="">Deconstructor</button><button class="">Reconstructor</button><button class="">Assets</button><button class="">Templates</button><button class="">Brand Kit</button><footer>Summer Launch<br>● Active campaign<hr>3.4 GB of 10 GB used</footer></nav><main><header><h2>Summer Launch – Promo Video</h2><span class="muted">UI preview · not connected</span><span class="spacer"></span><button>↶</button><button>↷</button><button>Share</button><button class="active">Export</button></header><div class="toolbar"><button data-toggle="nav">☰ Navigation</button><button data-toggle="tools" class="active">⚒ Tools</button><button data-toggle="ai">✦ AI Assistant</button><button data-toggle="timeline">▤ Timeline</button><button id="focus">⛶ Focus Mode</button></div><div class="workspace" id="workspace"><div class="left" id="tools"><section class="panel"><h3 style="display:flex;justify-content:space-between;align-items:center">Editing Tools <button data-toggle="tools" aria-label="Collapse editing tools" style="padding:2px 6px">«</button></h3><div class="tabs"><button class="active">Media</button><button>Text</button><button>Elements</button><button>Templates</button></div><button id="upload" style="width:100%">↑ Upload Media</button><input type="file" id="file" hidden accept="image/*,video/*,audio/*"><div class="tabs"><button>Videos</button><button>Images</button><button>Audio</button></div><div class="media" id="media"><div class="thumb">Media 1</div><div class="thumb">Media 2</div><div class="thumb">Media 3</div><div class="thumb">Media 4</div><div class="thumb">Media 5</div><div class="thumb">Media 6</div></div></section><section class="panel brand"><h3>Brand Kit · Social Genius</h3><h2>Social Genius</h2><p>The Positioning People</p><p>Brand Colours</p><div class="swatches"><i style="background:#00563f"></i><i style="background:#d9a33b"></i><i style="background:#faf3e8"></i><i style="background:#101321"></i><i style="background:#c9c5db"></i></div><p>Fonts · Inter, Montserrat</p><p>Brand Assets ›</p><p>Brand Templates ›</p></section></div><div class="right"><div class="upper" id="upper"><section class="panel"><h3>Scenes <button id="add">+</button></h3><div id="scenes"><button class="scene selected">1<span class="thumb">0:04</span>⋮</button><button class="scene ">2<span class="thumb">0:04</span>⋮</button><button class="scene ">3<span class="thumb">0:04</span>⋮</button><button class="scene ">4<span class="thumb">0:04</span>⋮</button><button class="scene ">5<span class="thumb">0:04</span>⋮</button></div></section><section class="preview"><div class="tabs"><select><option>9:16 (Social Reel)</option><option>16:9</option><option>1:1</option></select><button>100%</button></div><div class="canvas"><strong id="headline">Discover<br>More</strong><button>Explore Now</button></div><input type="range" style="width:100%"><div class="tabs"><button id="preview-play" type="button">Play</button><output id="preview-time" aria-label="Preview time"></output><button id="preview-fullscreen" type="button">Fullscreen</button></div></section><section class="panel inspector"><div class="tabs"><button class="active">Edit</button><button>Motion</button><button>Effects</button><button>Color</button></div><label>Text</label><textarea id="copy">Discover More</textarea><label>Font</label><select><option>Inter</option><option>Montserrat</option></select><label>Size</label><input type="number" value="160"><div class="tabs"><button>B</button><button>I</button><button>U</button></div><label>Text Color</label><input type="color" value="#ffffff"><label>Alignment</label><div class="tabs"><button>≡</button><button>☰</button><button>≡</button></div><label>Line height</label><input type="range"><label>Letter spacing</label><input type="range"></section><section class="panel" id="ai"><h3 style="display:flex;justify-content:space-between;align-items:center">✦ AI Assistant <button data-toggle="ai" aria-label="Collapse AI Assistant" style="padding:2px 6px">»</button></h3><div class="tabs"><button class="active">Suggestions</button><button>Chat</button></div><button class="suggestion">Improve the hook</button><button class="suggestion">Create 3 variations</button><button class="suggestion">Enhance the visuals</button><button class="suggestion">Shorten for social</button><textarea style="width:100%;margin-top:18px" placeholder="Ask AI anything..."></textarea><button style="float:right;background:#6728ee" aria-label="Send AI prompt">➤</button></section></div><section class="panel timeline" id="timeline"><div class="tabs"><button class="active">Scenes</button><button>Timeline</button><span class="spacer"></span><button>◀</button><button>▶</button><button>▶|</button><span>0:12.4 / 0:30.0</span></div><div class="track"><span></span><span>0:00　　　 0:05　　　 0:10　　　 0:15　　　 0:20　　　 0:25　　　 0:30</span></div><div class="track text"><span>◉　Text 1</span><div class="lane"><div class="clip">Discover More</div></div></div><div class="track text"><span>◉　Text 2</span><div class="lane"><div class="clip">New adventures await</div></div></div><div class="track video"><span>◉　Video 1</span><div class="lane"><div class="clip">Video clip</div></div></div><div class="track video"><span>◉　Video 2</span><div class="lane"><div class="clip">Overlay</div></div></div><div class="track audio"><span>◉　Audio 1</span><div class="lane"><div class="clip">Voiceover</div></div></div><div class="track audio"><span>◉　Audio 2</span><div class="lane"><div class="clip">Audio</div></div></div><div class="track music"><span>◉　Music</span><div class="lane"><div class="clip">Music</div></div></div></section></div></div></main></div><script>
 const $=id=>document.getElementById(id);function toggle(id){$(id).classList.toggle('hidden');if(id==='nav')$('app').classList.toggle('nav-off');if(id==='tools')$('workspace').classList.toggle('tools-off');if(id==='ai')$('upper').classList.toggle('ai-off')}document.querySelectorAll('[data-toggle]').forEach(b=>b.onclick=()=>toggle(b.dataset.toggle));$('focus').onclick=()=>setFocusMode();$('scenes').onclick=e=>{const b=e.target.closest('.scene');if(b){document.querySelectorAll('.scene').forEach(s=>s.classList.remove('selected'));b.classList.add('selected');stop();position=Number(b.dataset.start||0);renderTime();checkpoint()}};$('add').onclick=()=>{const b=document.createElement('button');b.className='scene';b.textContent=$('scenes').children.length+1+' · '+timeLabel(position);b.dataset.start=String(position);$('scenes').append(b);b.click()};$('upload').onclick=()=>$('file').click();$('file').onchange=e=>{const f=e.target.files[0];if(!f)return;const d=document.createElement('div');d.className='thumb';d.textContent=f.name;$('media').append(d)};
 
@@ -426,6 +438,7 @@ selectedClip=null;
 s.clips.forEach((v,i)=>{const clip=clips[i];if(lanes[v.track])lanes[v.track].append(clip);placeClip(clip,v.start,v.duration);clip.dataset.label=v.label;clip.firstChild.textContent=v.label;clip.classList.toggle('empty-slot',authenticatedEditor&&!v.asset&&v.label==='Empty');const player=mediaPlayers.get(clip);if(player&&clip.dataset.asset!==v.asset){player.pause?.();player.remove();mediaPlayers.delete(clip)}if(!v.asset){delete clip.dataset.asset;clip.style.backgroundImage=''}if(v.asset&&localAssets.has(v.asset)&&!mediaPlayers.has(clip)){selectClip(clip);assignAsset(localAssets.get(v.asset),clip);placeClip(clip,v.start,v.duration)}else if(v.asset&&!localAssets.has(v.asset)){status.textContent='Reattach local media: '+v.label;delete clip.dataset.asset}clip.dataset.trim=String(v.trim||0);clip.dataset.volume=String(v.volume??1);clip.dataset.opacity=String(v.opacity??1);for(const [key,val] of Object.entries(propertyDefaults))clip.dataset[key]=String(v.properties?.[key]??val);if(!v.asset)delete clip.dataset.sourceDuration});lanes.forEach((l,i)=>l.classList.toggle('track-muted',!!s.muted[i]));$('scenes').replaceChildren();s.scenes.forEach(v=>{const b=document.createElement('button');b.className='scene'+(v.selected?' selected':'');const parsed=new DOMParser().parseFromString(v.html,'text/html');b.textContent=parsed.body.textContent;b.dataset.start=String(v.start||0);if(v.end!=null)b.dataset.end=String(v.end);$('scenes').append(b)});position=Math.max(0,s.position);renderTime();restoring=false}
 function sendManagedChange(){if(managedReelContext&&!restoring&&parent!==window)parent.postMessage({type:'sg-reel-autosave',draft:snapshot()},parent.location.origin)}
 window.sgReelSnapshot=()=>snapshot();
+let navigationBaseline=null;window.sgCanLeave=()=>{try{const current=JSON.stringify(snapshot());if(navigationBaseline===null||navigationBaseline===current||localStorage.getItem(projectKey)===current)return true;return confirm('This video has unsaved changes. Use Save or Cloud save before leaving, or leave without those changes.')}catch{return false}};
 function checkpoint(){if(restoring||document.querySelector("dialog[data-universal-preview][open]"))return;const s=snapshot();if(JSON.stringify(history.at(-1))===JSON.stringify(s))return;history.push(s);if(history.length>80)history.shift();future.length=0;updateHistory();sendManagedChange()}
 const head=document.querySelector('header'), hb=head.querySelectorAll('button'), undo=hb[0],redo=hb[1];function updateHistory(){undo.disabled=history.length<2;redo.disabled=!future.length}
 undo.onclick=()=>{if(history.length<2)return;future.push(history.pop());restore(history.at(-1));updateHistory();sendManagedChange()};redo.onclick=()=>{if(!future.length)return;const s=future.pop();history.push(s);restore(s);updateHistory();sendManagedChange()};
@@ -533,6 +546,8 @@ window.addEventListener('message',event=>{
 });
 
 const importAssets=document.createElement('button');importAssets.textContent='Import reviewed media';$('media').before(importAssets);importAssets.onclick=()=>{if(window.parent===window){status.textContent='Open authenticated V3 route to import assets';return}importAssets.disabled=true;status.textContent='Loading reviewed media…';window.parent.postMessage({type:'sg-v3-import-assets'},location.origin==='null'?window.parent.location.origin:location.origin);setTimeout(()=>{importAssets.disabled=false},15000)};window.addEventListener('message',e=>{if(e.source!==window.parent||e.origin!==window.parent.location.origin||e.data?.type!=='sg-v3-assets-result')return;importAssets.disabled=false;let count=0;for(const v of e.data.assets||[]){if(!(v.blob instanceof Blob)||!['image','video','audio'].includes(v.kind))continue;const id='server-'+v.id;if(localAssets.has(id))continue;const asset={id,name:v.name,kind:v.kind,url:URL.createObjectURL(v.blob)};localAssets.set(id,asset);const b=document.createElement('button');b.className='thumb';b.dataset.kind=v.kind;b.textContent=v.name;b.title='Reviewed scene '+v.scene+' — select a compatible clip and click to assign';b.onclick=()=>{assignAsset(asset);checkpoint()};$('media').append(b);count++}status.textContent=e.data.error?'Unable to load reviewed media':count+' new reviewed media imported. Select a clip and click media to assign; external links are not downloaded.'});
+/* SG-UI-02: baseline is read after initial document load, not after each edit. */
+if(document.readyState==='complete'){navigationBaseline=JSON.stringify(snapshot())}else window.addEventListener('load',()=>{navigationBaseline=JSON.stringify(snapshot())},{once:true});
 /* Browser-local durable media cache, separate from production storage. */
 function openMediaDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open('sg-v3-media',1);req.onupgradeneeded=()=>req.result.createObjectStore('assets',{keyPath:'id'});req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)})}
 async function cacheAssets(){const db=await openMediaDB();try{const records=await Promise.all([...localAssets.values()].map(async a=>({id:a.id,name:a.name,kind:a.kind,blob:await fetch(a.url).then(r=>{if(!r.ok)throw Error('Media unavailable');return r.blob()})})));await new Promise((resolve,reject)=>{const tx=db.transaction('assets','readwrite');for(const record of records)tx.objectStore('assets').put(record);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error)})}finally{db.close()}}

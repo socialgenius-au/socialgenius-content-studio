@@ -39,3 +39,5 @@
 .sg-vj-panel .sg-vj-preview-summary img{width:100%;min-height:0;max-height:55%;object-fit:contain}
 .sg-vj-panel .sg-vj-swatches{display:flex;gap:3px;min-height:12px}
 .sg-vj-panel .sg-vj-swatches i{height:13px;flex:1;border:1px solid var(--ui-journey-panel-border);border-radius:2px}
+
+.sg-vj-art{position:relative}.sg-vj-static-note{position:absolute;left:5px;bottom:5px;padding:3px 5px;background:var(--ui-journey-card);color:var(--ui-journey-card-ink);border:1px solid var(--ui-journey-control-border);border-radius:4px;font-size:10px;font-weight:650}

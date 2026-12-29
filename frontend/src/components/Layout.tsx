@@ -19,7 +19,7 @@ export default function Layout({ children }: { children: ReactNode }) {
   return (
     <div className="sg-ui-light" style={s.root}>
       <nav style={s.nav}>
-        <Link to="/dashboard" style={s.brand}>
+        <Link to="/home" style={s.brand}>
           <span style={s.brandName}>SocialGenius</span>
           <span style={s.brandSub}>Content Studio</span>
         </Link>
@@ -49,11 +49,11 @@ export default function Layout({ children }: { children: ReactNode }) {
 }
 
 const s: Record<string, CSSProperties> = {
-  root: { minHeight: '100vh', background: 'hsl(var(--background))', color: 'hsl(var(--foreground))', fontFamily: "'Inter', system-ui, sans-serif" },
+  root: { minHeight: 'var(--sg-content-height, 100vh)', background: 'hsl(var(--background))', color: 'hsl(var(--foreground))', fontFamily: "'Inter', system-ui, sans-serif" },
   nav: {
     display: 'flex',
     alignItems: 'center',
-    background: '#1E3D2A',
+    background: 'var(--ui-nav)',
     padding: '0 32px',
     height: 64,
     gap: 24,
@@ -64,7 +64,7 @@ const s: Record<string, CSSProperties> = {
   },
   brand: { display: 'flex', flexDirection: 'column', textDecoration: 'none', lineHeight: 1.2, gap: 1 },
   brandName: { color: '#F5F0E8', fontSize: 17, fontWeight: 800, letterSpacing: '-0.3px' },
-  brandSub: { color: '#C89A2E', fontSize: 9, fontWeight: 700, letterSpacing: 2.5, textTransform: 'uppercase' },
+  brandSub: { color: 'var(--ui-gold)', fontSize: 9, fontWeight: 700, letterSpacing: 2.5, textTransform: 'uppercase' },
   navLinks: { display: 'flex', gap: 4, flex: 1, marginLeft: 12 },
   navLink: {
     color: 'rgba(245,240,232,0.7)',
@@ -78,7 +78,7 @@ const s: Record<string, CSSProperties> = {
   navLinkActive: { color: '#F5F0E8', background: 'rgba(245,240,232,0.1)' },
   navRight: { display: 'flex', alignItems: 'center', gap: 10, marginLeft: 'auto' },
   badge: {
-    background: '#C89A2E',
+    background: 'var(--ui-gold)',
     color: '#1E3D2A',
     padding: '4px 12px',
     borderRadius: 20,

@@ -33,3 +33,8 @@ describe('live and indicative journey visuals',()=>{
  it('renders the actual native document without mutating or copying it',()=>{const doc={title:'Kelly',format:{width:1080,height:1350},pages:[{id:'a',name:'Cover'}]} as PostDocument;const original=JSON.stringify(doc);expect(artVisual('live',doc,'Actual')?.document).toBe(doc);const preview=documentJourneyPreview({doc,active:'design'});expect(preview(postJourney[2],2)?.source).toBe('live');expect(preview(postJourney[5],5)?.source).toBe('projected');expect(JSON.stringify(doc)).toBe(original)})
  it('reflects changed text and preserves the forecast label',()=>{expect(summaryVisual('projected','Fresh heading',['New caption'])?.heading).toBe('Fresh heading');expect(summaryVisual('projected','Fresh heading')?.source).toBe('projected')})
 })
+it('maps commercial intelligence and campaign detail without treating a campaign id as a stage',()=>{
+ expect(studioStage('/commercial-intelligence')).toBe('intelligence')
+ expect(studioStage('/clients/42/campaigns/campaign-1')).toBe('plan')
+ expect(studioStage('/clients/42/positioning')).toBe('strategy')
+})

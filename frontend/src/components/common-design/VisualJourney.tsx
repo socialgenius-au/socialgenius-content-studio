@@ -6,8 +6,8 @@ import './VisualJourney.css'
 import JourneyVisualPreview from './JourneyVisualPreview'
 import type {JourneyPreviewFor} from './visualJourneyPreview'
 
-type Props={title:string;steps:readonly JourneyStep[];active:string;completed?:readonly string[];onSelect?:(id:string)=>void;canSelect?:(id:string)=>boolean;previewFor?:JourneyPreviewFor}
-export default function VisualJourney({title,steps,active,completed=[],onSelect,canSelect,previewFor}:Props){
+type Props={title:string;steps:readonly JourneyStep[];active:string;completed?:readonly string[];onSelect?:(id:string)=>void;canSelect?:(id:string)=>boolean;previewFor?:JourneyPreviewFor;preferContextual?:boolean}
+export default function VisualJourney({title,steps,active,completed=[],onSelect,canSelect,previewFor,preferContextual=false}:Props){
  const id=useId()
  const anchor=useRef<HTMLButtonElement>(null)
  const panelRef=useRef<HTMLElement>(null)
@@ -45,10 +45,10 @@ export default function VisualJourney({title,steps,active,completed=[],onSelect,
     const state=status(step.id),selectable=!!onSelect&&(canSelect?.(step.id)??true)
     let visual:ReturnType<JourneyPreviewFor>
     try{visual=previewFor?.(step,i)}catch{visual=undefined}
-    const contents=<>{visual?<JourneyVisualPreview visual={visual}/>:<div className="sg-vj-art" aria-hidden="true" style={{backgroundPosition:spritePosition(step.image)}}/>}<div className="sg-vj-card-copy"><span className="sg-vj-state">{state==='complete'?<Check size={13}/>:<span>{i+1}</span>}{state==='current'?'You are here':state==='complete'?'Completed':index<0?'Available':i<index?'Not confirmed':'Upcoming'}</span><strong>{step.label}</strong><small>{step.description}</small></div></>
+    const contents=<>{visual?<JourneyVisualPreview visual={visual}/>:<div className="sg-vj-art" style={{backgroundPosition:spritePosition(step.image)}}><span className="sg-vj-static-note">Projected guide</span></div>}<div className="sg-vj-card-copy"><span className="sg-vj-state">{state==='complete'?<Check size={13}/>:<span>{i+1}</span>}{state==='current'?'You are here':state==='complete'?'Completed':index<0?'Available':i<index?'Not confirmed':'Upcoming'}</span><strong>{step.label}</strong><small>{step.description}</small></div></>
     const cls='sg-vj-card sg-vj-'+state+(step.delivery?' sg-vj-delivery':'')
     return <li key={step.id}>{selectable?<button type="button" className={cls} aria-current={state==='current'?'step':undefined} onClick={()=>onSelect?.(step.id)}>{contents}</button>:<div className={cls} aria-current={state==='current'?'step':undefined}>{contents}</div>}</li>
    })}</ol>
   </section>,anchor.current.closest('dialog')??document.body)
- return <div className="sg-vj-anchor"><button ref={anchor} type="button" className="sg-vj-toggle" aria-expanded={open} aria-controls={open?id:undefined} onClick={()=>setOpen(v=>!v)} onKeyDown={e=>{if(open&&e.key==='Escape'){e.stopPropagation();e.preventDefault();close()}}}><Map size={17}/><span>My Journey</span><span className="sg-vj-count">{index>=0?index+1+'/':''}{total}</span>{open?<ChevronUp size={14}/>:<ChevronDown size={14}/>}</button>{panel}</div>
+ return <div className="sg-vj-anchor"><button ref={anchor} type="button" className="sg-vj-toggle" aria-expanded={open} aria-controls={open?id:undefined} onClick={()=>{if(preferContextual){const others=[...document.querySelectorAll<HTMLButtonElement>('.sg-vj-toggle')].filter(b=>b!==anchor.current&&!b.closest('.sg-universal-header')&&b.getBoundingClientRect().width>0&&b.getBoundingClientRect().bottom>0&&b.getBoundingClientRect().top<window.innerHeight&&(!anchor.current?.closest('dialog')||b.closest('dialog')===anchor.current?.closest('dialog')));const contextual=others[others.length-1];if(contextual){contextual.click();return}}setOpen(v=>!v)}} onKeyDown={e=>{if(open&&e.key==='Escape'){e.stopPropagation();e.preventDefault();close()}}}><Map size={17}/><span>My Journey</span><span className="sg-vj-count">{index>=0?index+1+'/':''}{total}</span>{open?<ChevronUp size={14}/>:<ChevronDown size={14}/>}</button>{panel}</div>
 }
