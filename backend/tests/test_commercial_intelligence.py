@@ -197,6 +197,25 @@ async def test_pdf_validation_and_rejected_draft(lab):
     assert (await c.get(BASE+"/context")).status_code in (401,403)
 
 @pytest.mark.asyncio
+async def test_large_private_pdf_preserves_original_only(lab,monkeypatch):
+    c,_,users,h,_=lab
+    from app.services import commercial_intelligence as ci
+    # Reduced limits keep tests lightweight; bytes must still parse as an actual PDF.
+    raw=pdf()
+    monkeypatch.setattr(ci,"MAX_FILE",len(raw)-20)
+    monkeypatch.setattr(ci,"MAX_PRIVATE_PDF",len(raw)+20)
+    files=[("complete.pdf",raw,"application/pdf")]
+    private=meta("business",users["client_a"].id,roles=["source"])
+    r=await upload(c,h("admin"),private,files)
+    assert r.status_code==201,r.text
+    assert r.json()["files"][0]["pages"]==0
+    original=await c.get(BASE+"/reports/"+r.json()["id"]+"/files/0",headers=h("admin"))
+    assert original.status_code==200 and original.content==raw
+    assert (await upload(c,h("admin"),meta("industry",roles=["source"]),files)).status_code==413
+    assert (await upload(c,h("admin"),private,[("fake.pdf",b"x"*len(raw),"application/pdf")])).status_code==413
+    assert (await upload(c,h("admin"),private,[("other.pdf",raw+b" "*21,"application/pdf")])).status_code==413
+
+@pytest.mark.asyncio
 async def test_managed_workspace_grants_and_acceptance_flag(lab,monkeypatch):
     c,dbs,users,h,_=lab
     admin=h("admin")

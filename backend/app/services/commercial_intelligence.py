@@ -31,6 +31,8 @@ Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max
 Url = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
 SHARED_CATEGORIES = {"industry", "competitor"}
 MAX_FILE = 16 * 1024 * 1024
+# Preserve complete private original PDF reports without increasing the shared or non-PDF limits.
+MAX_PRIVATE_PDF = 40 * 1024 * 1024
 MAX_TOTAL = 80 * 1024 * 1024
 MAX_PAGES = 150
 

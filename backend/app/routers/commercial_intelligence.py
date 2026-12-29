@@ -138,14 +138,17 @@ async def parse_import(metadata: str, files: list[UploadFile]):
     entries, data_by_hash, uploaded_structured = [], {}, None
     total, pages = 0, 0
     for file, role in zip(files, meta.file_roles):
+        filename = ci.clean_filename(file.filename)
+        # Large originals are restricted to a private PDF; type is still verified from bytes.
+        private_pdf = meta.private_owner_id is not None and role in ("source", "visual") and filename.lower().endswith(".pdf")
+        limit = ci.MAX_PRIVATE_PDF if private_pdf else ci.MAX_FILE
         try:
-            data = await file.read(ci.MAX_FILE + 1)
+            data = await file.read(min(limit, ci.MAX_TOTAL-total) + 1)
         finally:
             await file.close()
         total += len(data)
-        if len(data) > ci.MAX_FILE or total > ci.MAX_TOTAL:
-            raise HTTPException(413, "Research file or total import exceeds the size limit")
-        filename = ci.clean_filename(file.filename)
+        if len(data) > limit or total > ci.MAX_TOTAL or (len(data) > ci.MAX_FILE and not data.startswith(b"%PDF-")):
+            raise HTTPException(413, "Research file or total import exceeds the size limit (16 MiB per file; private PDF originals up to 40 MiB)")
         try:
             mime, page_count = ci.inspect_file(data, filename, role)
             if role == "structured":
