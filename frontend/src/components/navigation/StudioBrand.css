@@ -60,3 +60,12 @@ img[src$="Social-Genius-Square-Logo.png"]{object-fit:contain;clip-path:none!impo
  .sg-template-editor-grid label{min-width:0;max-width:100%;display:block}
  .sg-template-editor-grid input:not([type=checkbox]),.sg-template-editor-grid textarea,.sg-template-editor-grid select{box-sizing:border-box;width:100%;max-width:100%}
 }
+
+/* Keep one application wordmark; generator empty concepts are interface, not artwork. */
+.sg-app-frame .sg-carousel-wordmark.sg-carousel-wordmark{display:none!important}
+.sg-app-frame .dc3-sidebar{display:flex;flex-direction:column;min-width:0;max-height:var(--sg-content-height,100dvh);overflow:hidden}
+.sg-app-frame .dc3-sidebar .sg-sidebar-brand{margin:4px 2px 8px;padding:8px 0 12px}
+.sg-app-frame .dc3-sidebar nav{flex:1;min-height:0;overflow:auto}
+@media(max-width:720px){.sg-app-frame .dc3-sidebar{display:flex;flex-direction:row;max-height:none}.sg-app-frame .dc3-sidebar .sg-sidebar-brand{display:none}}
+.sg-app-frame .sgw-preview-tile.sgw-preview-tile{background:hsl(var(--accent));border:1px dashed var(--ui-border);color:hsl(var(--foreground))}
+.sg-app-frame .sgw-preview-tile small{color:hsl(var(--foreground))}

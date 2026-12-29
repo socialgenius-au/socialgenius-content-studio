@@ -1,4 +1,4 @@
-import {studioBrandLogo} from '../../components/navigation/StudioBrand'
+import StudioBrand from '../../components/navigation/StudioBrand'
 import { VirtualAssetPicker } from '../../components/VirtualAssetLibrary'
 import { DiscoverabilityReport, type DiscoverabilityReportData } from './DiscoverabilityReport'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -686,7 +686,7 @@ export default function DeconstructorV3() {
   </div>
   return <div data-view={mode} className={`dc3 ${mode === 'Messaging Intelligence' ? 'dc3-dark' : ''}`}>
     <aside className="dc3-sidebar">
-      <Link className="dc3-brand" to="/dashboard"><img src={studioBrandLogo} alt="" /><strong>Social Genius</strong><span>Content Studio</span><small>The Positioning People</small></Link>
+      <StudioBrand/>
       <nav aria-label="Content Studio">{navigation.map(([name,url,Icon]) => <Link key={name} to={url} aria-current={url === root ? 'page' : undefined}><Icon />{name}</Link>)}</nav>
     </aside>
     <main>
@@ -705,7 +705,7 @@ export default function DeconstructorV3() {
       <header className="dc3-banner"><Clapperboard /><div>
         {mode === 'Reference' ? <><h1>De<span>constructor</span></h1><p>Analyse, understand and learn from video content.</p></> :
           <><h1>{mode.endsWith('Intelligence') ? mode.replace(' Intelligence', '') : 'Deconstructor'} <span>{mode.endsWith('Intelligence') ? 'Intelligence' : mode}</span></h1><p>{labels[mode]}</p></>}
-        </div><span className="dc3-banner-brand"><img src={studioBrandLogo} alt="" /><span><strong>Social Genius</strong><small>The Positioning People</small></span></span>
+        </div>
       </header>
       {tabs}
       {video && ['Quick Analysis','Deep Analysis','Insights & Learnings'].includes(mode) && analysisTools}
