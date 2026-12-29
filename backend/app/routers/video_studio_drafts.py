@@ -18,6 +18,7 @@ from app.services.reel_master import (
     link_calendar_master, validate_native_draft, validate_reel_design, validate_saved_takes,
 )
 from app.services.media_access import create_media_token, rewrite_media_urls, strip_media_tokens
+from app.services.client_workspace import check_brand_references, check_workspace_media
 from app.services.saas_access import native_scope
 from app.services.saas import record_native_creation, digest, fail
 from app.schemas.video_studio_draft import (
@@ -55,6 +56,8 @@ async def create_draft(
         fail("managed_reel","Use the managed Reel creation endpoint in a subscription workspace.",403)
     if "reel" in body.project_json:
         raise HTTPException(422, "Use the managed Reel master endpoint.")
+    await check_brand_references(db,user.id,body.project_json)
+    await check_workspace_media(db,user.id,body.project_json)
     draft = VideoStudioDraft(user_id=user.id, name=body.name, project_json=strip_media_tokens(body.project_json))
     db.add(draft)
     await db.commit()
@@ -248,6 +251,8 @@ async def update_draft(
     if not draft:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Draft not found")
 
+    await check_brand_references(db,user.id,body.project_json,prior=draft.project_json)
+    await check_workspace_media(db,user.id,body.project_json,prior=draft.project_json)
     if (draft.project_json.get("editor_version") == 3) != (body.project_json.get("editor_version") == 3):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Draft belongs to a different editor version")
 

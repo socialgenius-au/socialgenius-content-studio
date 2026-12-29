@@ -2,7 +2,7 @@ import {createContext,useContext,useEffect,useRef,useState,type MouseEvent,type 
 import {Link,useLocation} from 'react-router-dom'
 import {BookOpen,Home,UserCircle,ChevronDown,LogOut,Settings,FolderOpen} from 'lucide-react'
 import {useAuth} from '../../contexts/AuthContext'
-import {selectedWorkspace} from '../../api/saasContext'
+import {activeWorkspace,selectWorkspace} from '../../api/saasContext'
 import {COMMERCIAL_INTELLIGENCE_ENABLED} from '../../services/commercialIntelligence'
 import VisualJourney, {type VisualJourneyProps} from '../common-design/VisualJourney'
 import {studioJourney,studioStage} from '../common-design/visualJourneyModel'
@@ -52,7 +52,8 @@ export function UniversalHeader({workspaceSlotRef,journey}:{workspaceSlotRef?:(e
   {workspaceSlotRef&&<div className="sg-workspace-header-slot" ref={workspaceSlotRef}/>}
   <div className="sg-universal-account" ref={accountRef}>
    <button ref={trigger} type="button" aria-expanded={account} onClick={()=>setAccount(!account)} disabled={busy}><UserCircle size={18}/><span>Account</span><ChevronDown size={14}/></button>
-   {account&&<section className="sg-universal-account-menu" aria-label="Account controls"><strong>{user.username}</strong><small>{user.role.replace(/_/g,' ')}{selectedWorkspace()?' · Workspace selected':''}</small>
+   {account&&<section className="sg-universal-account-menu" aria-label="Account controls"><strong>{user.username}</strong><small>{user.role.replace(/_/g,' ')}{activeWorkspace()?' · Workspace selected':''}</small>
+    {activeWorkspace()?.startsWith('account:')&&<button type="button" disabled={busy} onClick={()=>void action(async()=>{if(await leave()){selectWorkspace(null);window.location.assign('/home')}})}>Return to my workspace</button>}
     <Link to="/subscriptions" onClick={link('/subscriptions')}><FolderOpen size={16}/> Account & workspaces</Link>
     {user.role==='admin'&&<Link to="/settings" onClick={link('/settings')}><Settings size={16}/> Settings</Link>}
     <button type="button" disabled={busy} onClick={()=>void action(async()=>{if(await leave())logout()})}><LogOut size={16}/> Sign out</button>

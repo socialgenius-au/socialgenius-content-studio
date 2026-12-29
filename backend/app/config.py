@@ -27,6 +27,8 @@ class Settings(BaseSettings):
 
     # Acceptance-only opt-in; production stays disabled unless explicitly enabled.
     COMMERCIAL_INTELLIGENCE_ENABLED: bool = False
+    # Configured only for an explicitly verified, existing administrator account.
+    SG_PLATFORM_OWNER_USER_ID: int = 0
 
     DATABASE_URL: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/socialgenius"
     SECRET_KEY: str = "change-me-in-production-use-32-chars-minimum"

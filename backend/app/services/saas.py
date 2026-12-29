@@ -78,7 +78,8 @@ class Scope:
     def config(self): return PlanConfig.model_validate(self.plan.config)
 
 async def manager(db, actor, sid):
-    if actor.role=="admin": return
+    from app.services.client_workspace import global_admin
+    if global_admin(actor): return
     seat=await db.scalar(select(SaaSSeat).where(SaaSSeat.subscription_id==sid,SaaSSeat.user_id==actor.id,
                                                 SaaSSeat.state=="active",SaaSSeat.manager.is_(True)))
     if not seat: fail("not_found","Subscription not found.",404)

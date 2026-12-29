@@ -34,7 +34,8 @@ async def login(request: Request, body: LoginRequest, db: AsyncSession = Depends
 @router.get("/me")
 async def me(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
     from app.services.saas import has_managed_seat
-    return {"id": user.id, "username": user.username, "email": user.email, "role": user.role, "saas_managed": user.role == "saas_member" or await has_managed_seat(db,user.id)}
+    from app.services.client_workspace import platform_owner, global_admin
+    return {"platform_owner":platform_owner(user),"global_admin":global_admin(user),"id": user.id, "username": user.username, "email": user.email, "role": user.role, "saas_managed": user.role == "saas_member" or await has_managed_seat(db,user.id)}
 
 
 from pydantic import BaseModel, Field

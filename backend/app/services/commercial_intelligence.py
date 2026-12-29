@@ -321,12 +321,18 @@ async def permitted_owner(db, actor, workspace: str | None, explicit_owner: int 
     A request cannot switch client via a query param or a spoofed workspace
     header. Admin is the sole operator with global private-research access.
     """
+    from app.services.client_workspace import account_scope, global_admin
+    if workspace and workspace.startswith("account:"):
+        sc=await account_scope(db,actor,workspace)
+        if explicit_owner is not None and explicit_owner != sc.owner.id:
+            raise HTTPException(404,"Workspace not found")
+        return sc.owner.id
     if explicit_owner is not None:
-        if actor.role != "admin":
+        if not global_admin(actor):
             raise HTTPException(404, "Workspace not found")
         return (await target_owner(db, explicit_owner)).id
     if workspace:
-        if actor.role == "admin":
+        if global_admin(actor):
             w = await db.get(SaaSWorkspace, workspace)
             if not w or not w.active:
                 raise HTTPException(404, "Workspace not found")

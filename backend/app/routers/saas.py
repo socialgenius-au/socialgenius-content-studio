@@ -16,12 +16,13 @@ from app.limiter import limiter
 from app.models.saas import SaaSPlan,SaaSSubscription,SaaSWorkspace,SaaSSeat,SaaSGrant,SaaSUsage,SaaSAudit,SaaSBillingEvent
 from app.models.user import User
 from app.services import saas as s
+from app.services.client_workspace import global_admin
 from app.services.saas_policy import PlanConfig, month
 
 router=APIRouter()
 
 async def admin(actor: User=Depends(current_user)):
-    if actor.role!="admin": s.fail("admin_required","Administrator access required.",403)
+    if not global_admin(actor): s.fail("admin_required","Administrator access required.",403)
     return actor
 
 class Body(BaseModel):
@@ -88,7 +89,7 @@ async def me(actor:User=Depends(current_user),db:AsyncSession=Depends(get_db)):
         pairs=(await db.execute(select(SaaSWorkspace,SaaSGrant).join(SaaSGrant,SaaSGrant.workspace_id==SaaSWorkspace.id)
                     .where(SaaSGrant.seat_id==seat.id,SaaSWorkspace.subscription_id==seat.subscription_id,SaaSWorkspace.active.is_(True)))).all()
         items.extend({**s.workspace_view(w),"role":g.role,"manager":seat.manager} for w,g in pairs)
-    return {"managed":await s.has_managed_seat(db,actor.id) or actor.role=="saas_member","administrator":actor.role=="admin","workspaces":items}
+    return {"managed":await s.has_managed_seat(db,actor.id) or actor.role=="saas_member","administrator":global_admin(actor),"workspaces":items}
 
 @router.get("/workspaces/{wid}")
 async def workspace(wid:str,actor:User=Depends(current_user),db:AsyncSession=Depends(get_db)):
@@ -203,7 +204,7 @@ async def business(sid:str,actor:User=Depends(current_user),db:AsyncSession=Depe
 async def new_workspace(sid:str,body:WorkspaceBody,actor:User=Depends(current_user),db:AsyncSession=Depends(get_db)):
     await s.manager(db,actor,sid);sub,plan=await s.lock_subscription(db,sid);await s.manager(db,actor,sid)
     # Only global admins may bind the external Ops client identifier; no client data is copied.
-    if body.ops_client_id and actor.role!="admin":s.fail("admin_required","External client mapping requires administrator access.",403)
+    if body.ops_client_id and not global_admin(actor):s.fail("admin_required","External client mapping requires administrator access.",403)
     w=await s.create_workspace(db,sub,plan,body.name,body.ops_client_id)
     seats=(await db.execute(select(SaaSSeat).where(SaaSSeat.subscription_id==sid,SaaSSeat.manager.is_(True),SaaSSeat.state=="active"))).scalars()
     for seat in seats:db.add(SaaSGrant(seat_id=seat.id,workspace_id=w.id,role="manager"))
@@ -231,7 +232,7 @@ async def make_invite(db,actor,sid,body,seat_id=None):
     if seat_id and (not seat or seat.subscription_id!=sid):s.fail("not_found","Seat not found.",404)
     if seat and seat.manager:s.fail("manager_seat","Manager seats must be demoted by an administrator before reassignment.")
     await s.ensure_seat_capacity(db,sub,plan,extra=0 if seat and seat.state in ("active","invited") else 1)
-    if body.manager and actor.role!="admin":s.fail("admin_required","Only an administrator may grant subscription management.",403)
+    if body.manager and not global_admin(actor):s.fail("admin_required","Only an administrator may grant subscription management.",403)
     if not seat and not seat_id:
         seat=await db.scalar(select(SaaSSeat).where(SaaSSeat.subscription_id==sid,SaaSSeat.state=="inactive",SaaSSeat.manager.is_(False)).order_by(SaaSSeat.id).limit(1))
     if not seat:
@@ -260,9 +261,9 @@ async def change_seat(sid:str,seat_id:str,body:SeatChange,actor:User=Depends(cur
     await s.manager(db,actor,sid);sub,plan=await s.lock_subscription(db,sid);await s.manager(db,actor,sid)
     seat=await db.get(SaaSSeat,seat_id,populate_existing=True)
     if not seat or seat.subscription_id!=sid:s.fail("not_found","Seat not found.",404)
-    if seat.manager and actor.role!="admin":s.fail("admin_required","Only an administrator may modify a manager seat.",403)
+    if seat.manager and not global_admin(actor):s.fail("admin_required","Only an administrator may modify a manager seat.",403)
     if body.manager is not None:
-        if actor.role!="admin":s.fail("admin_required","Only an administrator may change manager permissions.",403)
+        if not global_admin(actor):s.fail("admin_required","Only an administrator may change manager permissions.",403)
         seat.manager=body.manager
     if body.state=="active":
         person=await db.get(User,seat.user_id) if seat.user_id else None

@@ -3,6 +3,7 @@ import re
 ROLE = "post_creator_client"
 _RULES = [
     ({"GET"}, r"/auth/me"),
+    ({"GET"}, r"/brand-kits/workspaces"),
     ({"GET"}, r"/commercial-intelligence/(?:reports|context|market|reports/[A-Za-z0-9-]+(?:/download-access|/download|/files/[0-9]+(?:/pages/[0-9]+)?)?)"),
     ({"POST"}, r"/commercial-intelligence/reports/[A-Za-z0-9-]+/(?:refresh|download-requests)"),
     ({"PUT"}, r"/commercial-intelligence/reports/[A-Za-z0-9-]+/updates"),

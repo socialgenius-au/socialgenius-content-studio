@@ -38,3 +38,4 @@ __all__ = [
     "ReferenceVideo", "VideoAnalysis", "Scene", "Shot", "TextElement", "VisualObject",
     "AnalysisAnnotation", "StrategicInsight", "ShotFrame", "SpeechSegment", "AiCallLedger", "LearningRecord", "CarouselDocument", "BrandKit", "CreativeCollection", "CarouselTemplate", "LibraryItem",
 ]
+from app.models.client_workspace import ClientWorkspaceGrant

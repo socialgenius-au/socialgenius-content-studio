@@ -4,6 +4,8 @@ export interface User {
   email: string
   role: string
   saas_managed?: boolean
+  platform_owner?: boolean
+  global_admin?: boolean
 }
 
 export interface TokenResponse {

@@ -1,3 +1,4 @@
+import {browserStorage} from '../../lib/carousel/storage'
 import { studioBrandLogo } from '../../components/navigation/StudioBrand'
 import {useNavigationGuard,useDepartureGuard,rememberCreatorRoute} from '../../components/navigation/navigationSafety'
 import VisualJourney from '../../components/common-design/VisualJourney'
@@ -5,7 +6,7 @@ import {postJourney} from '../../components/common-design/visualJourneyModel'
 import {documentJourneyPreview} from '../../components/common-design/visualJourneyPreview'
 import CommercialIntelligence from '../../components/commercial-intelligence/CommercialIntelligence'
 import {COMMERCIAL_INTELLIGENCE_ENABLED,commercialIntelligence} from '../../services/commercialIntelligence'
-import { scopedSessionKey, selectedWorkspace } from '../../api/saasContext'
+import { scopedSessionKey, activeWorkspace, selectWorkspace } from '../../api/saasContext'
 import ExternalCreativeWorkflow, {type ExternalCreativeSeed} from '../../components/common-design/ExternalCreativeWorkflow'
 import { videoStudioDraftsApi } from '../../api/client'
 import {independentCopy} from './directorFinalisation'
@@ -36,7 +37,7 @@ import { PostSessionProvider, usePostSession, type OpenedPost } from './session'
 import PostWorkspace from './components/PostWorkspace'
 import HoverToolRail from './components/HoverToolRail'
 import GuidedPostWizard from './components/GuidedPostWizard'
-import { clearGuidedDraft, guidedDraftKey, readGuidedDraft } from './guidedDraft'
+import { clearGuidedDraft, guidedDraftKey, readGuidedDraft, transferableGuidedDraft, writeGuidedDraft } from './guidedDraft'
 import { platformDocumentForFormat, releaseTemporaryPlatform, previewPlatforms, previewFormat as strategyPreviewFormat } from './platformPreview'
 import BrandKitWorkspace from './components/BrandKitWorkspace'
 import { productionLabel, canProduce, isCarouselProject } from '../carousel-creator/carouselProduction'
@@ -429,7 +430,9 @@ export default function NewPostCreatorScreen({ server, storage, brandStore, libr
   const { canvas } = usePostFormat()
   const {user}=useAuth()
   const lastDraftKey=scopedSessionKey('sg-last-post-draft:'+(user?.id??'anonymous'))
-  const wizardDraftKey=guidedDraftKey(user?.id??0,selectedWorkspace())
+  const [workspaceAtMount]=useState(activeWorkspace)
+  const depart=useDepartureGuard()
+  const wizardDraftKey=guidedDraftKey(user?.id??0,workspaceAtMount)
   const [opened, setOpened] = useState<OpenedPost | null>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
@@ -533,11 +536,23 @@ export default function NewPostCreatorScreen({ server, storage, brandStore, libr
       </div>}
     {projects && <PostDialog title="Projects" onClose={() => setProjects(false)}><button type="button" className="sg-post-dialog-primary" onClick={() => openDirector({kit:null})}>AI Creative Director</button><button type="button" onClick={()=>{setProjects(false);setExternal(true)}}>Import External AI Creative</button><ProjectList server={server} onCreate={async()=>startWizard()} onBlank={()=>create()} onOpen={load} onDuplicate={async id=>load((await server.duplicate(id)).id)}/></PostDialog>}
     {wizardOwner!==null&&wizardOwner===user?.id&&<GuidedPostWizard key={wizardDraftKey} storage={storage} draftKey={wizardDraftKey} brandStore={brandStore}
+      onWorkspaceSwitch={async(w,draft)=>{
+        if(!user||activeWorkspace()!==workspaceAtMount)throw Error('Workspace changed. Reload the wizard.')
+        if(!await depart())return
+        const next=w.personal?null:w.id
+        const base=browserStorage(next),target=base&&user.role==='post_creator_client'?{getItem:(k:string)=>base.getItem('sg.client.'+user.id+'.'+k),setItem:(k:string,v:string)=>base.setItem('sg.client.'+user.id+'.'+k,v),removeItem:(k:string)=>base.removeItem('sg.client.'+user.id+'.'+k)}:base,key=guidedDraftKey(user.id,next)
+        const existing=readGuidedDraft(target,key)
+        if(existing&&!window.confirm('The target workspace already has a saved brief. Resume that brief instead? Your source brief remains saved.'))return
+        if(!existing&&!writeGuidedDraft(target,key,transferableGuidedDraft(draft)))throw Error('Unable to preserve the draft in the target workspace.')
+        selectWorkspace(next)
+        if(activeWorkspace()!==next)throw Error('Could not select workspace.')
+        window.location.assign('/post-creator-v2')
+      }}
       onClose={()=>setWizardOwner(null)} onProjects={()=>{setWizardOwner(null);setProjects(true)}}
       onBlank={async()=>{await create();setWizardOwner(null)}}
       onMeta={seed=>{if(ownerRef.current!==wizardOwner)return;setExternalSeed(seed);setWizardOwner(null);setExternal(true)}}
       onCreate={async(doc,theme)=>{
-        if(createLock.current||ownerRef.current!==wizardOwner)throw Error('Account or creation state changed.')
+        if(createLock.current||ownerRef.current!==wizardOwner||activeWorkspace()!==workspaceAtMount)throw Error('Account or creation state changed.')
         createLock.current=true
         try{
           let created:ServerCarousel

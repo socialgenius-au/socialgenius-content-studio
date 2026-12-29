@@ -16,6 +16,7 @@ from app.models.commercial_intelligence import (
     IntelligenceDownload, IntelligenceDownloadRequest, IntelligenceInterest, IntelligenceReport
 )
 from app.services import commercial_intelligence as ci, saas
+from app.services.client_workspace import global_admin
 
 BASE_DOWNLOADS = 3
 
@@ -25,7 +26,7 @@ async def library_owner(db, actor, workspace, explicit=None):
     if explicit is not None:
         return await ci.permitted_owner(db, actor, workspace, explicit)
     if workspace:
-        if actor.role == "admin":
+        if workspace.startswith("account:") or global_admin(actor):
             return await ci.permitted_owner(db, actor, workspace)
         sc = await saas.scope_for(db, actor.id, workspace)
         return sc.workspace.storage_owner_id if sc.config.features.get("intelligence", False) else None
@@ -42,7 +43,7 @@ async def library_scope(db, actor, workspace, explicit=None):
 
 
 async def subscription_for_download(db, actor, workspace, *, lock=False):
-    if not workspace or actor.role == "admin":
+    if not workspace or workspace.startswith("account:") or global_admin(actor):
         return None
     sc = await saas.scope_for(db, actor.id, workspace, lock=lock)
     cfg = sc.config
@@ -54,7 +55,7 @@ async def subscription_for_download(db, actor, workspace, *, lock=False):
 
 
 async def allowance(db, report, actor, workspace, *, lock=False):
-    if actor.role == "admin":
+    if global_admin(actor):
         return {"mode": "administrator", "remaining": None, "used": 0, "limit": None,
                 "request_status": None, "can_download": bool(report.files), "subscription_id": None}
     sid = await subscription_for_download(db, actor, workspace, lock=lock)
@@ -90,7 +91,7 @@ async def record_delivery(db, report, actor, policy, file_index=None):
 
 
 async def record_interest(db, report, actor, *, view=False, opt_in=None):
-    if actor.role == "admin":
+    if global_admin(actor):
         return
     insert = pg_insert if db.get_bind().dialect.name == "postgresql" else sqlite_insert
     values = {"actor_id": actor.id, "series_key": report.series_key, "last_report_id": report.id,

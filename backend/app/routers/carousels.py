@@ -29,7 +29,9 @@ from app.services.carousel_validation import (
     MAX_CAROUSELS_PER_USER, MAX_DOC_BYTES, CarouselValidationError, check_asset_ownership, check_audio_asset, extract_metadata, validate_document,
 )
 from app.services.media_access import create_media_token, rewrite_media_urls
-from app.services.saas_access import native_scope
+from app.services.saas_access import native_scope, media_actor
+from app.services.client_workspace import check_brand_references, check_workspace_media
+from app.services.saas import audit
 from app.services.saas import record_native_creation, digest
 
 MAX_BODY_BYTES = MAX_DOC_BYTES + 100_000
@@ -119,6 +121,8 @@ async def create_carousel(body: CarouselCreate, db: AsyncSession = Depends(get_d
         await check_audio_asset(db, user.id, doc)
     except CarouselValidationError as exc:
         raise _invalid(exc)
+    await check_brand_references(db,user.id,doc)
+    await check_workspace_media(db,user.id,doc)
     doc_id = doc["id"]
     existing = (await db.execute(select(CarouselDocument).where(CarouselDocument.user_id == user.id, CarouselDocument.doc_id == doc_id))).scalar_one_or_none()
     if existing is not None:
@@ -129,6 +133,8 @@ async def create_carousel(body: CarouselCreate, db: AsyncSession = Depends(get_d
     row = CarouselDocument(user_id=user.id, doc_id=doc_id, version=1, origin="browser_import" if body.imported_from == "browser" else "server", document_json=doc)
     _apply(row, doc, body.theme_id, body.active_slide_id)
     db.add(row)
+    if scope:=media_actor.get():
+        audit(db,scope[0],None,"creative.created",doc_id,owner_id=user.id)
     try:
         await db.commit()
     except IntegrityError:        # a concurrent create of the same id: refuse, never overwrite
@@ -157,6 +163,8 @@ async def update_carousel(doc_id: str, body: CarouselUpdate, db: AsyncSession = 
             status_code=status.HTTP_409_CONFLICT,
             detail={"code": "version_conflict", "message": "This carousel was saved from somewhere else since you opened it.", "server_version": row.version, "server_updated_at": row.updated_at.isoformat() if row.updated_at else None},
         )
+    await check_brand_references(db,user.id,doc,prior=row.document_json)
+    await check_workspace_media(db,user.id,doc,prior=row.document_json)
     _apply(row, doc, body.theme_id, body.active_slide_id)
     row.version = row.version + 1
     await db.commit()

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { memoryStorage } from '../../lib/carousel/storage'
-import { clearGuidedDraft, guidedDraftKey, initialGuidedDraft, readGuidedDraft, writeGuidedDraft, type GuidedDraftState } from './guidedDraft'
+import { clearGuidedDraft, guidedDraftKey, initialGuidedDraft, readGuidedDraft, writeGuidedDraft, transferableGuidedDraft, type GuidedDraftState } from './guidedDraft'
 const key=guidedDraftKey(42,null)
 const state:GuidedDraftState={...initialGuidedDraft(),step:5,kitId:19,styleId:'premium',input:{topic:'Packaging That Builds Brand Recognition',goal:'Get leads',audience:'Sydney cafés and restaurants',painPoint:'Customer recognition',headline:'Be Recognised. Be Remembered. Be Chosen.',supporting:'Turn everyday packaging into a powerful brand experience.',cta:'Contact us',tone:'Confident',caption:'Build your brand.',logoId:'approved-logo'}}
 describe('pre-generation wizard draft',()=>{
@@ -55,4 +55,12 @@ describe('pre-generation wizard draft',()=>{
     writeGuidedDraft(s,key,{...state,step:99,platform:'removed',formatKey:'removed',styleId:'removed',kitId:null,input:{...state.input,audience:'',tone:'Unknown'}})
     expect(readGuidedDraft(s,key)).toMatchObject({step:2,platform:'instagram',formatKey:'feed_portrait',styleId:'minimal',input:{audience:'',tone:'Professional',logoId:''}})
   })
+})
+
+
+it("preserves compatible fields and strips cross-workspace brand/research associations",()=>{
+ const transfer=transferableGuidedDraft({...state,audienceFromResearch:true})
+ expect(transfer).toMatchObject({step:2,kitId:null,input:{audience:'',logoId:'',goal:state.input.goal,headline:state.input.headline}})
+ const manual=transferableGuidedDraft(state)
+ expect(manual).toMatchObject({step:4,kitId:null,input:{audience:state.input.audience,logoId:''}})
 })

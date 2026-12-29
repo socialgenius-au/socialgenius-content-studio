@@ -3,7 +3,7 @@ import {journeyStep,carouselJourney} from '../../../components/common-design/vis
 import {summaryVisual,stageSource,documentJourneyPreview} from '../../../components/common-design/visualJourneyPreview'
 import ResearchReference from '../../../components/commercial-intelligence/ResearchReference'
 import { useEffect, useRef, useState } from 'react'
-import { selectedWorkspace } from '../../../api/saasContext'
+import { activeWorkspace } from '../../../api/saasContext'
 import { useAuth } from '../../../contexts/AuthContext'
 import { generateApi } from '../../../api/client'
 import { storedUrlFor } from './ImagePicker'
@@ -39,7 +39,7 @@ function Field({label,value,onChange,rows=2}:{label:string;value:string;onChange
 export default function CarouselWizard(props:Props){
  const {user}=useAuth()
  if(!user)return <p>Sign in to open your carousel workspace.</p>
- return <Wizard key={user.id+':'+selectedWorkspace()+':'+(props.masterId??props.topicId??'new')} {...props}/>
+ return <Wizard key={user.id+':'+activeWorkspace()+':'+(props.masterId??props.topicId??'new')} {...props}/>
 }
 function Wizard({server,brandStore,templateStore,topicId,masterId,initialSource,onOpen,onExit,onSaved}:Props){
  const [step,setStep]=useState(0),[kits,setKits]=useState<BrandKitSummary[]>([]),[kit,setKit]=useState<BrandKit|null>(null),[strategy,setStrategy]=useState<StrategyData|null>(null)
@@ -50,8 +50,8 @@ function Wizard({server,brandStore,templateStore,topicId,masterId,initialSource,
  const [draftPrompt,setDraftPrompt]=useState<{id:string;text:string}|null>(null),[copyFallback,setCopyFallback]=useState('')
  const sessionId=useRef(crypto.randomUUID()),live=useRef(true),lock=useRef(false)
  const {user}=useAuth(),ownerRef=useRef(user?.id);ownerRef.current=user?.id
- const owner=user?.id,workspace=useRef(selectedWorkspace())
- function check(){if(!live.current||ownerRef.current!==owner||workspace.current!==selectedWorkspace())throw Error('Workspace changed. Reopen your wizard.')}
+ const owner=user?.id,workspace=useRef(activeWorkspace())
+ function check(){if(!live.current||ownerRef.current!==owner||workspace.current!==activeWorkspace())throw Error('Workspace changed. Reopen your wizard.')}
  async function run(task:()=>Promise<void>){if(lock.current)return;lock.current=true;setBusy(true);setNotice('');try{await task()}catch(e){if(live.current)setNotice(err(e))}finally{lock.current=false;if(live.current)setBusy(false)}}
  const chooseKit=async(id:number,selectedEntry?:Entry,data=strategy,kind=source)=>{
   const k=await brandStore.get(id);check();const version=selectedEntry?data?.versions.find(v=>v.version===selectedEntry.version&&v.brandKitId===k.id):data?.versions.filter(v=>v.brandKitId===k.id).slice(-1)[0]

@@ -33,8 +33,10 @@ Actor = Annotated[User, Depends(current_user)]
 DB = Annotated[object, Depends(get_db)]
 
 
+from app.services.client_workspace import global_admin
+
 def administrator(actor: User):
-    if actor.role != "admin":
+    if not global_admin(actor):
         raise HTTPException(403, "Research administration requires an authorised administrator")
 
 
@@ -53,7 +55,7 @@ def invalid(exc):
 
 
 async def read_report(db, actor, request, report_id, explicit_owner, *, download=False):
-    if actor.role == "admin" and explicit_owner is None:
+    if global_admin(actor) and explicit_owner is None and not request.headers.get("X-SG-Workspace"):
         row = await db.get(IntelligenceReport, report_id)
         if row:
             return row
@@ -222,7 +224,7 @@ async def save_import(actor: Actor, db: DB, metadata: Annotated[str, Form()], fi
 @router.get("/reports/{report_id}")
 async def detail(report_id: str, request: Request, actor: Actor, db: DB, owner_id: int | None = None):
     row = await read_report(db, actor, request, report_id, owner_id)
-    result = ci.report_view(row, include_internal=actor.role=="admin" and owner_id is None)
+    result = ci.report_view(row, include_internal=global_admin(actor) and owner_id is None and not request.headers.get("X-SG-Workspace"))
     await ci_access.record_interest(db, row, actor, view=True)
     return result
 
@@ -273,7 +275,7 @@ class UpdatePreference(BaseModel):
 @router.put("/reports/{report_id}/updates")
 async def research_updates(report_id: str, body: UpdatePreference, request: Request, actor: Actor, db: DB, owner_id: int | None = None):
     row = await read_report(db, actor, request, report_id, owner_id)
-    if actor.role == "admin":
+    if global_admin(actor):
         raise HTTPException(403, "Updates are a registered reader preference")
     await ci_access.record_interest(db, row, actor, opt_in=body.opt_in)
     return {"updates_opt_in": body.opt_in}

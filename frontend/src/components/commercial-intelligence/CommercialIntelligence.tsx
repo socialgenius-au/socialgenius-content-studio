@@ -128,7 +128,7 @@ function RefreshInbox({requests,owners,onOpen}:{requests:Refresh[];owners:Worksp
 }
 export default function CommercialIntelligence(){
  const {user}=useAuth()
- const administrator=user?.role==='admin'
+ const administrator=(user?.global_admin??user?.role==='admin')
  const [staff,setStaff]=useState(false),[adminTab,setAdminTab]=useState<'library'|'import'|'market'|'refresh'|'access'>('library'),[category,setCategory]=useState<Category>('industry'),[owner,setOwner]=useState<number|null>(null),[owners,setOwners]=useState<Workspace[]>([]),[market,setMarket]=useState<Market|null>(null),[context,setContext]=useState<IntelligenceContext>({reports:[]}),[reports,setReports]=useState<ReportSummary[]>([]),[selected,setSelected]=useState<Report|null>(null),[requests,setRequests]=useState<Refresh[]>([]),[search,setSearch]=useState(''),[geo,setGeo]=useState(''),[industry,setIndustry]=useState(''),[history,setHistory]=useState(false),[adminCategory,setAdminCategory]=useState(''),[adminStatus,setAdminStatus]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(true),[notice,setNotice]=useState(''),[revision,setRevision]=useState(0)
  const loadId=useRef(0), detailId=useRef(0), workspaceRef=useRef<HTMLElement>(null)
  useEffect(()=>{workspaceRef.current?.scrollTo({top:0})},[selected?.id,selected?.status,category,staff,adminTab])

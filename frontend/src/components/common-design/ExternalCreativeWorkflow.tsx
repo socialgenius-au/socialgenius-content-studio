@@ -2,7 +2,7 @@ import VisualJourney from './VisualJourney'
 import {journeyStep} from './visualJourneyModel'
 import {summaryVisual,artVisual} from './/visualJourneyPreview'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { selectedWorkspace } from '../../api/saasContext'
+import { activeWorkspace } from '../../api/saasContext'
 import { useAuth } from '../../contexts/AuthContext'
 import { assetsApi, brandKitsApi, carouselsApi, generateApi, uploadApi } from '../../api/client'
 import { stripMediaToken, withMediaToken } from '../../api/mediaAccess'
@@ -111,8 +111,8 @@ function CreativeSession({target,initial,server:serverProp,brandStore:storeProp,
  const [created,setCreated]=useState<ServerCarousel|null>(null),[pending,setPending]=useState<PostDocument|null>(null)
  const reviewUrls=useRef(new Set<string>()),urls=useRef(new Set<string>()),uploaded=useRef(new Map<File,ImageSource>()),alive=useRef(true),lock=useRef(false),kitRequest=useRef(0)
  const {user}=useAuth(),ownerNow=useRef(user?.id);ownerNow.current=user?.id
- const workspace=useRef(selectedWorkspace())
- const checkOwner=()=>{if(!alive.current||ownerNow.current!==owner||workspace.current!==selectedWorkspace())throw Error('Account or workflow changed. No further actions were performed.')}
+ const workspace=useRef(activeWorkspace())
+ const checkOwner=()=>{if(!alive.current||ownerNow.current!==owner||workspace.current!==activeWorkspace())throw Error('Account or workflow changed. No further actions were performed.')}
  const makeUrl=(blob:Blob)=>{checkOwner();const url=URL.createObjectURL(blob);urls.current.add(url);return url}
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;for(const u of urls.current)URL.revokeObjectURL(u);urls.current.clear()}},[])
  useEffect(()=>{let active=true

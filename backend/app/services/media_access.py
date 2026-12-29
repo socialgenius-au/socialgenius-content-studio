@@ -93,6 +93,9 @@ async def shared_media_allowed(uid: int, owner: int, filename: str) -> bool:
         from app.services.saas import workspace_media_allowed
         if user and user.is_active and await workspace_media_allowed(db, uid, owner):
             return True
+        from app.services.client_workspace import delegated_media_allowed
+        if user and await delegated_media_allowed(db, user, owner):
+            return True
         markers = allowed_shared_media(user)
         if not markers:
             return False
@@ -114,6 +117,14 @@ class MediaAuthMiddleware:
                 return await self._reject(send, 401, "Media access needs a valid, current media link.")
             if owner is None or (owner != uid and not await shared_media_allowed(uid, owner, scope['path'].rsplit('/', 1)[-1])):
                 return await self._reject(send, 403, "This media link does not grant access to that file.")
+            if owner != uid:
+                # Re-check every delegated media request after a grant is revoked;
+                # do not leave previously authorised responses in browser caches.
+                async def private_send(message):
+                    if message["type"] == "http.response.start":
+                        message["headers"] = [(k,v) for k,v in message.get("headers",[]) if k.lower()!=b"cache-control"] + [(b"cache-control",b"private, no-store")]
+                    await send(message)
+                return await self.app(scope, receive, private_send)
         await self.app(scope, receive, send)
 
     @staticmethod
