@@ -73,3 +73,41 @@ class IntelligenceRefresh(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     resolved_report_id: Mapped[str | None] = mapped_column(ForeignKey("ci_reports.id"))
+
+
+class IntelligenceDownload(Base):
+    """Append-only original-file delivery ledger; each successful response costs one download."""
+    __tablename__ = "ci_downloads"
+    __table_args__ = (Index("ix_ci_download_subscription_report", "subscription_id", "report_id"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    report_id: Mapped[str] = mapped_column(ForeignKey("ci_reports.id"), index=True)
+    actor_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    subscription_id: Mapped[str | None] = mapped_column(ForeignKey("saas_subscriptions.id"), nullable=True)
+    file_index: Mapped[int | None] = mapped_column(Integer, nullable=True)  # null = complete original package
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class IntelligenceDownloadRequest(Base):
+    __tablename__ = "ci_download_requests"
+    __table_args__ = (Index("ix_ci_request_subscription_report", "subscription_id", "report_id", "status"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    report_id: Mapped[str] = mapped_column(ForeignKey("ci_reports.id"))
+    subscription_id: Mapped[str] = mapped_column(ForeignKey("saas_subscriptions.id"))
+    requested_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    status: Mapped[str] = mapped_column(String(20), default="requested")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    decided_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    review_notes: Mapped[str | None] = mapped_column(Text)
+
+
+class IntelligenceInterest(Base):
+    """A registered reader's interest in a report series; updates are explicitly opt-in."""
+    __tablename__ = "ci_research_interests"
+    actor_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    series_key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    last_report_id: Mapped[str] = mapped_column(ForeignKey("ci_reports.id"))
+    views: Mapped[int] = mapped_column(Integer, default=0)
+    updates_opt_in: Mapped[bool] = mapped_column(default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

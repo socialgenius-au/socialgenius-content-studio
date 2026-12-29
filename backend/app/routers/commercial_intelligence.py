@@ -17,10 +17,10 @@ from sqlalchemy.exc import IntegrityError
 from app.config import settings
 from app.database import get_db
 from app.deps import current_user
-from app.models.commercial_intelligence import IntelligenceBlob, IntelligenceMarket, IntelligenceRefresh, IntelligenceReport
+from app.models.commercial_intelligence import IntelligenceBlob, IntelligenceMarket, IntelligenceRefresh, IntelligenceReport, IntelligenceDownload, IntelligenceDownloadRequest, IntelligenceInterest
 from app.models.saas import SaaSWorkspace
 from app.models.user import User
-from app.services import commercial_intelligence as ci
+from app.services import commercial_intelligence as ci, ci_access
 
 
 async def enabled():
@@ -58,8 +58,7 @@ async def read_report(db, actor, request, report_id, explicit_owner, *, download
         if row:
             return row
     else:
-        oid = await owner(request, db, actor, explicit_owner, download=download)
-        scope = await ci.approved_scope(db, oid)
+        scope = await ci_access.library_scope(db, actor, request.headers.get("X-SG-Workspace"), explicit_owner)
         row = await db.scalar(select(IntelligenceReport).where(scope, IntelligenceReport.id == report_id))
         if row:
             return row
@@ -110,8 +109,8 @@ async def list_reports(request: Request, actor: Actor, db: DB, owner_id: int | N
             q = q.where(IntelligenceReport.category == category)
         rows = list((await db.scalars(q)).all())
     else:
-        oid = await owner(request, db, actor, owner_id)
-        rows = await ci.approved_reports(db, oid)
+        scope = await ci_access.library_scope(db, actor, request.headers.get("X-SG-Workspace"), owner_id)
+        rows = list((await db.scalars(select(IntelligenceReport).where(scope).order_by(IntelligenceReport.series_key, IntelligenceReport.version.desc()))).all())
         if not history:
             rows = ci.latest_reports(rows)
         if category:
@@ -222,75 +221,158 @@ async def save_import(actor: Actor, db: DB, metadata: Annotated[str, Form()], fi
 
 @router.get("/reports/{report_id}")
 async def detail(report_id: str, request: Request, actor: Actor, db: DB, owner_id: int | None = None):
-    return ci.report_view(await read_report(db, actor, request, report_id, owner_id), include_internal=actor.role=="admin" and owner_id is None)
+    row = await read_report(db, actor, request, report_id, owner_id)
+    result = ci.report_view(row, include_internal=actor.role=="admin" and owner_id is None)
+    await ci_access.record_interest(db, row, actor, view=True)
+    return result
 
 
-async def file_for(db, actor, request, report_id, index, owner_id, *, download=False):
-    row = await read_report(db, actor, request, report_id, owner_id, download=download)
-    if index < 0 or index >= len(row.files):
-        raise HTTPException(404, "Research file not found")
-    entry = row.files[index]
+async def original_bytes(db, entry):
     data = await db.scalar(select(IntelligenceBlob.content).where(IntelligenceBlob.sha256 == entry["sha256"]))
     if data is None or ci.digest(data) != entry["sha256"]:
         raise HTTPException(503, "Original research file is missing or damaged")
-    return entry, data
+    return data
+
+
+def file_entry(row, index):
+    if index < 0 or index >= len(row.files):
+        raise HTTPException(404, "Research file not found")
+    return row.files[index]
+
+
+def original_response(data, mime, filename):
+    return Response(data, media_type=mime, headers={"Content-Disposition":"attachment; filename*=UTF-8''"+quote(filename),
+        "Cache-Control":"private, no-store", "X-Content-Type-Options":"nosniff"})
+
+
+async def download_policy(db, actor, request, row):
+    # The existing SaaS transaction lock protects all report downloads from concurrent quota bypass.
+    policy = await ci_access.allowance(db, row, actor, request.headers.get("X-SG-Workspace"), lock=True)
+    ci_access.require_allowance(policy)
+    return policy
+
+
+@router.get("/reports/{report_id}/download-access")
+async def download_access(report_id: str, request: Request, actor: Actor, db: DB, owner_id: int | None = None):
+    row = await read_report(db, actor, request, report_id, owner_id)
+    policy = await ci_access.allowance(db, row, actor, request.headers.get("X-SG-Workspace"))
+    return {**{k:v for k,v in policy.items() if k != "subscription_id"},
+            "updates_opt_in": await ci_access.opted_in(db, row, actor)}
+
+
+@router.post("/reports/{report_id}/download-requests")
+async def extra_download(report_id: str, request: Request, actor: Actor, db: DB, owner_id: int | None = None):
+    row = await read_report(db, actor, request, report_id, owner_id)
+    return await ci_access.request_extra(db, row, actor, request.headers.get("X-SG-Workspace"))
+
+
+class UpdatePreference(BaseModel):
+    opt_in: bool
+
+
+@router.put("/reports/{report_id}/updates")
+async def research_updates(report_id: str, body: UpdatePreference, request: Request, actor: Actor, db: DB, owner_id: int | None = None):
+    row = await read_report(db, actor, request, report_id, owner_id)
+    if actor.role == "admin":
+        raise HTTPException(403, "Updates are a registered reader preference")
+    await ci_access.record_interest(db, row, actor, opt_in=body.opt_in)
+    return {"updates_opt_in": body.opt_in}
 
 
 @router.get("/reports/{report_id}/files/{index}")
-async def original(report_id: str, index: int, request: Request, actor: Actor, db: DB,
-                   owner_id: int | None = None):
-    entry, data = await file_for(db, actor, request, report_id, index, owner_id, download=True)
-    return Response(data,media_type=entry["mime"],headers={"Content-Disposition":"attachment; filename*=UTF-8''"+quote(entry["name"]),
-        "Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"})
+async def original(report_id: str, index: int, request: Request, actor: Actor, db: DB, owner_id: int | None = None):
+    row = await read_report(db, actor, request, report_id, owner_id)
+    entry = file_entry(row, index)
+    policy = await download_policy(db, actor, request, row)
+    data = await original_bytes(db, entry)
+    response = original_response(data, entry["mime"], entry["name"])
+    await ci_access.record_delivery(db, row, actor, policy, index)
+    return response
 
 
 @router.get("/reports/{report_id}/download")
 async def download_report(report_id: str, request: Request, actor: Actor, db: DB, owner_id: int | None = None):
-    """Original visual report as a PDF/image, or ordered original files in a ZIP."""
+    """One original file or ordered original visual ZIP; costs one allowance per delivery."""
     import io
     import zipfile
-    row = await read_report(db, actor, request, report_id, owner_id, download=True)
+    row = await read_report(db, actor, request, report_id, owner_id)
     entries = [e for e in row.files if e["role"] == "visual"] or row.files
     if not entries:
         raise HTTPException(404, "No original research files are attached")
-    def response(data, mime, filename):
-        return Response(data,media_type=mime,headers={"Content-Disposition":"attachment; filename*=UTF-8''"+quote(filename),
-            "Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"})
-    output = io.BytesIO()
-    with zipfile.ZipFile(output,"w",compression=zipfile.ZIP_STORED) as archive:
-        for index, entry in enumerate(entries):
-            data = await db.scalar(select(IntelligenceBlob.content).where(IntelligenceBlob.sha256 == entry["sha256"]))
-            if data is None or ci.digest(data) != entry["sha256"]:
-                raise HTTPException(503, "Original research file is missing or damaged")
-            if len(entries) == 1:
-                return response(data,entry["mime"],entry["name"])
-            archive.writestr(f"{index+1:03d}/{entry['name']}",data)
-    return response(output.getvalue(),"application/zip",f"research-v{row.version}-originals.zip")
+    policy = await download_policy(db, actor, request, row)
+    if len(entries) == 1:
+        entry = entries[0]
+        response = original_response(await original_bytes(db, entry), entry["mime"], entry["name"])
+    else:
+        output = io.BytesIO()
+        with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_STORED) as archive:
+            for index, entry in enumerate(entries):
+                archive.writestr(f"{index+1:03d}/{entry['name']}", await original_bytes(db, entry))
+        response = original_response(output.getvalue(), "application/zip", f"research-v{row.version}-originals.zip")
+    await ci_access.record_delivery(db, row, actor, policy)
+    return response
 
 
 @router.get("/reports/{report_id}/files/{index}/pages/{page}")
 async def visual_page(report_id: str, index: int, page: int, request: Request, actor: Actor, db: DB,
-                      owner_id: int | None = None, width: int = Query(1400, ge=120, le=2200)):
-    entry, data = await file_for(db, actor, request, report_id, index, owner_id)
+                      owner_id: int | None = None, width: int = Query(1400, ge=120, le=ci.MAX_VIEW_WIDTH)):
+    row = await read_report(db, actor, request, report_id, owner_id)
+    entry = file_entry(row, index)
     if entry["role"] != "visual" or not 0 <= page < entry["pages"]:
         raise HTTPException(404, "Research page not found")
-    mime = entry["mime"]
-    if mime == "application/pdf":
-        try:
-            data = ci.render_pdf_page(data, page, width)
-            mime = "image/png"
-        except Exception as exc:
-            raise HTTPException(422, "This PDF page could not be rendered; download the original") from exc
-    elif width <= 300:
-        # A bounded display thumbnail; original bytes remain unchanged.
-        import io
-        from PIL import Image
-        with Image.open(io.BytesIO(data)) as im:
-            im.thumbnail((width, width * 2))
-            out=io.BytesIO()
-            im.convert("RGBA" if "A" in im.getbands() else "RGB").save(out,format="PNG")
-            data, mime = out.getvalue(), "image/png"
-    return Response(data, media_type=mime, headers={"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"})
+    data = await original_bytes(db, entry)
+    # Read access never sends the original source file. Render bounded high-resolution display pixels.
+    from starlette.concurrency import run_in_threadpool
+    try:
+        if entry["mime"] == "application/pdf":
+            data = await run_in_threadpool(ci.render_pdf_page, data, page, width)
+        else:
+            data = await run_in_threadpool(ci.render_image_page, data, width)
+    except Exception as exc:
+        raise HTTPException(422, "This research page could not be rendered") from exc
+    return Response(data, media_type="image/png", headers={"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"})
+
+
+@router.get("/admin/access")
+async def research_access_admin(actor: Actor, db: DB, limit: int = Query(200, ge=1, le=500), offset: int = Query(0, ge=0)):
+    administrator(actor)
+    # Administrator only: join actual registered human users and immutable report versions.
+    interests = (await db.execute(select(IntelligenceInterest, User.username, User.email, IntelligenceReport.title, IntelligenceReport.version)
+        .join(User, User.id == IntelligenceInterest.actor_id).join(IntelligenceReport, IntelligenceReport.id == IntelligenceInterest.last_report_id)
+        .order_by(IntelligenceInterest.last_seen_at.desc()).offset(offset).limit(limit))).all()
+    downloads = (await db.execute(select(IntelligenceDownload, User.username, IntelligenceReport.title, IntelligenceReport.version)
+        .join(User, User.id == IntelligenceDownload.actor_id).join(IntelligenceReport, IntelligenceReport.id == IntelligenceDownload.report_id)
+        .order_by(IntelligenceDownload.created_at.desc()).offset(offset).limit(limit))).all()
+    requests = (await db.execute(select(IntelligenceDownloadRequest, User.username, IntelligenceReport.title, IntelligenceReport.version)
+        .join(User, User.id == IntelligenceDownloadRequest.requested_by).join(IntelligenceReport, IntelligenceReport.id == IntelligenceDownloadRequest.report_id)
+        .order_by((IntelligenceDownloadRequest.status == "requested").desc(), IntelligenceDownloadRequest.created_at.desc()).offset(offset).limit(limit))).all()
+    return {
+        "registered_readers": await db.scalar(select(func.count(func.distinct(IntelligenceInterest.actor_id)))),
+        "interest_count": await db.scalar(select(func.count()).select_from(IntelligenceInterest)),
+        "download_count": await db.scalar(select(func.count()).select_from(IntelligenceDownload)),
+        "request_count": await db.scalar(select(func.count()).select_from(IntelligenceDownloadRequest)),
+        "interests": [{"actor_id":i.actor_id, "username":name, "email":email, "report_id":i.last_report_id, "title":title,
+                       "version":version, "views":i.views, "updates_opt_in":i.updates_opt_in,
+                       "last_seen_at":i.last_seen_at} for i,name,email,title,version in interests],
+        "downloads": [{"id":d.id, "actor_id":d.actor_id, "username":name, "report_id":d.report_id, "title":title,
+                       "version":version, "subscription_id":d.subscription_id, "file_index":d.file_index,
+                       "created_at":d.created_at} for d,name,title,version in downloads],
+        "requests": [{**ci_access.request_view(r), "username":name, "title":title, "version":version}
+                     for r,name,title,version in requests],
+    }
+
+
+class DownloadDecision(BaseModel):
+    approve: bool
+    notes: str = Field(min_length=3, max_length=2000)
+
+
+@router.post("/admin/download-requests/{request_id}/decision")
+async def decide_download(request_id: str, body: DownloadDecision, actor: Actor, db: DB):
+    administrator(actor)
+    if len(body.notes.strip()) < 3:
+        raise HTTPException(422, "Record a decision reason")
+    return await ci_access.decide_request(db, actor, request_id, body.approve, body.notes.strip())
 
 
 class Review(BaseModel):

@@ -9,6 +9,8 @@ import calendar
 import hashlib
 import io
 import json
+import math
+from threading import Lock
 import uuid
 from datetime import date
 from pathlib import Path
@@ -16,7 +18,7 @@ from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 from fastapi import HTTPException
-from PIL import Image
+from PIL import Image, ImageOps
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 from sqlalchemy import or_, select
 from app.models.commercial_intelligence import IntelligenceMarket, IntelligenceReport, IntelligenceBlob
@@ -35,6 +37,10 @@ MAX_FILE = 16 * 1024 * 1024
 MAX_PRIVATE_PDF = 40 * 1024 * 1024
 MAX_TOTAL = 80 * 1024 * 1024
 MAX_PAGES = 150
+MAX_VIEW_WIDTH = 4800
+MAX_VIEW_HEIGHT = 6400
+MAX_VIEW_PIXELS = 16_000_000
+PDFIUM_LOCK = Lock()  # PDFium is not thread safe across concurrent page renders/parsing.
 
 
 class Strict(BaseModel):
@@ -206,23 +212,24 @@ def inspect_file(data: bytes, filename: str, role: str) -> tuple[str, int]:
     if data.startswith(b"%PDF-"):
         if role == "structured":
             raise ValueError("Structured research must be JSON")
-        import pypdfium2 as pdfium
-        pdf = pdfium.PdfDocument(data)
-        try:
-            pages = len(pdf)
-            if not 1 <= pages <= MAX_PAGES:
-                raise ValueError("PDF page count exceeds limit")
-            # Force the parser to open each page before accepting the report.
-            for i in range(pages):
-                p = pdf[i]
-                try:
-                    width, height = p.get_size()
-                    if not 0 < width <= 20000 or not 0 < height <= 20000:
-                        raise ValueError("Unsupported PDF page dimensions")
-                finally:
-                    p.close()
-        finally:
-            pdf.close()
+        with PDFIUM_LOCK:
+            import pypdfium2 as pdfium
+            pdf = pdfium.PdfDocument(data)
+            try:
+                pages = len(pdf)
+                if not 1 <= pages <= MAX_PAGES:
+                    raise ValueError("PDF page count exceeds limit")
+                # Force the parser to open each page before accepting the report.
+                for i in range(pages):
+                    p = pdf[i]
+                    try:
+                        width, height = p.get_size()
+                        if not 0 < width <= 20000 or not 0 < height <= 20000:
+                            raise ValueError("Unsupported PDF page dimensions")
+                    finally:
+                        p.close()
+            finally:
+                pdf.close()
         return "application/pdf", pages if role == "visual" else 0
     try:
         with Image.open(io.BytesIO(data)) as im:
@@ -256,24 +263,45 @@ def inspect_file(data: bytes, filename: str, role: str) -> tuple[str, int]:
 
 
 def render_pdf_page(data: bytes, index: int, width: int) -> bytes:
-    import pypdfium2 as pdfium
-    pdf = pdfium.PdfDocument(data)
-    try:
-        page = pdf[index]
+    with PDFIUM_LOCK:
+        import pypdfium2 as pdfium
+        pdf = pdfium.PdfDocument(data)
         try:
-            w, h = page.get_size()
-            scale = min(width / w, 2600 / h)
-            bitmap = page.render(scale=scale)
+            page = pdf[index]
             try:
-                output = io.BytesIO()
-                bitmap.to_pil().save(output, format="PNG")
-                return output.getvalue()
+                w, h = page.get_size()
+                scale = min(width / w, MAX_VIEW_HEIGHT / h, math.sqrt(MAX_VIEW_PIXELS / (w * h)))
+                bitmap = page.render(scale=scale)
+                try:
+                    output = io.BytesIO()
+                    bitmap.to_pil().save(output, format="PNG")
+                    return output.getvalue()
+                finally:
+                    bitmap.close()
             finally:
-                bitmap.close()
+                page.close()
         finally:
-            page.close()
-    finally:
-        pdf.close()
+            pdf.close()
+
+
+def render_image_page(data: bytes, width: int) -> bytes:
+    """Display-only PNG rendition, no original file metadata or original download.
+    Keep original pixels when within the requested dimensions and safety budget.
+    """
+    with Image.open(io.BytesIO(data)) as src:
+        im = ImageOps.exif_transpose(src)
+        scale = min(1, width / im.width, MAX_VIEW_HEIGHT / im.height,
+                    math.sqrt(MAX_VIEW_PIXELS / (im.width * im.height)))
+        if scale < 1:
+            im = im.resize((max(1, int(im.width * scale)), max(1, int(im.height * scale))), Image.Resampling.LANCZOS)
+        # Convert to fresh pixels without metadata (including original EXIF and source bytes).
+        mode = "RGBA" if "A" in im.getbands() or "transparency" in im.info else "RGB"
+        converted = im.convert(mode)
+        clean = Image.new(mode, converted.size)
+        clean.paste(converted)
+        output = io.BytesIO()
+        clean.save(output, format="PNG")
+        return output.getvalue()
 
 
 async def target_owner(db, owner_id: int) -> User:

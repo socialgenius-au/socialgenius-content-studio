@@ -26,6 +26,9 @@ export type ContextReport = Pick<Report,'id'|'title'|'category'|'version'|'resea
 export type IntelligenceContext = {reports:ContextReport[]}
 export type Workspace = {owner_id:number;name:string;kind:'workspace'|'account'}
 export type Refresh = {id:string;owner_id:number;requested_by:number;report_id:string;baseline_version:number;market:Market;category:Category;status:'requested'|'fulfilled';created_at:string;resolved_at:string|null;resolved_report_id:string|null;already_requested?:boolean}
+export type DownloadAccess = {mode:'subscribe'|'paid'|'administrator';remaining:number|null;used:number;limit:number|null;request_status:'requested'|'approved'|'rejected'|null;can_download:boolean;updates_opt_in:boolean}
+export type DownloadRequest = {id:string;report_id:string;subscription_id:string;requested_by:number;status:'requested'|'approved'|'rejected';created_at:string;decided_at:string|null;review_notes:string|null;username?:string;title?:string;version?:number}
+export type ResearchAccessAdmin = {registered_readers:number;interest_count:number;download_count:number;request_count:number;interests:{actor_id:number;username:string;email:string;report_id:string;title:string;version:number;views:number;updates_opt_in:boolean;last_seen_at:string}[];downloads:{id:string;actor_id:number;username:string;report_id:string;title:string;version:number;subscription_id:string|null;file_index:number|null;created_at:string}[];requests:DownloadRequest[]}
 const ROOT='/commercial-intelligence'
 const params=(owner?:number|null)=>owner?{owner_id:owner}:{}
 export const commercialIntelligence = {
@@ -39,6 +42,11 @@ export const commercialIntelligence = {
   import:async(form:FormData)=>(await api.post<Report>(ROOT+'/admin/import',form,{headers:{'Content-Type':'multipart/form-data'}})).data,
   submit:async(id:string)=>(await api.post<Report>(ROOT+'/admin/reports/'+id+'/submit')).data,
   review:async(id:string,approve:boolean,notes:string,visual_reviewed:boolean,confidentiality_reviewed:boolean)=>(await api.post<Report>(ROOT+'/admin/reports/'+id+'/'+(approve?'approve':'reject'),{notes,visual_reviewed,confidentiality_reviewed})).data,
+  downloadAccess:async(id:string,owner?:number|null)=>(await api.get<DownloadAccess>(ROOT+'/reports/'+id+'/download-access',{params:params(owner)})).data,
+  requestDownload:async(id:string,owner?:number|null)=>(await api.post<DownloadRequest>(ROOT+'/reports/'+id+'/download-requests',null,{params:params(owner)})).data,
+  updates:async(id:string,opt_in:boolean,owner?:number|null)=>(await api.put<{updates_opt_in:boolean}>(ROOT+'/reports/'+id+'/updates',{opt_in},{params:params(owner)})).data,
+  accessAdmin:async(offset=0)=>(await api.get<ResearchAccessAdmin>(ROOT+'/admin/access',{params:{limit:100,offset}})).data,
+  decideDownload:async(id:string,approve:boolean,notes:string)=>(await api.post<DownloadRequest>(ROOT+'/admin/download-requests/'+id+'/decision',{approve,notes})).data,
   downloadReport:async(id:string,owner?:number|null)=>(await api.get<Blob>(ROOT+'/reports/'+id+'/download',{params:params(owner),responseType:'blob'})).data,
   original:async(id:string,index:number,owner?:number|null)=>(await api.get<Blob>(ROOT+'/reports/'+id+'/files/'+index,{params:params(owner),responseType:'blob'})).data,
   page:async(id:string,index:number,page:number,width:number,owner?:number|null,signal?:AbortSignal)=>(await api.get<Blob>(ROOT+'/reports/'+id+'/files/'+index+'/pages/'+page,{params:{...params(owner),width},responseType:'blob',signal})).data,

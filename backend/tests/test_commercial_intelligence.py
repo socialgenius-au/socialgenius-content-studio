@@ -1,5 +1,6 @@
 """CI-01 isolated acceptance contract. Synthetic fixture, NOT Flourish research."""
 import io
+import asyncio
 import json
 from datetime import datetime, timezone
 from PIL import Image, ImageDraw
@@ -122,23 +123,26 @@ async def test_import_persistence_permissions_context_and_refresh(lab):
         report=(await c.get(BASE+"/context",headers=h(n))).json()["reports"][0]
         assert len(report["structured"]["competitors"])==18 and len(report["structured"]["opportunities"])==7
         assert report["structured"]["competitors"][0]["published_pricing"]["kind"]=="verified"
-    assert (await c.get(BASE+"/reports/"+rid,headers=h("client_c"))).status_code==404
-    assert (await c.get(BASE+"/reports/"+rid+"/files/0",headers=h("client_c"))).status_code==404
+    assert (await c.get(BASE+"/reports/"+rid,headers=h("client_c"))).status_code==200 # published reusable research is now open to registered users
+    assert (await c.get(BASE+"/reports/"+rid+"/files/0",headers=h("client_c"))).status_code==403
     assert (await c.get(BASE+"/context",headers=h("client_c"))).json()["reports"]==[]
     for i,f in enumerate(files):
-        original=await c.get(BASE+f"/reports/{rid}/files/{i}",headers=h("client_a"))
+        assert (await c.get(BASE+f"/reports/{rid}/files/{i}",headers=h("client_a"))).status_code==403
+        original=await c.get(BASE+f"/reports/{rid}/files/{i}",headers=admin)
         assert original.status_code==200 and original.content==f[1]
         assert original.headers["cache-control"]=="private, no-store"
         if i<12:
             page=await c.get(BASE+f"/reports/{rid}/files/{i}/pages/0",headers=h("client_a"))
-            assert page.status_code==200 and page.content==f[1]
+            assert page.status_code==200 and page.headers["content-type"]=="image/png"
+            assert Image.open(io.BytesIO(page.content)).tobytes()==Image.open(io.BytesIO(f[1])).tobytes()
     import zipfile
-    package = await c.get(BASE+f"/reports/{rid}/download",headers=h("client_a"))
+    assert (await c.get(BASE+f"/reports/{rid}/download",headers=h("client_a"))).status_code==403
+    package = await c.get(BASE+f"/reports/{rid}/download",headers=admin)
     assert package.status_code==200
     with zipfile.ZipFile(io.BytesIO(package.content)) as archive:
         assert len(archive.namelist())==12
         assert archive.read("001/page-3.png")==files[0][1]
-    assert (await c.get(BASE+f"/reports/{rid}/download",headers=h("client_c"))).status_code==404
+    assert (await c.get(BASE+f"/reports/{rid}/download",headers=h("client_c"))).status_code==403
     # Login again in a new HTTP client session, same permanent DB, no JS cache or old token.
     await engine.dispose()
     login=await c.post("/auth/login",json={"username":"client_a","password":PASSWORD})
@@ -246,3 +250,120 @@ async def test_managed_workspace_grants_and_acceptance_flag(lab,monkeypatch):
 def test_normalisation_and_calendar_month_end():
     assert market_key(MARKET)==market_key({k:v.upper() for k,v in MARKET.items()})
     assert review_date(date(2026,8,31),6)==date(2027,2,28)
+
+
+@pytest.mark.asyncio
+async def test_ci02_registered_readers_paid_quota_requests_versions_and_privacy(lab):
+    c,dbs,users,h,_=lab
+    admin=h("admin")
+    shared=await upload(c,admin,meta("industry",roles=["visual"],data={"findings":[{"title":"Fixture",**evidence()}]}),[("fixture.png",image(1),"image/png")])
+    rid=shared.json()["id"]
+    free=h("client_b")
+    assert (await c.get(BASE+"/reports/"+rid,headers=free)).status_code==404
+    await publish(c,admin,shared.json())
+    assert (await c.get(BASE+"/reports",headers=free)).json()[0]["id"]==rid
+    assert (await c.get(BASE+"/reports/"+rid,headers=free)).status_code==200
+    assert (await c.get(BASE+"/reports/"+rid+"/files/0/pages/0?width=4800",headers=free)).status_code==200
+    assert (await c.get(BASE+"/reports/"+rid+"/download-access",headers=free)).json()["mode"]=="subscribe"
+    for url in ["/download","/files/0"]:
+        assert (await c.get(BASE+"/reports/"+rid+url,headers=free)).status_code==403
+    assert (await c.post(BASE+"/reports/"+rid+"/download-requests",headers=free)).status_code==403
+    assert (await c.put(BASE+"/reports/"+rid+"/updates",headers=free,json={"opt_in":True})).json()["updates_opt_in"]
+    assert (await c.get(BASE+"/reports/"+rid+"/download-access",headers=free)).json()["updates_opt_in"]
+    assert (await c.get(BASE+"/admin/access",headers=free)).status_code==403
+    overview=(await c.get(BASE+"/admin/access",headers=admin)).json()
+    assert overview["registered_readers"]==1 and overview["interests"][0]["updates_opt_in"]
+    assert (await c.put(BASE+"/reports/"+rid+"/updates",headers=free,json={"opt_in":False})).status_code==200
+
+    # Free plan can browse even with intelligence feature off and without any chosen workspace.
+    def subbody(plan, user):
+        return {"name":"Fixture subscription","plan_code":plan,"owner_user_id":users[user].id,"workspace_name":"Fixture workspace"}
+    sub=await c.post("/saas/admin/subscriptions",headers=admin,json=subbody("free","seat"))
+    assert sub.status_code==200,sub.text
+    wid=sub.json()["workspace"]["id"]
+    assert (await c.get(BASE+"/reports",headers=h("seat"))).status_code==200
+    assert (await c.get(BASE+"/reports/"+rid,headers=h("seat",wid))).status_code==200
+    assert (await c.get(BASE+"/reports/"+rid+"/download",headers=h("seat",wid))).status_code==403
+    assert (await c.get(BASE+"/reports/"+rid,headers=h("client_a",wid))).status_code==404
+
+    # Existing SaaS commercial authority: explicit paid status, paid plan and enabled entitlements.
+    plans=(await c.get("/saas/admin/plans",headers=admin)).json()
+    plan=next(x for x in plans if x["code"]=="pro")
+    plan["config"]["features"]["intelligence"]=True
+    plan["config"]["features"]["download"]=True
+    assert (await c.put("/saas/admin/plans/pro",headers=admin,json={**{k:plan[k] for k in ("code","name","active","config")},"expected_revision":plan["revision"]})).status_code==200
+    pro=await c.post("/saas/admin/subscriptions",headers=admin,json=subbody("pro","client_a"))
+    assert pro.status_code==200,pro.text
+    sid=pro.json()["id"];pw=pro.json()["workspace"]["id"];paid=h("client_a",pw)
+    assert (await c.get(BASE+"/reports/"+rid+"/download",headers=paid)).status_code==403 # payment unconfigured
+    assert (await c.patch("/saas/admin/subscriptions/"+sid,headers=admin,json={"payment_status":"paid"})).status_code==200
+    route=BASE+"/reports/"+rid
+    assert (await c.get(route+"/download-access",headers=paid)).json()["remaining"]==3
+    assert (await c.post(route+"/download-requests",headers=paid)).status_code==409
+    assert (await c.get(route+"/files/99",headers=paid)).status_code==404
+    assert (await c.get(route+"/download-access",headers=paid)).json()["remaining"]==3
+    # Parallel deliveries can't exceed the shared subscription/report-version limit.
+    results=await asyncio.gather(*[c.get(route+("/download" if j%2 else "/files/0"),headers=paid) for j in range(5)])
+    assert sorted(x.status_code for x in results)==[200,200,200,403,403]
+    assert all(r.content==image(1) for r in results if r.status_code==200)
+    assert (await c.get(route+"/download-access",headers=paid)).json()["remaining"]==0
+    reqs=await asyncio.gather(*[c.post(route+"/download-requests",headers=paid) for _ in range(3)])
+    assert all(r.status_code==200 for r in reqs)
+    assert len({r.json()["id"] for r in reqs})==1
+    req=reqs[0].json()["id"]
+    decision=BASE+"/admin/download-requests/"+req+"/decision"
+    assert (await c.post(decision,headers=paid,json={"approve":True,"notes":"not authorised"})).status_code==403
+    assert (await c.post(decision,headers=admin,json={"approve":True,"notes":"Approved fixture only"})).status_code==200
+    assert (await c.post(decision,headers=admin,json={"approve":True,"notes":"Duplicate decision"})).status_code==409
+    assert (await c.get(route+"/download-access",headers=paid)).json()["remaining"]==1
+    assert (await c.get(route+"/download",headers=paid)).status_code==200
+    assert (await c.get(route+"/download",headers=paid)).status_code==403
+    overview=(await c.get(BASE+"/admin/access",headers=admin)).json()
+    assert overview["download_count"]==4 and overview["requests"][0]["status"]=="approved"
+
+    # Quarterly approved version has its own three deliveries; old version remains intact.
+    v2=await upload(c,admin,meta("industry",day="2027-03-01",roles=["visual"],data={"findings":[{"title":"Fixture",**evidence()}]}),[("fixture.png",image(1),"image/png")])
+    await publish(c,admin,v2.json())
+    assert (await c.get(BASE+"/reports/"+v2.json()["id"]+"/download-access",headers=paid)).json()["remaining"]==3
+    assert (await c.get(route+"/download-access",headers=paid)).json()["remaining"]==0
+    assert (await c.patch("/saas/admin/subscriptions/"+sid,headers=admin,json={"payment_status":"unpaid"})).status_code==200
+    assert (await c.get(BASE+"/reports/"+v2.json()["id"]+"/download",headers=paid)).status_code==403
+    assert (await c.get(BASE+"/reports/"+v2.json()["id"],headers=paid)).status_code==200
+
+    from app.models.saas import SaaSWorkspace
+    async with dbs() as db: oid=(await db.get(SaaSWorkspace,pw)).storage_owner_id
+    private=await upload(c,admin,meta("business",target=oid,roles=["visual"],data={"recommendations":[{"title":"Private fixture",**evidence("Private fixture","recommendation")}]}),[("private.png",image(2),"image/png")])
+    await publish(c,admin,private.json())
+    pr=BASE+"/reports/"+private.json()["id"]
+    assert (await c.get(pr,headers=paid)).status_code==200
+    for suffix in ["","/download-access","/download","/files/0","/files/0/pages/0"]:
+        assert (await c.get(pr+suffix,headers=free)).status_code==404
+    assert (await c.get(pr,headers=h("client_a"))).status_code==404
+
+
+@pytest.mark.asyncio
+async def test_ci_fix_high_resolution_visual_renditions(lab):
+    c,_,_,h,_=lab
+    admin=h("admin")
+    files=[]
+    for fmt,ext,mime in [("PNG","png","image/png"),("JPEG","jpg","image/jpeg"),("WEBP","webp","image/webp")]:
+        b=io.BytesIO(); Image.new("RGB",(2600,1900),(30,50,80)).save(b,fmt)
+        files.append(("fixture."+ext,b.getvalue(),mime))
+    files.append(("fixture.pdf",pdf(),"application/pdf"))
+    result=await upload(c,admin,meta("industry",roles=["visual"]*4,data={"findings":[{"title":"Fixture",**evidence()}]}),files)
+    assert result.status_code==201,result.text
+    await publish(c,admin,result.json())
+    root=BASE+"/reports/"+result.json()["id"]
+    free=h("client_b")
+    for i in range(4):
+        p=await c.get(root+f"/files/{i}/pages/0?width=4800",headers=free)
+        assert p.status_code==200,p.text[:100]
+        rendered=Image.open(io.BytesIO(p.content))
+        assert rendered.width==2600 if i<3 else rendered.width>2200
+        assert rendered.width*rendered.height<=16_010_000
+        assert p.headers["cache-control"]=="private, no-store"
+        assert (await c.get(root+f"/files/{i}",headers=free)).status_code==403
+        assert (await c.get(root+f"/files/{i}",headers=admin)).content==files[i][1]
+    assert (await c.get(root+"/files/3/pages/1?width=4800",headers=free)).status_code==200
+    assert (await c.get(root+"/files/3/pages/2?width=4800",headers=free)).status_code==404
+    assert (await c.get(root+"/files/3/pages/0?width=4801",headers=free)).status_code==422

@@ -89,7 +89,7 @@ function AppRoutes() {
   const { user, loading } = useAuth()
   const location = useLocation()
   const path=location.pathname.replace(/\/$/,'')
-  const accountPages=['/home','/studio-home-preview','/subscriptions','/subscription-invite','/login','/verify-email','/forgot-password','/reset-password']
+  const accountPages=['/home','/studio-home-preview','/subscriptions','/subscription-invite','/login','/verify-email','/forgot-password','/reset-password',...(COMMERCIAL_INTELLIGENCE_ENABLED?['/commercial-intelligence']:[])]
   const workspacePages=['/post-creator-v2','/carousel-creator','/reel-creator','/create-brief','/video-studio-v3','/virtual-asset-library','/home','/studio-home-preview',...(COMMERCIAL_INTELLIGENCE_ENABLED?['/commercial-intelligence']:[])]
   if(user?.saas_managed && user.role!=='admin' && !accountPages.includes(path) && (!selectedWorkspace() || !workspacePages.includes(path))) return <Navigate to="/subscriptions" replace />
   if (user?.role === 'post_creator_client' && !['/post-creator-v2','/home','/studio-home-preview','/subscriptions','/subscription-invite',...(COMMERCIAL_INTELLIGENCE_ENABLED?['/commercial-intelligence']:[])].includes(path)) return <Navigate to="/post-creator-v2" replace />

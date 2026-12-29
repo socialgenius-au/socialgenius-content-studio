@@ -33,7 +33,7 @@ export function UniversalHeader({workspaceSlotRef,journey}:{workspaceSlotRef?:(e
   return()=>{document.removeEventListener('pointerdown',close);document.removeEventListener('keydown',key)}
  },[account])
  if(!user)return null
- const ciAllowed=COMMERCIAL_INTELLIGENCE_ENABLED&&(!user.saas_managed||user.role==='admin'||!!selectedWorkspace())
+ const ciAllowed=COMMERCIAL_INTELLIGENCE_ENABLED
  const action=async(fn:()=>Promise<unknown>)=>{if(busy)return;setBusy(true);try{await fn()}finally{setBusy(false)}}
  const link=(path:string)=> (e:MouseEvent<HTMLAnchorElement>)=>{
   if(e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return
