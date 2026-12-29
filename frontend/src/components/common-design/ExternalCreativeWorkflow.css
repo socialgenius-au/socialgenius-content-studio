@@ -27,8 +27,8 @@
   border-color: var(--ui-selected);
 }
 .sg-external-creative :is(button, a).sg-external-primary:hover:not(:disabled) {
-  background: var(--sg-external-accent-ink);
-  color: var(--ui-selected-text);
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
 }
 .sg-external-creative button[aria-pressed=true]:not([data-slide-id] *, .sg-live-preview *) {
   background: var(--sg-external-accent);

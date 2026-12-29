@@ -1,8 +1,8 @@
 
 .vsv2{
-  --v-bg:#f8faf9;--v-panel:#ffffff;--v-panel-2:#f7fbf8;--v-text:#14201a;--v-muted:var(--text-secondary);
-  --v-line:#e0e7e2;--v-accent:#0e7a3f;--v-accent-2:#12a656;--v-soft:#e9f6ee;--v-shadow:0 7px 24px rgba(24,74,47,.06);
-  --v-sidebar:#ffffff;--v-chip:#eef7f1;--v-blue:#2478b8;--v-purple:hsl(var(--primary));--v-pink:hsl(var(--accent));--v-aqua:#6fd8cb;
+  --v-bg:hsl(var(--background));--v-panel:hsl(var(--card));--v-panel-2:hsl(var(--muted));--v-text:hsl(var(--foreground));--v-muted:var(--text-secondary);
+  --v-line:var(--ui-border);--v-accent:hsl(var(--primary));--v-accent-2:var(--ui-nav-hover);--v-soft:var(--ui-selected);--v-shadow:0 7px 24px rgba(24,74,47,.06);
+  --v-sidebar:hsl(var(--card));--v-chip:hsl(var(--muted));--v-blue:#2478b8;--v-purple:hsl(var(--primary));--v-pink:hsl(var(--accent));--v-aqua:#6fd8cb;
   /* Phase 1 (V2 Inserts/B-roll): a warm tone distinct from V1's --v-blue and A1's --v-aqua —
      "secondary video, not primary" reads immediately on the timeline. */
   --v-amber:#c8791f;
@@ -513,3 +513,11 @@
     position: static;
   }
 }
+
+/* Application chrome only; leave the sequence canvas and clip/media content alone. */
+.vsv2-sidebar{background:var(--ui-nav);color:var(--ui-nav-text);min-height:0;height:var(--sg-content-height,100dvh);overflow:hidden}
+.vsv2-sidebar .vsv2-module-label{font-size:14px;color:var(--ui-nav-text);margin:8px 12px}
+.vsv2-sidebar .vsv2-side-nav{overflow:auto;min-height:0}
+.vsv2-sidebar .vsv2-side-nav button{color:var(--ui-nav-text)}
+.vsv2-sidebar .vsv2-side-nav button.active,.vsv2-sidebar .vsv2-side-nav button:hover{background:var(--ui-selected);color:var(--ui-selected-text)}
+.vsv2-sidebar .vsv2-project-card{color:var(--text-primary);flex-shrink:0}

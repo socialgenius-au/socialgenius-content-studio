@@ -1,3 +1,4 @@
+import { studioBrandLogo } from '../../components/navigation/StudioBrand'
 import {useNavigationGuard,useDepartureGuard,rememberCreatorRoute} from '../../components/navigation/navigationSafety'
 import VisualJourney from '../../components/common-design/VisualJourney'
 import {postJourney} from '../../components/common-design/visualJourneyModel'
@@ -30,7 +31,7 @@ import ExportPanel from '../carousel-creator/components/ExportPanel'
 import { AuthBanner, ConflictBanner, RecoveryPrompt, SaveBadge } from '../carousel-creator/components/SyncStatus'
 import { usePostFormat } from './format/PostFormatContext'
 import { createPostDocument, createBlankPostDocument, emptyBrief } from './workflow'
-import { illustratedPage, illustratedTemplates, postBrandMark } from './illustratedTemplates'
+import { illustratedPage, illustratedTemplates } from './illustratedTemplates'
 import { PostSessionProvider, usePostSession, type OpenedPost } from './session'
 import PostWorkspace from './components/PostWorkspace'
 import HoverToolRail from './components/HoverToolRail'
@@ -94,7 +95,7 @@ function ProjectList({ server, onCreate, onBlank, onOpen, onDuplicate }: { serve
 
 function Wordmark() {
   const leave=useDepartureGuard(),{user}=useAuth()
-  return <a className="sg-new-post-brand" href="/home" onClick={e=>{if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();if(user)rememberCreatorRoute(user.id,window.location.pathname,window.location.search);void leave().then(ok=>{if(ok)window.location.assign('/home')})}}><img src={postBrandMark} alt=""/><span><strong>Social Genius</strong><small>The Positioning People</small></span></a>
+  return <a className="sg-new-post-brand" href="/home" onClick={e=>{if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();if(user)rememberCreatorRoute(user.id,window.location.pathname,window.location.search);void leave().then(ok=>{if(ok)window.location.assign('/home')})}}><img src={studioBrandLogo} alt=""/><span><strong>Social Genius</strong><small>The Positioning People</small></span></a>
 }
 
 function Editor({ server, brandStore, onCreate, onBlank, onOpen, onCreativeDirector, onExternalCreative }: { brandStore:BrandKitStore;server: CarouselServer; onCreate: () => Promise<void>; onBlank: () => Promise<void>; onOpen: (id: string) => Promise<void>; onCreativeDirector: (context: DirectorContext, linked?: (id:string)=>Promise<void>) => void; onExternalCreative:()=>void }) {

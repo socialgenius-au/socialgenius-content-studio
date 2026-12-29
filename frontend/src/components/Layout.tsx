@@ -17,14 +17,10 @@ export default function Layout({ children }: { children: ReactNode }) {
   const isActive = (path: string) => location.pathname === path
 
   return (
-    <div className="sg-ui-light" style={s.root}>
-      <nav style={s.nav}>
-        <Link to="/home" style={s.brand}>
-          <span style={s.brandName}>SocialGenius</span>
-          <span style={s.brandSub}>Content Studio</span>
-        </Link>
+    <div className="sg-ui-light sg-legacy-layout" style={s.root}>
+      <nav className="sg-legacy-nav" style={s.nav}>
 
-        <div style={s.navLinks}>
+        <div className="sg-legacy-links" style={s.navLinks}>
           {([
             { to: '/dashboard',  label: 'Dashboard' },
             { to: '/planner',    label: 'New Plan' },
@@ -38,12 +34,11 @@ export default function Layout({ children }: { children: ReactNode }) {
           ))}
         </div>
 
-        <div style={s.navRight}>
-          <VisualJourney title="Content Studio" steps={studioJourney} active={studioStage(location.pathname)}/><span style={s.badge}>{user?.username}</span>
-          <button onClick={handleLogout} style={s.logoutBtn}>Sign out</button>
+        <div className="sg-legacy-user" style={s.navRight}>
+          <span style={s.badge}>{user?.username}</span>
         </div>
       </nav>
-      <main style={s.main}>{children}</main>
+      <main className="sg-legacy-main" style={s.main}>{children}</main>
     </div>
   )
 }

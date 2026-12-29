@@ -1,3 +1,4 @@
+import StudioBrand from '../../components/navigation/StudioBrand'
 import VisualJourney from '../../components/common-design/VisualJourney'
 import {journeyStep} from '../../components/common-design/visualJourneyModel'
 
@@ -155,13 +156,8 @@ export default function VideoStudioV2() {
     <ProjectPersistence />
     <div className="vsv2 vsv2--light">
       <aside className="vsv2-sidebar">
-        <div className="vsv2-brand">
-          <div className="vsv2-brandmark">▶</div>
-          <div>
-            <strong>Video Studio</strong>
-            <span>From Brief to High-Performing Video</span>
-          </div>
-        </div>
+        <StudioBrand/>
+        <h2 className="vsv2-module-label">Video Studio</h2>
 
         <nav className="vsv2-side-nav">
           {workflow.map(item => {

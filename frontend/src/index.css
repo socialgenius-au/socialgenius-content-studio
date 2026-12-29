@@ -12,9 +12,9 @@
 
 :root {
   /* Brand identity — constant across themes, never overridden */
-  --green: #1E3D2A;
-  --gold: #C89A2E;
-  --cream: #F5F0E8;
+  --green: hsl(var(--primary));
+  --gold: var(--ui-gold);
+  --cream: hsl(var(--background));
   --brand-header: var(--green);
   --brand-header-text: var(--cream);
   --brand-accent: var(--gold);
@@ -39,8 +39,8 @@ body {
   font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  background: var(--canvas-bg, #F5F0E8);
-  color: var(--text-primary, #1a1a1a);
+  background: hsl(var(--background));
+  color: hsl(var(--foreground));
   transition: background 0.15s, color 0.15s;
 }
 

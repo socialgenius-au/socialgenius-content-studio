@@ -8,6 +8,8 @@ import VisualJourney, {type VisualJourneyProps} from '../common-design/VisualJou
 import {studioJourney,studioStage} from '../common-design/visualJourneyModel'
 import {rememberCreatorRoute,useSafeNavigation} from './navigationSafety'
 import './UniversalHeader.css'
+import StudioBrand from './StudioBrand'
+import {JourneyScope,useContextualJourney} from '../common-design/JourneyScope'
 
 const HeaderSlot = createContext<HTMLElement|null>(null)
 const JourneyRegistration = createContext<((journey:VisualJourneyProps|undefined)=>void)|null>(null)
@@ -20,6 +22,7 @@ export function useUniversalJourney(journey:VisualJourneyProps|undefined){
 
 export function UniversalHeader({workspaceSlotRef,journey}:{workspaceSlotRef?:(element:HTMLDivElement|null)=>void;journey?:VisualJourneyProps}={}){
  const {user,logout}=useAuth(),location=useLocation(),{go,leave}=useSafeNavigation()
+ const contextual=useContextualJourney()
  const [account,setAccount]=useState(false),[busy,setBusy]=useState(false)
  const accountRef=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null)
  useEffect(()=>{setAccount(false);if(user)rememberCreatorRoute(user.id,location.pathname,location.search)},[user?.id,location.pathname,location.search])
@@ -40,11 +43,11 @@ export function UniversalHeader({workspaceSlotRef,journey}:{workspaceSlotRef?:(e
  const navigateTo=(path:string)=>{if(user)rememberCreatorRoute(user.id,window.location.pathname,window.location.search);return go(path)}
  const homeClick=(path:string)=>(e:MouseEvent<HTMLAnchorElement>)=>{if(e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();void action(()=>navigateTo(path))}
  return <header className="sg-universal-header">
-  <Link to="/home" className="sg-universal-logo" onClick={homeClick('/home')} aria-label="Social Genius Home"><img src="/social-genius-official-logo.svg" alt=""/><span>Social Genius<small>Content Studio</small></span></Link>
+  <StudioBrand variant="toolbar"/>
   <nav aria-label="Universal navigation" className="sg-universal-nav">
    <Link to="/home" aria-current={location.pathname==='/home'?'page':undefined} onClick={homeClick('/home')}><Home size={17}/><span>Home</span></Link>
    {ciAllowed&&<Link to="/commercial-intelligence" aria-current={location.pathname==='/commercial-intelligence'?'page':undefined} onClick={homeClick('/commercial-intelligence')}><BookOpen size={17}/><span>Commercial Intelligence</span></Link>}
-   <VisualJourney {...(journey??{title:"Content Studio",steps:studioJourney,active:studioStage(location.pathname),preferContextual:true})}/>
+   <VisualJourney universal {...(journey??contextual??{title:"Content Studio",steps:studioJourney,active:studioStage(location.pathname)})}/>
   </nav>
   {workspaceSlotRef&&<div className="sg-workspace-header-slot" ref={workspaceSlotRef}/>}
   <div className="sg-universal-account" ref={accountRef}>
@@ -62,5 +65,5 @@ export function AuthenticatedFrame({children}:{children:ReactNode}){
  const {user}=useAuth()
  const [slot,setSlot]=useState<HTMLElement|null>(null)
  const [journey,setJourney]=useState<VisualJourneyProps|undefined>()
- return user?<HeaderSlot.Provider value={slot}><JourneyRegistration.Provider value={setJourney}><div className="sg-app-frame"><UniversalHeader workspaceSlotRef={setSlot} journey={journey}/><div className="sg-app-viewport">{children}</div></div></JourneyRegistration.Provider></HeaderSlot.Provider>:<>{children}</>
+ return user?<HeaderSlot.Provider value={slot}><JourneyRegistration.Provider value={setJourney}><JourneyScope><div className="sg-app-frame"><UniversalHeader workspaceSlotRef={setSlot} journey={journey}/><div className="sg-app-viewport">{children}</div></div></JourneyScope></JourneyRegistration.Provider></HeaderSlot.Provider>:<>{children}</>
 }

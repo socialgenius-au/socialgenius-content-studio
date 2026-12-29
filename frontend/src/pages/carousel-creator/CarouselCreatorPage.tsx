@@ -1,9 +1,10 @@
+import { studioBrandLogo } from '../../components/navigation/StudioBrand'
 import {useNavigationGuard} from '../../components/navigation/navigationSafety'
 import VisualJourney from '../../components/common-design/VisualJourney'
 import {carouselJourney} from '../../components/common-design/visualJourneyModel'
 import {documentJourneyPreview} from '../../components/common-design/visualJourneyPreview'
 import {applyMatchingLogo} from '../../lib/carousel/logoVariants'
-import { postBrandMark, illustratedTemplates, illustratedPage } from '../post-creator-v2/illustratedTemplates'
+import { illustratedTemplates, illustratedPage } from '../post-creator-v2/illustratedTemplates'
 import '../../components/editor/resizableEditor.css'
 import '../post-creator-v2/NewPostCreatorScreen.css'
 import '../post-creator-v2/components/PostWorkspace.css'
@@ -202,9 +203,9 @@ function Editor({ opened, server, buffer, brandStore, templateStore, libraryStor
   return (
     <div className="sg-carousel-gold flex flex-col gap-3 xl:h-[calc(100dvh-7rem)] xl:min-h-[480px]" data-testid="carousel-editor" data-document-id={state.doc.id}>
       <header className="flex flex-wrap items-center gap-2 rounded-xl border border-border/20 bg-gradient-to-r from-[#241034] via-[#3b1659] to-[#241034] p-3 text-white" data-testid="editor-header">
-        <span className="sg-carousel-wordmark mr-2"><img src={postBrandMark} alt="" />Social Genius · Content Studio</span>
+        <span className="sg-carousel-wordmark mr-2"><img src={studioBrandLogo} alt="" />Social Genius · Content Studio</span>
         <label className="sr-only" htmlFor="sg-creator-mode">Creator mode</label>
-        <select id="sg-creator-mode" aria-label="Creator mode" value="carousel" onChange={e => { if(e.target.value === 'post' && window.confirm('Switch to Post Creator? Your carousel remains saved separately.')) window.location.assign('/post-creator-v2') }} className="h-9 rounded-md border border-border bg-[#321548] px-3 text-sm font-semibold text-white"><option value="post">Post Creator</option><option value="carousel">Carousel Creator</option></select>
+        <select id="sg-creator-mode" aria-label="Creator mode" value="carousel" onChange={e => { if(e.target.value === 'post' && window.confirm('Switch to Post Creator? Your carousel remains saved separately.')) window.location.assign('/post-creator-v2') }} className="h-9 rounded-md border border-border bg-card px-3 text-sm font-semibold text-foreground"><option value="post">Post Creator</option><option value="carousel">Carousel Creator</option></select>
         <button type="button" className="h-9 rounded-md bg-primary px-3 text-sm font-semibold text-white hover:bg-primary" onClick={()=>setAssistantOpen(v=>!v)} aria-expanded={assistantOpen}>✦ AI Assistant</button>
         <button type="button" className="h-9 rounded-md border border-border px-3 text-sm" onClick={()=>{setAssistantOpen(false);setTab('edit')}}>Manual editor</button>
         <button type="button" className="h-9 rounded-md border border-border px-3 text-sm" onClick={()=>void saveNow()}>Save project</button>
@@ -448,7 +449,7 @@ export default function CarouselCreatorPage({ server: serverProp, storage: stora
   return (
     <div className="sg-carousel-gold space-y-3">
       <section className="rounded-2xl border border-border/20 bg-gradient-to-r from-[#241034] to-[#4c176d] p-5 text-white" aria-label="Unified Carousel Creator start">
-        <div className="flex flex-wrap items-center justify-between gap-3"><div><div className="sg-carousel-wordmark"><img src={postBrandMark} alt="" />Social Genius · Content Studio</div><h1 className="mt-1 text-2xl font-bold">Create a carousel</h1><p className="mt-1 text-sm text-primary">One editable workspace for templates, designs, slides and export.</p></div><VisualJourney title="Carousel Creator" steps={carouselJourney} active="start"/><select aria-label="Creator mode" value="carousel" onChange={e=>{if(e.target.value==='post')window.location.assign('/post-creator-v2')}} className="rounded-lg border border-border bg-[#321548] px-4 py-2 text-white"><option value="post">Post Creator</option><option value="carousel">Carousel Creator</option></select></div>
+        <div className="flex flex-wrap items-center justify-between gap-3"><div><div className="sg-carousel-wordmark"><img src={studioBrandLogo} alt="" />Social Genius · Content Studio</div><h1 className="mt-1 text-2xl font-bold">Create a carousel</h1><p className="mt-1 text-sm text-primary">One editable workspace for templates, designs, slides and export.</p></div><VisualJourney title="Carousel Creator" steps={carouselJourney} active="start"/><select aria-label="Creator mode" value="carousel" onChange={e=>{if(e.target.value==='post')window.location.assign('/post-creator-v2')}} className="rounded-lg border border-border bg-card px-4 py-2 text-foreground"><option value="post">Post Creator</option><option value="carousel">Carousel Creator</option></select></div>
         <div className="mt-5 grid gap-3 md:grid-cols-3">
           <button type="button" onClick={()=>setParams({wizard:"1"})} className="rounded-xl bg-primary p-4 text-left font-bold text-primary-foreground border border-[var(--ui-gold)]">Intelligent Carousel Wizard <span className="mt-1 block text-xs font-normal">Create a strategically planned, visually consistent and fully editable multi-slide carousel.</span></button>
           <button type="button" className="rounded-xl border border-border p-4 text-left" onClick={()=>setParams({wizard:"1",source:"calendar"})}>From Content Calendar</button><button type="button" className="rounded-xl border border-border p-4 text-left" onClick={()=>setParams({wizard:"1",source:"blueprint"})}>From a blueprint</button>

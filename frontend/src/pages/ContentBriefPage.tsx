@@ -1,4 +1,7 @@
-import {useNavigationGuard} from '../components/navigation/navigationSafety'
+import {createPortal} from 'react-dom'
+import {useWorkspaceHeaderSlot} from '../components/navigation/UniversalHeader'
+import StudioBrand,{StudioBrandMark} from '../components/navigation/StudioBrand'
+import {useNavigationGuard,useSafeNavigation} from '../components/navigation/navigationSafety'
 import VisualJourney from '../components/common-design/VisualJourney'
 import {journeyStep} from '../components/common-design/visualJourneyModel'
 import {summaryVisual} from '../components/common-design/visualJourneyPreview'
@@ -52,7 +55,8 @@ export default function ContentBriefPage(){
   return <LegacyContentBriefPage/>
 }
 function LegacyContentBriefPage(){
-  const navigate=useNavigate()
+  const headerSlot=useWorkspaceHeaderSlot()
+  const navigate=useNavigate(),{go}=useSafeNavigation()
   const [collapsed,setCollapsed]=useState(false)
   const [mobile,setMobile]=useState(false)
   const [assistantOpen,setAssistantOpen]=useState(true)
@@ -75,13 +79,13 @@ function LegacyContentBriefPage(){
   return <div className="sgb-app">
     <aside className={'sgb-sidebar '+(collapsed?'sgb-collapsed ':'')+(mobile?'sgb-mobile-open':'')}>
       <button className="sgb-collapse" onClick={()=>setCollapsed(v=>!v)} aria-label="Collapse navigation">{collapsed?<ChevronRight size={17}/>:<ChevronLeft size={17}/>}</button>
-      <div className="sgb-logo"><img src="/social-genius-official-logo.svg" alt="Social Genius official logo"/>{!collapsed&&<><strong>Social Genius</strong><span>Content Studio</span><small>The Positioning People</small></>}</div>
-      <nav aria-label="Content Studio">{sections.map(s=><Link key={s.label} title={s.label} className={'sgb-nav '+(s.label==='Create Brief'?'sgb-current':'')} to={s.url}><s.icon size={19}/>{!collapsed&&s.label}</Link>)}</nav>
+      <StudioBrand compact={collapsed} onNavigate={()=>setMobile(false)}/>
+      <nav aria-label="Content Studio">{sections.map(s=><Link key={s.label} title={s.label} className={'sgb-nav '+(s.label==='Create Brief'?'sgb-current':'')} to={s.url} onClick={e=>{if(e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();void go(s.url).then(ok=>{if(ok)setMobile(false)})}}><s.icon size={19}/>{!collapsed&&s.label}</Link>)}</nav>
     </aside>
     <div className="sgb-body">
-      <header className="sgb-top"><button className="sgb-menu" onClick={()=>setMobile(!mobile)} aria-label="Toggle navigation"><Menu/></button><div className="sgb-search"><Search size={20}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search projects, templates, assets, brands..." aria-label="Search"/></div><button className="sgb-ai-top" onClick={()=>setAssistantOpen(v=>!v)}><Sparkles size={19}/> AI Assistant</button><Bell size={20}/><VisualJourney title="Content Brief" previewFor={(v,i)=>v.id==='brief'?summaryVisual('live',brief.topic,[brief.goal,brief.audience,brief.message]):summaryVisual('projected',brief.topic,[brief.message,brief.cta,brief.platforms.join(' · ')])} steps={[journeyStep('brief','Define brief','Choose your goal, audience, message and platform.',4),journeyStep('create','Create','Open the selected editable creator.',6),journeyStep('review','Review','Check the design before delivery.',7),journeyStep('deliver','Export','Download or publish the creative.',9,true)]} active="brief" completed={saved&&brief.topic.trim()&&brief.goal&&brief.audience.trim()&&brief.message.trim()&&brief.platforms.length?['brief']:[]}/><div className="sgb-avatar">AS</div></header>
+      {headerSlot?createPortal(<div className="sg-shell-tools sg-studio-brief-tools"><button className="sgb-menu" onClick={()=>setMobile(!mobile)} aria-label="Toggle navigation"><Menu/></button><div className="sgb-search"><Search size={20}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search projects, templates, assets, brands..." aria-label="Search"/></div><button className="sgb-ai-top" onClick={()=>setAssistantOpen(v=>!v)}><Sparkles size={19}/> AI Assistant</button><Bell size={20}/><VisualJourney title="Content Brief" previewFor={(v,i)=>v.id==='brief'?summaryVisual('live',brief.topic,[brief.goal,brief.audience,brief.message]):summaryVisual('projected',brief.topic,[brief.message,brief.cta,brief.platforms.join(' · ')])} steps={[journeyStep('brief','Define brief','Choose your goal, audience, message and platform.',4),journeyStep('create','Create','Open the selected editable creator.',6),journeyStep('review','Review','Check the design before delivery.',7),journeyStep('deliver','Export','Download or publish the creative.',9,true)]} active="brief" completed={saved&&brief.topic.trim()&&brief.goal&&brief.audience.trim()&&brief.message.trim()&&brief.platforms.length?['brief']:[]}/></div>,headerSlot):<div className="sgb-top"><button className="sgb-menu" onClick={()=>setMobile(!mobile)} aria-label="Toggle navigation"><Menu/></button><div className="sgb-search"><Search size={20}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search projects, templates, assets, brands..." aria-label="Search"/></div><button className="sgb-ai-top" onClick={()=>setAssistantOpen(v=>!v)}><Sparkles size={19}/> AI Assistant</button><Bell size={20}/><VisualJourney title="Content Brief" previewFor={(v,i)=>v.id==='brief'?summaryVisual('live',brief.topic,[brief.goal,brief.audience,brief.message]):summaryVisual('projected',brief.topic,[brief.message,brief.cta,brief.platforms.join(' · ')])} steps={[journeyStep('brief','Define brief','Choose your goal, audience, message and platform.',4),journeyStep('create','Create','Open the selected editable creator.',6),journeyStep('review','Review','Check the design before delivery.',7),journeyStep('deliver','Export','Download or publish the creative.',9,true)]} active="brief" completed={saved&&brief.topic.trim()&&brief.goal&&brief.audience.trim()&&brief.message.trim()&&brief.platforms.length?['brief']:[]}/></div>}
       <main className="sgb-main">
-        <div className="sgb-banner"><div><h1>Create <em>Content Brief</em></h1><p>Turn your idea into a clear, actionable content plan.</p><Link to="/create-brief?external=post" className="underline">Import External AI Creative</Link></div><img src="/social-genius-official-logo.svg" alt="Social Genius" className="sgb-banner-logo"/></div>
+        <div className="sgb-banner"><div><h1>Create <em>Content Brief</em></h1><p>Turn your idea into a clear, actionable content plan.</p><Link to="/create-brief?external=post" className="underline">Import External AI Creative</Link></div><StudioBrandMark className="sgb-banner-logo"/></div>
         <div className="sgb-steps">{['Content Brief','Choose Creator','Create & Edit'].map((s,i)=><div className={'sgb-step '+(!i?'sgb-step-active':'')} key={s}><span>{i+1}</span><strong>{s}</strong></div>)}</div>
         <div className="sgb-brief-layout">
           <section className="sgb-brief-fields" aria-label="Content brief details">

@@ -8,14 +8,13 @@
 .sg-side-collapsed .sg-brand{min-height:95px}
 @media(max-width:750px){.sg-hero-logo{display:none}}
 
-/* Visually remove the white rectangular matte around the supplied oval artwork. */
+/* Legacy brand mark selectors, now retain the complete approved square image. */
 .sg-brand-logo,.sg-hero-logo img{mix-blend-mode:multiply;border-radius:50%;}
 .sg-hero-logo,.sg-brand{isolation:isolate;}
 
-/* Official oval logo: crop the original square white canvas to its oval silhouette.
-   The gold border sits at approximately x=10–90% of the source and y=0–100%. */
+/* Preserve the approved original artwork and its entire border. */
 .sg-brand-logo,.sg-hero-logo img{
-  clip-path:ellipse(40.5% 49.7% at 50% 50%);
+  clip-path:none;
   mix-blend-mode:normal;
   border-radius:0;
   background:transparent;
@@ -28,11 +27,11 @@
 .sg-brand{min-height:165px}
 
 /* Final edge fit: keep the entire original gold border, without a pale halo. */
-.sg-brand-logo,.sg-hero-logo img{clip-path:ellipse(41.1% 50% at 50% 50%);}
+.sg-brand-logo,.sg-hero-logo img{clip-path:none;}
 .sg-hero-logo{background:transparent;}
 
 
-/* Approved unified Home: preserve the original purple-and-gold identity. */
+/* Approved unified Home: emerald, ivory and muted gold. */
 .sg-client-switch{display:flex;align-items:center;gap:8px;max-width:230px;min-width:155px;padding:9px 12px;border:1px solid var(--ui-border);border-radius:24px;background:#fff;color:hsl(var(--primary))}
 .sg-client-switch select{width:100%;min-width:0;max-width:190px;border:0;outline:0;background:transparent;color:hsl(var(--foreground));font-weight:650;font-size:12px;cursor:pointer}
 .sg-heading-actions button:disabled{opacity:.5;cursor:not-allowed}

@@ -108,7 +108,7 @@ describe('navigation and login point at Video Studio V2', () => {
 
   it('Create Hub "Send to Video Studio" opens Video Studio V2', () => {
     const hub = read('pages/CreateHubPage.tsx')
-    expect(hub).toContain('navigate(VIDEO_STUDIO_ROUTE)')
+    expect(hub).toContain("navigate(contentType==='reel'?'/reel-creator':VIDEO_STUDIO_ROUTE)")
     expect(hub).toContain('Send to Video Studio')
   })
 })

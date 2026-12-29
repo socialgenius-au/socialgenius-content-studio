@@ -3,11 +3,12 @@ import {createPortal} from 'react-dom'
 import {Check,ChevronDown,ChevronUp,Map,X} from 'lucide-react'
 import {journeyProgress,spritePosition,type JourneyStep} from './visualJourneyModel'
 import './VisualJourney.css'
+import {useJourneyRegistry} from './JourneyScope'
 import JourneyVisualPreview from './JourneyVisualPreview'
 import type {JourneyPreviewFor} from './visualJourneyPreview'
 
-export type VisualJourneyProps={title:string;steps:readonly JourneyStep[];active:string;completed?:readonly string[];onSelect?:(id:string)=>void;canSelect?:(id:string)=>boolean;previewFor?:JourneyPreviewFor;preferContextual?:boolean}
-export default function VisualJourney({title,steps,active,completed=[],onSelect,canSelect,previewFor,preferContextual=false}:VisualJourneyProps){
+export type VisualJourneyProps={title:string;steps:readonly JourneyStep[];active:string;completed?:readonly string[];onSelect?:(id:string)=>void;canSelect?:(id:string)=>boolean;previewFor?:JourneyPreviewFor;preferContextual?:boolean;universal?:boolean}
+function JourneyView({title,steps,active,completed=[],onSelect,canSelect,previewFor,preferContextual=false}:VisualJourneyProps){
  const id=useId()
  const anchor=useRef<HTMLButtonElement>(null)
  const panelRef=useRef<HTMLElement>(null)
@@ -51,4 +52,21 @@ export default function VisualJourney({title,steps,active,completed=[],onSelect,
    })}</ol>
   </section>,anchor.current.closest('dialog')??document.body)
  return <div className="sg-vj-anchor"><button ref={anchor} type="button" className="sg-vj-toggle" aria-expanded={open} aria-controls={open?id:undefined} onClick={()=>{if(preferContextual){const others=[...document.querySelectorAll<HTMLButtonElement>('.sg-vj-toggle')].filter(b=>b!==anchor.current&&!b.closest('.sg-universal-header')&&b.getBoundingClientRect().width>0&&b.getBoundingClientRect().bottom>0&&b.getBoundingClientRect().top<window.innerHeight&&(!anchor.current?.closest('dialog')||b.closest('dialog')===anchor.current?.closest('dialog')));const contextual=others[others.length-1];if(contextual){contextual.click();return}}setOpen(v=>!v)}} onKeyDown={e=>{if(open&&e.key==='Escape'){e.stopPropagation();e.preventDefault();close()}}}><Map size={17}/><span>My Journey</span><span className="sg-vj-count">{index>=0?index+1+'/':''}{total}</span>{open?<ChevronUp size={14}/>:<ChevronDown size={14}/>}</button>{panel}</div>
+}
+
+/** Contextual routes contribute their real preview/model to the one shared
+ * toolbar. Standalone renders and modal dialogs without a universal toolbar
+ * retain their local control so the roadmap stays reachable. */
+export default function VisualJourney(props:VisualJourneyProps){
+ const registry=useJourneyRegistry(),id=useId(),marker=useRef<HTMLSpanElement>(null)
+ const [shared,setShared]=useState(false)
+ useLayoutEffect(()=>{
+  if(!registry||props.universal){setShared(false);return}
+  const dialog=marker.current?.closest('dialog,[role="dialog"]')
+  setShared(!dialog||!!dialog.querySelector('.sg-universal-header'))
+ },[registry,props.universal])
+ useLayoutEffect(()=>{if(shared&&registry)registry.register(id,props)},[shared,registry,id,props])
+ useLayoutEffect(()=>()=>registry?.remove(id),[registry,id])
+ if(props.universal||!registry)return <JourneyView {...props}/>
+ return <span ref={marker} style={{display:'contents'}}>{!shared&&<JourneyView {...props}/>}</span>
 }

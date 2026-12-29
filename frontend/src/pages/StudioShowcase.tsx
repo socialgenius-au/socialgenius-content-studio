@@ -1,3 +1,4 @@
+import {studioBrandLogo} from '../components/navigation/StudioBrand'
 import { Link } from 'react-router-dom'
 import './StudioHomePreview.css'
 
@@ -38,7 +39,7 @@ export function GuestHome() {
   return <div className="sg-home sg-public-home">
     <main className="sg-content">
       <header className="sg-top sg-public-top">
-        <div className="sg-brand"><img className="sg-brand-logo" src="/social-genius-official-logo.svg" alt="" /><strong>Social Genius Content Studio</strong></div>
+        <div className="sg-brand"><img className="sg-brand-logo" src={studioBrandLogo} alt="" /><strong>Social Genius Content Studio</strong></div>
         <Link className="sg-showcase-cta" to="/login">Sign in</Link>
       </header>
       <section className="sg-hero sg-public-hero">

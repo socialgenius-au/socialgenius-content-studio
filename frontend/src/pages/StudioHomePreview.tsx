@@ -1,3 +1,7 @@
+import {createPortal} from 'react-dom'
+import {useWorkspaceHeaderSlot} from '../components/navigation/UniversalHeader'
+import {studioBrandLogo} from '../components/navigation/StudioBrand'
+import StudioBrand from '../components/navigation/StudioBrand'
 import {useAuth} from '../contexts/AuthContext'
 import {selectedWorkspace} from '../api/saasContext'
 import {COMMERCIAL_INTELLIGENCE_ENABLED} from '../services/commercialIntelligence'
@@ -15,6 +19,7 @@ import './StudioHomePreview.css'
 const nav = [
   { name:'Home', icon:Home, url:'/home' },
   { name:'Dashboard', icon:BarChart3, url:'/dashboard' },
+  ...(COMMERCIAL_INTELLIGENCE_ENABLED?[{name:'Commercial Intelligence',icon:Target,url:'/commercial-intelligence'}]:[]),
   { name:'Campaigns', icon:FolderKanban, url:'/dashboard-classic' },
   { name:'Create Brief', icon:FileText, url:'/create-brief' },
   { name:'Post Creator', icon:Image, url:'/post-creator-v2' },
@@ -24,7 +29,6 @@ const nav = [
   { name:'Reconstructor', icon:RefreshCw, url:'/reconstructor/assets' },
   { name:'AI Generators', icon:Sparkles, url:'/video-studio-v2' },
   { name:'Clients', icon:Users, url:'/clients' },
-  ...(COMMERCIAL_INTELLIGENCE_ENABLED?[{name:'Commercial Intelligence',icon:Target,url:'/commercial-intelligence'}]:[]),
   { name:'Strategic Intelligence', icon:Target, url:'/dashboard-classic' },
   { name:'Positioning', icon:Target, url:'/dashboard-classic' },
   { name:'Campaigns & Growth', icon:FolderKanban, url:'/dashboard-classic' },
@@ -52,6 +56,7 @@ export default function StudioHomePreview() {
  return <FullStudioHome/>
 }
 function FullStudioHome() {
+  const headerSlot=useWorkspaceHeaderSlot()
   const {user}=useAuth()
   const resume=(path:string)=>user?resumeCreatorRoute(user.id,path):path
   const {client,clients,loading,switchClient}=useClient()
@@ -63,15 +68,15 @@ function FullStudioHome() {
   const visibleClients=clients.filter(c=>!search||(c.name+' '+c.industry).toLowerCase().includes(search.toLowerCase()))
   return <div className="sg-home">
     <aside className={'sg-side '+(collapsed?'sg-side-collapsed ':'')+(mobileMenu?'sg-side-mobile-open':'')}>
-      <Link to="/home" className="sg-brand" aria-label="Social Genius Home"><img className="sg-brand-logo" src="/social-genius-official-logo.svg" alt="Social Genius official tree logo" />{!collapsed&&<div><strong>Social Genius</strong><small>Content Studio</small><em>The Positioning People</em></div>}</Link>
+      <StudioBrand compact={collapsed}/>
       <button className="sg-collapse" aria-label="Toggle navigation" onClick={()=>setCollapsed(!collapsed)}>{collapsed?<ChevronRight size={17}/>:<ChevronLeft size={17}/>}</button>
       <nav aria-label="Studio navigation">{nav.map(item=><Link title={item.name} key={item.name} className={'sg-nav-link '+(item.name==='Home'?'sg-active':'')+(item.name==='AI Generators'?' sg-generator-nav':'')} to={client&&item.name==='Strategic Intelligence'?`/clients/${client.id}/intelligence`:client&&item.name==='Campaigns'?`/clients/${client.id}/campaigns`:client&&item.name==='Positioning'?`/clients/${client.id}/positioning`:item.url}><item.icon size={19}/>{!collapsed&&<span>{item.name}</span>}</Link>)}</nav>
       <div className="sg-side-bottom">{!collapsed&&<><div className="sg-project-tag"><span>✦</span><div><b>Content Studio</b><small>Creative workspace</small></div></div></>}<div className="sg-side-footer"><Link to="/settings" title="Settings"><Settings size={20}/></Link><Bell size={20}/><div className="sg-avatar">AS</div></div></div>
     </aside>
     <div className="sg-main">
-      <header className="sg-top"><button className="sg-mobile-toggle" aria-label="Open navigation" onClick={()=>setMobileMenu(!mobileMenu)}><Menu/></button><div className="sg-client-switch"><BriefcaseBusiness size={17}/><select aria-label="Active client" value={client?.id??''} onChange={e=>switchClient(e.target.value)} disabled={!clients.length}><option value="" disabled>{loading?"Loading clients…":"Choose client"}</option>{clients.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></div><div className="sg-search"><Search size={21}/><input aria-label="Search templates and projects" placeholder="Search projects, templates, assets, brands..." value={search} onChange={e=>setSearch(e.target.value)}/></div><button className="sg-ai-pill" onClick={()=>navigate('/video-studio-v2')}><Sparkles size={18}/> AI Assistant</button><Bell size={20}/><VisualJourney title="Content Studio" steps={studioJourney} active=""/><span className="sg-avatar">AS</span></header>
+      {headerSlot?createPortal(<div className="sg-shell-tools sg-studio-home-tools"><button className="sg-mobile-toggle" aria-label="Open navigation" onClick={()=>setMobileMenu(!mobileMenu)}><Menu/></button><div className="sg-client-switch"><BriefcaseBusiness size={17}/><select aria-label="Active client" value={client?.id??''} onChange={e=>switchClient(e.target.value)} disabled={!clients.length}><option value="" disabled>{loading?"Loading clients…":"Choose client"}</option>{clients.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></div><div className="sg-search"><Search size={21}/><input aria-label="Search templates and projects" placeholder="Search projects, templates, assets, brands..." value={search} onChange={e=>setSearch(e.target.value)}/></div><button className="sg-ai-pill" onClick={()=>navigate('/video-studio-v2')}><Sparkles size={18}/> AI Assistant</button><Bell size={20}/><VisualJourney title="Content Studio" steps={studioJourney} active=""/></div>,headerSlot):<div className="sg-top"><button className="sg-mobile-toggle" aria-label="Open navigation" onClick={()=>setMobileMenu(!mobileMenu)}><Menu/></button><div className="sg-client-switch"><BriefcaseBusiness size={17}/><select aria-label="Active client" value={client?.id??''} onChange={e=>switchClient(e.target.value)} disabled={!clients.length}><option value="" disabled>{loading?"Loading clients…":"Choose client"}</option>{clients.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></div><div className="sg-search"><Search size={21}/><input aria-label="Search templates and projects" placeholder="Search projects, templates, assets, brands..." value={search} onChange={e=>setSearch(e.target.value)}/></div><button className="sg-ai-pill" onClick={()=>navigate('/video-studio-v2')}><Sparkles size={18}/> AI Assistant</button><Bell size={20}/><VisualJourney title="Content Studio" steps={studioJourney} active=""/></div>}
       <main className="sg-content">
-        <section className="sg-hero"><div className="sg-hero-copy"><p>Welcome to</p><h1>Social Genius <span>Content Studio</span></h1><div>Plan. Create. Analyse. Recreate. Scale.</div></div><div className="sg-hero-logo"><img src="/social-genius-official-logo.svg" alt="Social Genius official tree logo" /><small>The Positioning People</small></div><div className="sg-gold-wave"/></section>
+        <section className="sg-hero"><div className="sg-hero-copy"><p>Welcome to</p><h1>Social Genius <span>Content Studio</span></h1><div>Plan. Create. Analyse. Recreate. Scale.</div></div><div className="sg-hero-logo"><img src={studioBrandLogo} alt="Social Genius official tree logo" /><small>The Positioning People</small></div><div className="sg-gold-wave"/></section>
         {COMMERCIAL_INTELLIGENCE_ENABLED&&<Link className="sg-home-intelligence" to="/commercial-intelligence"><Target size={27}/><div><strong>Commercial Intelligence</strong><small>Explore approved industry and competitor research before planning your content.</small></div><ChevronRight size={21}/></Link>}
         <div className="sg-section-heading"><h2><Sparkles/> What would you like to create today?</h2><div className="sg-heading-actions"><button onClick={()=>navigate('/post-creator-v2')}><Plus size={16}/> New Project</button><button className="sg-primary" onClick={()=>navigate('/clients/'+(client?.id??'')+'/library')} disabled={!client}><UploadCloud size={16}/> Upload Media</button></div></div>
         <section className="sg-create-grid">{actions.map((a,index)=><article className={'sg-create-card sg-create-visual '+a.tone} key={a.title}><ShowcaseMedia asset={actionMedia[index]} video={a.title==='Video'||a.title==='From Reference'} label={a.title+' example'} /><Link to={a.url}><a.icon size={19}/><strong>{a.title}</strong><ArrowUpRight size={16}/></Link><p>{a.detail}</p></article>)}</section>

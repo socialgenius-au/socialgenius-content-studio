@@ -4,31 +4,31 @@
 /* theme: light */
 :root, .sg-ui-light, .sg-ui-dark, .vsv2, .sg-creator-gold, .sg-carousel-gold, .sg-gold-shell, .sg-ui-portal {
   color-scheme: light;
-  --background: 36.92 39.39% 93.53%; /* #F5F0E8 */
-  --foreground: 100.00 4.00% 14.71%; /* #252724 */
-  --card: 0.00 0.00% 100.00%; /* #FFFFFF */
-  --popover: 0.00 0.00% 100.00%; /* #FFFFFF */
-  --primary: 159.00 59.00% 20.00%; /* approved emerald */
+  --background: 49.090909 40.740741% 94.705882%; /* #F7F5EC */
+  --foreground: 141.818182 13.924051% 15.490196%; /* #222D26 */
+  --card: 45.000000 100.000000% 98.431373%; /* #FFFDF7 */
+  --popover: 45.000000 100.000000% 98.431373%; /* #FFFDF7 */
+  --primary: 160.344828 61.702128% 18.431373%; /* #124C39 */
   --primary-foreground: 0.00 0.00% 100.00%; /* #FFFFFF */
-  --secondary: 41.25 29.63% 89.41%; /* #ECE7DC */
-  --muted: 40.00 28.57% 91.76%; /* #F0ECE4 */
-  --muted-foreground: 90.00 3.53% 33.33%; /* #555852 */
-  --accent: 80.62 41.03% 84.71%; /* #DDE8C8 */
-  --accent-foreground: 100.71 32.56% 16.86%; /* #26391D */
+  --secondary: 46.153846 25.490196% 90.000000%; /* #ECE9DF */
+  --muted: 54.000000 23.809524% 91.764706%; /* #EFEEE5 */
+  --muted-foreground: 130.000000 6.976744% 33.725490%; /* #505C52 */
+  --accent: 87.000000 29.411765% 86.666667%; /* #DEE7D3 */
+  --accent-foreground: 141.818182 13.924051% 15.490196%; /* #222D26 */
   --destructive: 0.00 60.98% 40.20%; /* #A52828 */
   --destructive-foreground: 0.00 0.00% 100.00%; /* #FFFFFF */
   --success: 145.45 48.53% 26.67%; /* #23653F */
   --warning: 36.10 91.11% 26.47%; /* #815006 */
-  --border: 40.00 20.79% 80.20%; /* #D7D0C2 */
+  --border: 48.000000 15.789474% 81.372549%; /* #D7D4C8 */
   --input: 37.50 10.34% 45.49%; /* #807768 */
   --ring: 41.25 100.00% 25.10%; /* #805800 */
-  --toolbar: 45.00 25.00% 96.86%; /* #F9F8F5 */
-  --toolbar-foreground: 100.00 4.00% 14.71%; /* #252724 */
-  --input-surface: 0.00 0.00% 100.00%; /* #FFFFFF */
-  --selected: 159.00 59.00% 20.00%; /* approved emerald */
-  --selected-foreground: 0.00 0.00% 100.00%; /* #FFFFFF */
-  --hover: 39.00 31.25% 87.45%; /* #E9E2D5 */
-  --hover-foreground: 100.00 4.00% 14.71%; /* #252724 */
+  --toolbar: 45.000000 100.000000% 98.431373%; /* #FFFDF7 */
+  --toolbar-foreground: 141.818182 13.924051% 15.490196%; /* #222D26 */
+  --input-surface: 45.000000 100.000000% 98.431373%; /* #FFFDF7 */
+  --selected: 87.000000 29.411765% 86.666667%; /* #DEE7D3 */
+  --selected-foreground: 141.818182 13.924051% 15.490196%; /* #222D26 */
+  --hover: 87.000000 29.411765% 86.666667%; /* #DEE7D3 */
+  --hover-foreground: 141.818182 13.924051% 15.490196%; /* #222D26 */
   --success-surface: 136.00 38.46% 92.35%; /* #E4F3E8 */
   --warning-surface: 39.47 100.00% 92.55%; /* #FFF2D9 */
   --error-surface: 5.45 84.62% 94.90%; /* #FDE9E7 */
@@ -62,9 +62,15 @@
   --danger: hsl(var(--destructive));
   --ui-nav: hsl(var(--primary));
   --ui-nav-text: hsl(var(--primary-foreground));
-  --ui-nav-hover: hsl(159 52% 29%);
+  --ui-nav-hover: #23634C;
   --ui-nav-muted: hsl(155 25% 89%);
-  --ui-gold: hsl(42 36% 58%);
+  --ui-gold: #A99A55;
+  /* Semantic timeline track identifiers (not the underlying media or artwork). */
+  --ui-track-text: #426B55;
+  --ui-track-video: #80613B;
+  --ui-track-audio: #166B70;
+  --ui-track-music: #765B25;
+  --ui-track-ink: #FFFFFF;
 }
 
 /* Theme-owned chrome, not artwork. Shared across creator modes. */
@@ -113,24 +119,24 @@
 /* Visual Journey is fixed to the approved ivory/emerald guide, independent of artwork and OS mode. */
 :root {
   --ui-journey-control-border: #a8b8ad;
-  --ui-journey-button-surface: #fffdf7;
+  --ui-journey-button-surface: hsl(var(--card));
   --ui-journey-button-ink: #15533e;
-  --ui-journey-active: #176b50;
+  --ui-journey-active: hsl(var(--primary));
   --ui-journey-button-active: #e8f1e8;
   --ui-journey-count-surface: #e6ece3;
   --ui-journey-count-ink: #234936;
-  --ui-journey-surface: #f8f5ec;
+  --ui-journey-surface: hsl(var(--background));
   --ui-journey-body-ink: #183a2c;
   --ui-journey-panel-border: #c3c9b8;
   --ui-journey-shadow: #193b292b;
-  --ui-journey-heading: #164b36;
+  --ui-journey-heading: hsl(var(--primary));
   --ui-journey-subtitle: #506456;
   --ui-journey-scroll-thumb: #9ead9b;
   --ui-journey-scroll-track: #e8e6da;
   --ui-journey-pending-border: #b8bcb0;
-  --ui-journey-card: #fffdf8;
+  --ui-journey-card: hsl(var(--card));
   --ui-journey-card-ink: #214435;
-  --ui-journey-active-surface: #e9f2e7;
+  --ui-journey-active-surface: hsl(var(--accent));
   --ui-journey-complete-border: #62977a;
   --ui-journey-delivery-border: #b7a05f;
   --ui-journey-delivery-surface: #fcf6e4;

@@ -71,7 +71,7 @@ function CustomerPanel({data,onOpen}:{data:Entitlement;onOpen:(w:Workspace,url:s
  </>
 }
 export default function SaaSDashboard(){
- const {user,logout}=useAuth()
+ const {user}=useAuth()
  const [access,setAccess]=useState<Awaited<ReturnType<typeof saasApi.me>>|null>(null)
  const [plans,setPlans]=useState<Plan[]>([]),[subs,setSubs]=useState<Subscription[]>([]),[users,setUsers]=useState<{id:number;username:string;email:string}[]>([])
  const [tab,setTab]=useState<'customer'|'admin'|'business'>(user?.role==='admin'?'admin':'customer')
@@ -89,7 +89,7 @@ export default function SaaSDashboard(){
  const selectBusiness=(id:string)=>{setSid(id);setTab('business')}
  const openCreator=(w:Workspace,url:string)=>{selectWorkspace(w.id);window.location.assign(url)}
  const managerSubs=Array.from(new Map((access?.workspaces??[]).filter(w=>w.manager).map(w=>[w.subscription_id,w.name])).entries())
- return <main className="saas-page"><div className="saas-header"><div className="saas-brand"><img src="/social-genius-official-logo.svg" alt="Social Genius"/><div><strong>SOCIAL GENIUS</strong><span>Subscription & workspace management</span></div></div><div className="saas-actions">{user?.role==='admin'&&<button onClick={()=>{selectWorkspace(null);window.location.assign('/dashboard')}}>Studio dashboard</button>}<button onClick={()=>run(async()=>{})}><RefreshCw size={16}/> Refresh</button><button onClick={logout}><LogOut size={16}/> Sign out</button></div></div>
+ return <main className="saas-page"><div className="saas-header"><div className="saas-actions">{user?.role==='admin'&&<button onClick={()=>{selectWorkspace(null);window.location.assign('/dashboard')}}>Studio dashboard</button>}<button onClick={()=>run(async()=>{})}><RefreshCw size={16}/> Refresh</button></div></div>
  <div className="saas-title"><div><h1>Subscriptions &amp; seats</h1><p>Manage plan entitlements, client workspaces and monthly usage.</p></div><span className="saas-tag"><ShieldCheck size={16}/> {user?.role==='admin'?'Administrator':'Account access'}</span></div>
  <nav className="saas-tabs" aria-label="Subscription dashboards"><button aria-pressed={tab==='customer'} onClick={()=>setTab('customer')}><CreditCard size={18}/> My subscription</button>{access?.administrator&&<button aria-pressed={tab==='admin'} onClick={()=>setTab('admin')}><BarChart3 size={18}/> Administration</button>}{(access?.administrator||managerSubs.length>0)&&<button aria-pressed={tab==='business'} onClick={()=>{setSid(v=>v||subs[0]?.id||managerSubs[0]?.[0]||'');setTab('business')}}><Users size={18}/> Business & seats</button>}</nav>
  {error&&<div className="saas-alert" role="alert">{error}</div>}{busy&&<p className="saas-note" role="status">Working…</p>}

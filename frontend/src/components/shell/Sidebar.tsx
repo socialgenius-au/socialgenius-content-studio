@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import StudioBrand from '../navigation/StudioBrand'
 import { NavLink } from 'react-router-dom'
 import { ChevronDown, ChevronsLeft, ChevronsRight, X } from 'lucide-react'
 import { NAV_GROUPS, resolveNavPath, isNavItemVisible } from '@/config/navigation'
@@ -72,7 +73,8 @@ export function Sidebar({ narrow = false, open = false, onClose }: SidebarProps 
           <span className="text-sm font-semibold">Navigation</span>
           <button type="button" onClick={onClose} aria-label="Close navigation" className="sg-sidebar-close"><X className="h-5 w-5" /></button>
         </div>}
-        <nav className="flex-1 overflow-y-auto px-2 py-3">
+        <StudioBrand compact={compact} onNavigate={narrow?onClose:undefined}/>
+        <nav className="flex-1 min-h-0 overflow-y-auto px-2 py-3">
           {NAV_GROUPS.map(group => {
             const visibleItems = group.items.filter(item => isNavItemVisible(item, role))
             if (visibleItems.length === 0) return null

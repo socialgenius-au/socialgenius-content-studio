@@ -7,7 +7,7 @@
 .learn-caveat { opacity: 0.75; font-size: 12.5px; margin: 4px 0; }
 .learn-error { color: #b42318; font-size: 13px; }
 .learn-tag { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; border: 1px solid currentColor; margin-left: 6px; vertical-align: middle; }
-.tag-ai { color: #6d28d9; }
+.tag-ai { color: hsl(var(--primary)); }
 .tag-measured { color: #0f766e; }
 .tag-hypo { color: #b45309; }
 .learn-status { font-size: 12px; opacity: 0.8; }
