@@ -1,5 +1,6 @@
 import VisualJourney from '../../components/common-design/VisualJourney'
 import {postJourney} from '../../components/common-design/visualJourneyModel'
+import {documentJourneyPreview} from '../../components/common-design/visualJourneyPreview'
 import { scopedSessionKey, selectedWorkspace } from '../../api/saasContext'
 import ExternalCreativeWorkflow, {type ExternalCreativeSeed} from '../../components/common-design/ExternalCreativeWorkflow'
 import { videoStudioDraftsApi } from '../../api/client'
@@ -309,7 +310,7 @@ function Editor({ server, brandStore, onCreate, onBlank, onOpen, onCreativeDirec
       <button type="button" className="sg-post-save-template" aria-label="Save as Template" onClick={() => void openTemplateDialog()}><Star size={19}/> <span>Save as Template</span></button>
       <button type="button" className="sg-new-post-export" onClick={() => setDialog('export')}><Download size={19}/> Export <ChevronDown size={16}/></button>
       <button type="button" className="sg-post-header-icon sg-post-notifications" aria-label="Notifications" onClick={() => setDialog('notifications')}><Bell size={23}/></button>
-      {strategyTab==='editor'&&<VisualJourney title="Post Creator" steps={postJourney} active={finaliseOpen?'review':dialog==='preview'?'adapt':dialog==='export'?'export':'design'}/>}
+      {strategyTab==='editor'&&<VisualJourney title="Post Creator" steps={postJourney} active={finaliseOpen?'review':dialog==='preview'?'adapt':dialog==='export'?'export':'design'} previewFor={documentJourneyPreview({doc:s.doc,active:finaliseOpen?'review':dialog==='preview'?'adapt':dialog==='export'?'export':'design',pageId:s.state.activeSlideId,tokens:s.tokens,brief:[s.workflow.brief.audience,s.workflow.brief.goal,s.workflow.brief.keyMessage],brand:s.kit?.name,adaptation:chosen.length?variants[0]?.doc:undefined})}/>}
       <button type="button" className="sg-post-avatar" aria-label="Account" onClick={() => setDialog('account')}>{initials}</button>
     </header>
     {notice && !dialog && <div className="sg-new-post-notice" role="status">{notice}<button type="button" aria-label="Dismiss status" onClick={() => setNotice('')}>×</button></div>}

@@ -3,9 +3,11 @@ import {createPortal} from 'react-dom'
 import {Check,ChevronDown,ChevronUp,Map,X} from 'lucide-react'
 import {journeyProgress,spritePosition,type JourneyStep} from './visualJourneyModel'
 import './VisualJourney.css'
+import JourneyVisualPreview from './JourneyVisualPreview'
+import type {JourneyPreviewFor} from './visualJourneyPreview'
 
-type Props={title:string;steps:readonly JourneyStep[];active:string;completed?:readonly string[];onSelect?:(id:string)=>void;canSelect?:(id:string)=>boolean}
-export default function VisualJourney({title,steps,active,completed=[],onSelect,canSelect}:Props){
+type Props={title:string;steps:readonly JourneyStep[];active:string;completed?:readonly string[];onSelect?:(id:string)=>void;canSelect?:(id:string)=>boolean;previewFor?:JourneyPreviewFor}
+export default function VisualJourney({title,steps,active,completed=[],onSelect,canSelect,previewFor}:Props){
  const id=useId()
  const anchor=useRef<HTMLButtonElement>(null)
  const panelRef=useRef<HTMLElement>(null)
@@ -41,7 +43,9 @@ export default function VisualJourney({title,steps,active,completed=[],onSelect,
    <div className="sg-vj-heading"><div><strong>{title} journey</strong><p>{index>=0?'Step '+(index+1)+' of '+total+' · '+steps[index].label:'Choose your next step'}</p></div><button type="button" className="sg-vj-close" aria-label="Close journey" onClick={close}><X size={18}/></button></div>
    <ol className="sg-vj-track">{steps.map((step,i)=>{
     const state=status(step.id),selectable=!!onSelect&&(canSelect?.(step.id)??true)
-    const contents=<><div className="sg-vj-art" aria-hidden="true" style={{backgroundPosition:spritePosition(step.image)}}/><div className="sg-vj-card-copy"><span className="sg-vj-state">{state==='complete'?<Check size={13}/>:<span>{i+1}</span>}{state==='current'?'You are here':state==='complete'?'Completed':index<0?'Available':i<index?'Not confirmed':'Upcoming'}</span><strong>{step.label}</strong><small>{step.description}</small></div></>
+    let visual:ReturnType<JourneyPreviewFor>
+    try{visual=previewFor?.(step,i)}catch{visual=undefined}
+    const contents=<>{visual?<JourneyVisualPreview visual={visual}/>:<div className="sg-vj-art" aria-hidden="true" style={{backgroundPosition:spritePosition(step.image)}}/>}<div className="sg-vj-card-copy"><span className="sg-vj-state">{state==='complete'?<Check size={13}/>:<span>{i+1}</span>}{state==='current'?'You are here':state==='complete'?'Completed':index<0?'Available':i<index?'Not confirmed':'Upcoming'}</span><strong>{step.label}</strong><small>{step.description}</small></div></>
     const cls='sg-vj-card sg-vj-'+state+(step.delivery?' sg-vj-delivery':'')
     return <li key={step.id}>{selectable?<button type="button" className={cls} aria-current={state==='current'?'step':undefined} onClick={()=>onSelect?.(step.id)}>{contents}</button>:<div className={cls} aria-current={state==='current'?'step':undefined}>{contents}</div>}</li>
    })}</ol>

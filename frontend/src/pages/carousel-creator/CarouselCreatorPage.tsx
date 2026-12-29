@@ -1,5 +1,6 @@
 import VisualJourney from '../../components/common-design/VisualJourney'
 import {carouselJourney} from '../../components/common-design/visualJourneyModel'
+import {documentJourneyPreview} from '../../components/common-design/visualJourneyPreview'
 import {applyMatchingLogo} from '../../lib/carousel/logoVariants'
 import { postBrandMark, illustratedTemplates, illustratedPage } from '../post-creator-v2/illustratedTemplates'
 import '../../components/editor/resizableEditor.css'
@@ -209,7 +210,7 @@ function Editor({ opened, server, buffer, brandStore, templateStore, libraryStor
           <button type="button" className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-border bg-card hover:bg-muted disabled:opacity-40" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" disabled={state.future.length === 0} onClick={() => dispatch({ type: 'redo' })} data-testid="redo"><Redo2 className="h-4 w-4" /></button>
         </div>
         <label className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border bg-card px-2 text-xs"><input type="checkbox" checked={snap} onChange={e => setSnap(e.target.checked)} data-testid="snap-toggle" />Snap</label>
-        <SaveBadge state={sync} onRetry={engine ? () => engine.retryNow() : undefined} /><VisualJourney title="Carousel Creator" steps={carouselJourney} active={previewOpen?'preview':tab==='export'?'export':'design'}/>
+        <SaveBadge state={sync} onRetry={engine ? () => engine.retryNow() : undefined} /><VisualJourney title="Carousel Creator" steps={carouselJourney} active={previewOpen?'preview':tab==='export'?'export':'design'} previewFor={documentJourneyPreview({doc:state.doc,active:previewOpen?'preview':tab==='export'?'export':'design',pageId:state.activeSlideId,tokens,brand:kit?.name})}/>
       </header>
 
       {readWizard(state.doc)?<button className="rounded border border-border px-3 py-2 text-sm" onClick={()=>void saveNow().then(ok=>{if(ok)onWizard(state.doc.id)})}>Resume Intelligent Carousel Wizard / Import Creative</button>:<a className="rounded border border-border px-3 py-2 text-sm" href="/create-brief?external=carousel" target="_blank" rel="noopener">Import External AI Creative</a>}

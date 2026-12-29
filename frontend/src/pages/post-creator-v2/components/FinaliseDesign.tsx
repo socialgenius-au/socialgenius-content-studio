@@ -1,5 +1,6 @@
 import VisualJourney from '../../../components/common-design/VisualJourney'
 import {journeyStep} from '../../../components/common-design/visualJourneyModel'
+import {documentJourneyPreview} from '../../../components/common-design/visualJourneyPreview'
 import {useEffect,useMemo,useRef,useState} from 'react'
 import {Check,Download,Sparkles} from 'lucide-react'
 import {usePostSession} from '../session'
@@ -290,7 +291,7 @@ export default function FinaliseDesign({open,onClose,onRefine,server,strategy,on
  <dialog ref={modal} className="sg-post-dialog sg-aicd-dialog sg-finalise-dialog" aria-label="Finalise Design" onCancel={e=>{e.preventDefault();if(!busy)onClose()}}>
  <section>
   <button type="button" className="sg-new-post-close" aria-label="Close finalisation" disabled={busy} onClick={onClose}>×</button>
-  <div style={{display:'flex',alignItems:'center',gap:12,flexWrap:'wrap'}}><h2>Finalise Design</h2><VisualJourney title="Finalise Design" steps={stages.map((v,i)=>journeyStep(v,label(v),['Inspect design quality and readability.','Approve the reviewed editable artwork.','Save the approved master.','Fit the master to destination formats.','Deliver approved files.'][i],[7,7,6,8,9][i],v==='deliver'))} active={stage} completed={[...(artApproved||(reviewed===key&&currentQuality&&!blockers(currentQuality))?['review']:[]),...(artApproved?['approve']:[]),...(masterSaved?['save']:[])]} onSelect={id=>setStage(id as Stage)} canSelect={id=>!busy&&(!['save','adapt','deliver'].includes(id)||artApproved)}/></div>
+  <div style={{display:'flex',alignItems:'center',gap:12,flexWrap:'wrap'}}><h2>Finalise Design</h2><VisualJourney title="Finalise Design" previewFor={documentJourneyPreview({doc:s.doc,active:stage,pageId:s.state.activeSlideId,tokens:s.tokens,reviewed:reviewed===key,approved:artApproved,saved:masterSaved})} steps={stages.map((v,i)=>journeyStep(v,label(v),['Inspect design quality and readability.','Approve the reviewed editable artwork.','Save the approved master.','Fit the master to destination formats.','Deliver approved files.'][i],[7,7,6,8,9][i],v==='deliver'))} active={stage} completed={[...(artApproved||(reviewed===key&&currentQuality&&!blockers(currentQuality))?['review']:[]),...(artApproved?['approve']:[]),...(masterSaved?['save']:[])]} onSelect={id=>setStage(id as Stage)} canSelect={id=>!busy&&(!['save','adapt','deliver'].includes(id)||artApproved)}/></div>
   <p className="sg-final-status"><strong>{artApproved?(masterSaved?'Approved · master saved':'Approved · save pending'):record.artwork?'Reapproval required':'Awaiting approval'}</strong> · {s.doc.title}</p>
   <nav className="sg-final-stages" aria-label="Finalisation stages">{stages.map(v=><button key={v} type="button" aria-pressed={stage===v} disabled={busy||(['save','adapt','deliver'].includes(v)&&!artApproved)} onClick={()=>setStage(v)}>{label(v)}{v==='approve'&&artApproved&&<Check size={15}/>}</button>)}</nav>
   {problem&&<p role="alert" className="sg-final-problem">{problem}</p>}{notice&&<p role="status" className="sg-final-notice">{notice}</p>}

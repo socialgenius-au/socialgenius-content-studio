@@ -1,5 +1,6 @@
 import VisualJourney from '../../components/common-design/VisualJourney'
 import {videoJourney} from '../../components/common-design/visualJourneyModel'
+import {summaryVisual} from '../../components/common-design/visualJourneyPreview'
 import { useEffect, useRef, useState } from 'react'
 import { brandKitsApi, videoStudioDraftsApi } from '../../api/client'
 import type { BrandKitSummary } from '../../lib/carousel/brandKit'
@@ -73,7 +74,7 @@ export default function ReelCreator(){
   </main>
  }
  return <main className="max-w-5xl mx-auto p-6 space-y-6">
-  <header className="flex flex-wrap items-center justify-between gap-4"><h1 className="text-2xl font-semibold">AI Reel Creator</h1><div className="flex items-center gap-3"><VisualJourney title="Reel Creator" steps={videoJourney} active="brief"/><a className="underline" href="/dashboard">Content Studio</a></div></header>
+  <header className="flex flex-wrap items-center justify-between gap-4"><h1 className="text-2xl font-semibold">AI Reel Creator</h1><div className="flex items-center gap-3"><VisualJourney title="Reel Creator" previewFor={(v,i)=>summaryVisual(i===0?'live':'projected',meta?.brief.topic||brief.topic,[meta?.brief.platform||brief.platform,meta?.brief.purpose||brief.purpose,meta?.brand?.name],{colors:meta?.brand?Object.values(meta.brand.kit.colors).filter((c):c is string=>typeof c==='string'):undefined})} steps={videoJourney} active="brief"/><a className="underline" href="/dashboard">Content Studio</a></div></header>
   <div className="grid gap-3 md:grid-cols-3">
    <div className="border rounded-lg p-4"><h2 className="font-semibold">Independent creation</h2><p className="text-sm">Choose a brand and create your own brief below. Plan cinematic footage, transfer a Meta or Gemini prompt, and import the generated video into the editable master.</p></div>
    <a className="border rounded-lg p-4 hover:bg-muted" href="/post-creator-v2?strategyTab=calendar"><h2 className="font-semibold">Strategy-led</h2><p className="text-sm">Open an approved Reel topic in the Content Calendar.</p></a>

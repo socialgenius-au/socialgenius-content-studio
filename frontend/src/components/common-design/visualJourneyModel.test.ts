@@ -25,3 +25,11 @@ describe('visual journey',()=>{
   expect(studioStage('/settings')).toBe('');expect(journeyProgress(postJourney,'').position).toBe(-1)
  })
 })
+import {summaryVisual,stageSource,artVisual,documentJourneyPreview} from './visualJourneyPreview'
+import type {PostDocument} from '../../lib/postDocument'
+describe('live and indicative journey visuals',()=>{
+ it('does not invent a preview when there is no project data',()=>{expect(summaryVisual('projected',' ',[''])).toBeUndefined()})
+ it('keeps future visuals distinct from work in progress',()=>{expect(stageSource(3,2)).toBe('projected');expect(stageSource(2,2)).toBe('live');expect(stageSource(0,2)).toBe('live')})
+ it('renders the actual native document without mutating or copying it',()=>{const doc={title:'Kelly',format:{width:1080,height:1350},pages:[{id:'a',name:'Cover'}]} as PostDocument;const original=JSON.stringify(doc);expect(artVisual('live',doc,'Actual')?.document).toBe(doc);const preview=documentJourneyPreview({doc,active:'design'});expect(preview(postJourney[2],2)?.source).toBe('live');expect(preview(postJourney[5],5)?.source).toBe('projected');expect(JSON.stringify(doc)).toBe(original)})
+ it('reflects changed text and preserves the forecast label',()=>{expect(summaryVisual('projected','Fresh heading',['New caption'])?.heading).toBe('Fresh heading');expect(summaryVisual('projected','Fresh heading')?.source).toBe('projected')})
+})

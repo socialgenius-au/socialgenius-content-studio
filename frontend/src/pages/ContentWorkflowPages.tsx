@@ -1,5 +1,6 @@
 import VisualJourney from '../components/common-design/VisualJourney'
 import {journeyStep} from '../components/common-design/visualJourneyModel'
+import {summaryVisual} from '../components/common-design/visualJourneyPreview'
 import { scopedSessionKey } from '../api/saasContext'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -70,7 +71,7 @@ export default function ContentWorkflowPages(){
       {navItems.map(({name,url,icon:Icon})=><Link key={name} to={url} className={'sgw-nav-item '+(url===destinations[step]?'active':'')} title={name}><Icon size={19}/>{!navCollapsed&&<span>{name}</span>}</Link>)}
     </aside>
     <div className="sgw-body">
-      <header className="sgw-top"><Link to="/dashboard">Social Genius <b>Content Studio</b></Link><span className="sgw-project-name">{brief.topic||'Untitled content project'}</span><button onClick={()=>setRightOpen(!rightOpen)}>{rightOpen?<PanelRightClose size={17}/>:<PanelRightOpen size={17}/>} AI Assistant</button><span className="sgw-avatar">AS</span><VisualJourney title="Content creation" steps={labels.map((label,i)=>journeyStep(['brief','generate','edit','publish'][i],label,['Prepare a clear content brief.','Create or import the artwork.','Refine editable design and media.','Review and deliver the final content.'][i],[4,5,6,9][i],i===3))} active={stage}/></header>
+      <header className="sgw-top"><Link to="/dashboard">Social Genius <b>Content Studio</b></Link><span className="sgw-project-name">{brief.topic||'Untitled content project'}</span><button onClick={()=>setRightOpen(!rightOpen)}>{rightOpen?<PanelRightClose size={17}/>:<PanelRightOpen size={17}/>} AI Assistant</button><span className="sgw-avatar">AS</span><VisualJourney previewFor={(v,i)=>summaryVisual(i===0?'live':'projected',brief.topic,Object.values(brief).filter(x=>typeof x==='string').slice(0,4))} title="Content creation" steps={labels.map((label,i)=>journeyStep(['brief','generate','edit','publish'][i],label,['Prepare a clear content brief.','Create or import the artwork.','Refine editable design and media.','Review and deliver the final content.'][i],[4,5,6,9][i],i===3))} active={stage}/></header>
       <main className="sgw-main">
         <div className="sgw-title"><div><p>CONTENT CREATION WORKFLOW</p><h1>{labels[step]}</h1><span>{stage==='generate'?'Choose your format and generation settings':stage==='edit'?'Refine your content, scenes and visual elements':'Review your content and prepare it for publishing'}</span></div><span className="sgw-step-badge">Step {step+1} of 4</span></div>
         <div className="sgw-steps">{labels.map((label,i)=><Link key={label} to={destinations[i]} className={i===step?'active':''}><span>{i<step?<Check size={16}/>:i+1}</span>{label}</Link>)}</div>

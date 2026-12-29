@@ -1,5 +1,6 @@
 import VisualJourney from '../../components/common-design/VisualJourney'
 import {videoJourney} from '../../components/common-design/visualJourneyModel'
+import {summaryVisual,artVisual} from '../../components/common-design/visualJourneyPreview'
 import { scopedSessionKey } from '../../api/saasContext'
 import { VirtualAssetPicker } from '../../components/VirtualAssetLibrary'
 import { videoScenePresets } from '../../components/videoTemplatePresets'
@@ -657,7 +658,7 @@ export default function VideoStudioV3({managedReelId,onManagedReel}:{managedReel
   setHandoffNotice('');setJourneyStage(id==='sg-native-scenes'?'plan':'media');control.click()
  }
  return <div>
-  <div className="flex justify-end items-center gap-2 px-3 py-1 border-b bg-background"><VisualJourney title={managedReelId!=null?'Reel Creator':'Video Editor'} steps={videoJourney} active={bridge?'review':editDesign?'edit':journeyStage} completed={managedReelId!=null?['brief']:[]}/></div>
+  <div className="flex justify-end items-center gap-2 px-3 py-1 border-b bg-background"><VisualJourney title={managedReelId!=null?'Reel Creator':'Video Editor'} previewFor={(v,i)=>{const d=editDesign??sceneDesign;if(i<=2)return summaryVisual(i===0?'live':'projected',sceneMeta?.brief.topic,[sceneMeta?.brief.platform,sceneMeta?.brand?.name]);if(d)return artVisual(i===3||i===4&&bridge?'live':'projected',i===4?previewDesign??d:d,i===3?'Current scene graphics':i===4?'Scene graphics preview':'Expected graphics · not rendered',undefined,undefined,true);return undefined}} steps={videoJourney} active={bridge?'review':editDesign?'edit':journeyStage} completed={managedReelId!=null?['brief']:[]}/></div>
    {managedReelId!=null&&<div className="flex flex-wrap items-center gap-2 px-4 py-2 border-b text-sm bg-background text-foreground"><button type="button" disabled={!sceneMeta} className="rounded bg-primary text-primary-foreground px-3 py-1.5 disabled:opacity-40" onClick={()=>openExistingControl('sg-native-scenes')}>Open Intelligent Reel Director</button><button type="button" disabled={!sceneMeta} className="rounded border px-3 py-1.5 disabled:opacity-40" onClick={()=>openExistingControl('upload')}>Upload generated footage</button><span>Plan → transfer prompt → generate externally → upload → review/export</span>{handoffNotice&&<span role="status">{handoffNotice}</span>}</div>}
   {editDesign&&sceneMeta&&<ReelSceneEditor doc={editDesign} meta={sceneMeta} styles={styleFamilies} onApply={doc=>{setDesign(doc);queueDesignSave.current?.()}} onClose={()=>setEditDesign(null)}/>}
   <VirtualAssetPicker onMedia={async asset => {

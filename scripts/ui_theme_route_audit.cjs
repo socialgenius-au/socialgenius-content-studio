@@ -45,13 +45,14 @@ const routes=process.env.UI01_ROUTES?process.env.UI01_ROUTES.split(','):allRoute
        assert.equal(await toggle.getAttribute('aria-expanded'),'true')
        assert.ok(await panel.locator('.sg-vj-card').count()>=3)
        if(route!=='/home')assert.equal(await panel.locator('[aria-current="step"]').count(),1)
-       assert.ok(await panel.locator('.sg-vj-art').first().evaluate(async el=>{
+       if(await panel.locator('.sg-vj-art').count())assert.ok(await panel.locator('.sg-vj-art').first().evaluate(async el=>{
          const css=getComputedStyle(el).backgroundImage
          const url=css.match(/url\\(["']?([^"')]+)["']?\\)/)?.[1]
          if(!url)return false
          const image=new Image();image.src=url
          try{await image.decode();return image.naturalWidth>0}catch{return false}
        }))
+       assert.ok(await panel.locator('.sg-vj-art,.sg-vj-live-art[data-preview-source]').count()>=3)
        if(route==='/create-brief'){
         await page.setViewportSize({width:390,height:844})
         await page.waitForTimeout(100)

@@ -1,5 +1,6 @@
 import VisualJourney from '../../../components/common-design/VisualJourney'
 import {journeyStep} from '../../../components/common-design/visualJourneyModel'
+import {summaryVisual} from '../../../components/common-design/visualJourneyPreview'
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { Check, ChevronLeft, Sparkles } from 'lucide-react'
 import { carouselTemplatesApi } from '../../../api/client'
@@ -214,7 +215,7 @@ export default function ArtisticStyleSelection({ brandStore, session, setSession
     setSession(prev=>reconcileDirectorSession({...prev,context:input},designs))
     setHelp(false)
   }
-  const journey=<div className="flex justify-end"><VisualJourney title="AI Creative Director" steps={[journeyStep('styles','Artistic style','Select the artistic directions you like.',5),journeyStep('purpose','Communication purpose','Choose what the post should communicate.',4),journeyStep('mix','Mix & match','Combine selected design elements.',6),journeyStep('complete','Review creative','Review the design before editing.',7)]} active={session.stage}/></div>
+  const journey=<div className="flex justify-end"><VisualJourney previewFor={(v,i)=>{const found=matches[0];return summaryVisual(v.id==='styles'&&session.selectedStyles.length?'live':'projected',found?.summary.name,session.selectedStyles,{image:found?.summary.professional?.thumbnail_url})}} title="AI Creative Director" steps={[journeyStep('styles','Artistic style','Select the artistic directions you like.',5),journeyStep('purpose','Communication purpose','Choose what the post should communicate.',4),journeyStep('mix','Mix & match','Combine selected design elements.',6),journeyStep('complete','Review creative','Review the design before editing.',7)]} active={session.stage}/></div>
   const helpPanel = help&&<DirectorHelp mode={session.stage==='styles'?'styles':'purpose'} context={session.context} brandStore={brandStore} designs={designs}
     onAcceptStyles={(styles,input)=>{setSession(prev=>selectStyles([...new Set([...prev.selectedStyles,...styles])],designs,{...prev,context:input}));setLimit(PAGE_SIZE);setHelp(false)}}
     onAcceptPurpose={(purpose,input)=>{choosePurpose(purpose,input);setHelp(false)}} onSaveContext={storeContext} onDismiss={()=>setHelp(false)}/>

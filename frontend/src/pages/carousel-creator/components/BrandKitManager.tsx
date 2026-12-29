@@ -1,5 +1,6 @@
 import VisualJourney from '../../../components/common-design/VisualJourney'
 import {brandJourney} from '../../../components/common-design/visualJourneyModel'
+import {summaryVisual} from '../../../components/common-design/visualJourneyPreview'
 import BrandLogoVariants from '../../../components/common-design/BrandLogoVariants'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Copy, Loader2, Plus, Trash2, Upload } from 'lucide-react'
@@ -76,7 +77,7 @@ export default function BrandKitManager({ store, onClose, onChanged }: { store: 
     <div className="mx-auto w-full max-w-5xl space-y-4" data-testid="brand-manager">
       <header className="flex flex-wrap items-center gap-2">
         <button type="button" className={btn} onClick={() => { if (!dirty || window.confirm('Leave without saving your changes?')) onClose() }} data-testid="manager-back"><ArrowLeft className="h-4 w-4" />Back</button>
-        <h1 className="text-xl font-bold tracking-tight">Brand Kits</h1><div className="ml-auto"><VisualJourney title="Brand Kit" steps={brandJourney} active="Overview"/></div>
+        <h1 className="text-xl font-bold tracking-tight">Brand Kits</h1><div className="ml-auto"><VisualJourney previewFor={(v,i)=>{if(!current)return undefined;const k=current.kit;const colors=Object.values(k.colors).filter((c):c is string=>typeof c==='string');if(v.id==='Overview')return summaryVisual('live',current.name,[k.identity?.industry,k.identity?.tagline]);if(v.id==='Colours')return summaryVisual(colors.length?'live':'projected',current.name,[],{colors});if(v.id==='Typography')return summaryVisual(k.font_roles.heading?'live':'projected',k.font_roles.heading,[k.font_roles.body],{font:k.font_roles.heading});if(v.id==='Messaging')return summaryVisual('live',k.identity?.tagline,[k.identity?.promise]);return summaryVisual('projected',current.name,[k.identity?.tagline],{colors,font:k.font_roles.heading})}} title="Brand Kit" steps={brandJourney} active="Overview"/></div>
       </header>
       {error && <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive" data-testid="manager-error">{error}</p>}
 
