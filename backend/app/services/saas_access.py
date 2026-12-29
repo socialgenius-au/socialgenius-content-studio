@@ -62,6 +62,8 @@ async def resolve_request_user(request, db, actor):
         if write:
             if path.startswith("/brand-kits") and not sc.manage_brand:
                 fail("read_only","Brand Kit management is not granted.",403)
+            if path.startswith("/assets/") and request.method=="DELETE" and not sc.manage_brand:
+                fail("read_only","Asset removal requires Brand Kit management permission.",403)
             if path.startswith(("/assets","/upload")) and not (sc.manage_brand or sc.edit_projects):
                 fail("read_only","Asset changes are not granted.",403)
             if not path.startswith(("/brand-kits","/assets","/upload")) and not sc.edit_projects:

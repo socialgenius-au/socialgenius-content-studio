@@ -33,9 +33,10 @@ from app.services.brand_kit_validation import (
 )
 from app.services.media_access import create_media_token, rewrite_media_urls
 from app.services.saas_access import native_scope, delegated_scope, media_actor
-from app.services.saas import enforce_brand_limit, audit, lock_subscription, is_live, fail
+from app.services.saas import enforce_brand_limit, audit, lock_subscription, is_live, fail, has_managed_seat
 from app.services.client_workspace import catalogue, platform_owner, legacy_target, STAFF_ROLES
 from app.models.client_workspace import ClientWorkspaceGrant
+from app.models.saas import SaaSEnrollment
 from pydantic import BaseModel, ConfigDict
 
 router = APIRouter()
@@ -91,7 +92,7 @@ async def workspaces(db: AsyncSession = Depends(get_db), user: User = Depends(cu
 @router.get("/workspace-grants")
 async def workspace_grants(db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
     _owner_only(user)
-    accounts = (await db.scalars(select(User).where(User.is_active.is_(True), User.role.in_(STAFF_ROLES)).order_by(User.username))).all()
+    accounts = (await db.scalars(select(User).where(User.is_active.is_(True), User.role.in_(STAFF_ROLES), ~User.id.in_(select(SaaSEnrollment.user_id))).order_by(User.username))).all()
     grants = (await db.scalars(select(ClientWorkspaceGrant))).all()
     return {"staff":[{"id":u.id,"name":u.username} for u in accounts if u.id != user.id],
             "grants":[{"actor_id":g.actor_id,"owner_id":g.owner_id,"manage_brand":g.manage_brand,"edit_projects":g.edit_projects,"active":g.active} for g in grants]}
@@ -101,7 +102,7 @@ async def workspace_grants(db: AsyncSession = Depends(get_db), user: User = Depe
 async def set_grant(actor_id: int, owner_id: int, body: GrantBody, db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
     _owner_only(user)
     staff = await db.get(User, actor_id)
-    if not staff or not staff.is_active or staff.role not in STAFF_ROLES or actor_id in (user.id,owner_id):
+    if not staff or not staff.is_active or staff.role not in STAFF_ROLES or actor_id in (user.id,owner_id) or await has_managed_seat(db,actor_id):
         raise HTTPException(404, "Eligible staff account not found")
     await legacy_target(db, owner_id)
     row = await db.get(ClientWorkspaceGrant,(actor_id,owner_id),with_for_update=True)

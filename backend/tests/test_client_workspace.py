@@ -60,3 +60,31 @@ async def test_owner_staff_admin_client_and_revocation(lab,monkeypatch):
     assert (await c.get(f"/brand-kits/{kid}",headers=h("staff",target))).status_code==404
     async with sessions() as db:
         assert not await delegated_media_allowed(db,await db.get(User,people["staff"].id),k)
+
+@pytest.mark.asyncio
+async def test_enrolled_subscriber_no_legacy_delegation_and_direct_media_revocation(lab,monkeypatch):
+    from app.models.saas import SaaSEnrollment
+    from app.services.media_access import MediaAuthMiddleware, create_media_token
+    from app import database
+    import httpx
+    from starlette.responses import PlainTextResponse
+    c,sessions,people,h=lab
+    monkeypatch.setattr(settings,"SG_PLATFORM_OWNER_USER_ID",people["admin"].id)
+    monkeypatch.setattr(database,"AsyncSessionLocal",sessions)
+    k=people["freeuser"].id; staff=people["staff"].id; target=f"account:{k}"
+    async def protected(scope,receive,send):
+        await PlainTextResponse("fixture only")(scope,receive,send)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=MediaAuthMiddleware(protected)),base_url="http://fixture") as media:
+        token=create_media_token(staff)[0]
+        url=f"/uploads/{k}/fixture.png?mt={token}"
+        assert (await media.get(url)).status_code==403
+        grant=f"/brand-kits/workspace-grants/{staff}/{k}"
+        permissions={"active":True,"manage_brand":False,"edit_projects":True}
+        assert (await c.put(grant,headers=h("admin"),json=permissions)).status_code==200
+        allowed=await media.get(url);assert allowed.status_code==200 and allowed.headers["cache-control"]=="private, no-store"
+        async with sessions() as db:
+            db.add(SaaSEnrollment(user_id=staff));await db.commit()
+        assert (await c.get("/brand-kits/",headers=h("staff",target))).status_code==404
+        assert (await media.get(url)).status_code==403
+        assert (await c.put(grant,headers=h("admin"),json=permissions)).status_code==404
+        assert target not in [w["id"] for w in (await c.get("/brand-kits/workspaces",headers=h("staff"))).json()["workspaces"]]

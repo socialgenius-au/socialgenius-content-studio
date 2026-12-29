@@ -58,7 +58,7 @@ async def account_scope(db, actor, selector, *, lock=False):
     owner = await legacy_target(db, oid)
     if actor.id == oid or platform_owner(actor):
         return LegacyScope(actor.id, owner, True, True)
-    if actor.role not in STAFF_ROLES:
+    if actor.role not in STAFF_ROLES or await saas.has_managed_seat(db, actor.id):
         raise not_found()
     q = select(ClientWorkspaceGrant).where(ClientWorkspaceGrant.actor_id == actor.id,
         ClientWorkspaceGrant.owner_id == oid, ClientWorkspaceGrant.active.is_(True))
@@ -96,7 +96,7 @@ async def catalogue(db, actor):
             User.role.not_in(("workspace_storage", "saas_member")),
             User.id != actor.id, ~User.id.in_(select(SaaSEnrollment.user_id))).order_by(User.username))).all()
         rows.extend((u, True, True) for u in accounts)
-    elif actor.role in STAFF_ROLES:
+    elif actor.role in STAFF_ROLES and not await saas.has_managed_seat(db, actor.id):
         pairs = (await db.execute(select(User, ClientWorkspaceGrant).join(
             ClientWorkspaceGrant, ClientWorkspaceGrant.owner_id == User.id).where(
             ClientWorkspaceGrant.actor_id == actor.id, ClientWorkspaceGrant.active.is_(True),
