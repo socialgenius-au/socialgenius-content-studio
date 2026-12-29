@@ -54,6 +54,16 @@ export function ciError(e:unknown):string{
   if(d&&typeof d==='object'&&'message' in d)return String(d.message)
   return e instanceof Error?e.message:'Request could not be completed.'
 }
+// Journey stage previews draw only from the current, authorised approved-context response.
+// An evidence array can contribute to a different category than its parent report.
+export function researchStagePreview(context:IntelligenceContext,reports:ReportSummary[],category:Category){
+ const key={industry:'findings',competitor:'competitors',business:'recommendations',opportunity:'opportunities',audience:'audiences'}[category] as keyof Omit<Structured,'schema_version'>
+ const matching=context.reports.filter(r=>r.category===category||r.structured[key].length>0&&(category!=='industry'||r.category==='industry'))
+ const summary=matching.reduce((n,r)=>n+r.structured[key].length,0)
+ const byId=new Map(reports.filter(r=>r.status==='approved').map(r=>[r.id,r]))
+ const selected=matching.map(r=>byId.get(r.id)).find(r=>r?.files.some(f=>f.pages>0))??matching.map(r=>byId.get(r.id)).find(Boolean)
+ return {source:matching.length?'live' as const:'projected' as const,report:selected,reportCount:matching.length,evidenceCount:summary}
+}
 export function researchReferences(context:IntelligenceContext,kind:'audiences'|'opportunities'|'findings'|'recommendations'){
   return context.reports.flatMap(report=>report.structured[kind].map(finding=>({report,finding})))
 }
