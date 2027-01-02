@@ -21,7 +21,7 @@ import './ArtisticStyleSelection.css'
 export type { DirectorContext } from '../communicationPurposes'
 interface Props {
   brandStore: BrandKitStore
-  positioningForKit?: (kitId:number)=>string
+  positioningForKit?: (kitId:number)=>Promise<string>
   session: DirectorSession
   setSession: Dispatch<SetStateAction<DirectorSession>>
   onPreview: (doc: PostDocument) => void
@@ -57,7 +57,7 @@ function formContext(context: DirectorContext): DirectorContext {
 }
 
 function DirectorHelp({ mode, context, brandStore, positioningForKit, designs, onAcceptStyles, onAcceptPurpose, onSaveContext, onDismiss }: {
-  mode: 'styles' | 'purpose'; context: DirectorContext; brandStore: BrandKitStore; positioningForKit?: (kitId:number)=>string; designs: ArtisticDesign[];
+  mode: 'styles' | 'purpose'; context: DirectorContext; brandStore: BrandKitStore; positioningForKit?: (kitId:number)=>Promise<string>; designs: ArtisticDesign[];
   onAcceptStyles: (styles: ArtisticStyle[], context: DirectorContext) => void;
   onAcceptPurpose: (purpose: PurposeId, context: DirectorContext) => void;
   onSaveContext: (context: DirectorContext) => void; onDismiss: () => void
@@ -85,7 +85,7 @@ function DirectorHelp({ mode, context, brandStore, positioningForKit, designs, o
       if (!kitId) setLoadingKit(false)
       else {
         setLoadingKit(true)
-        brandStore.get(kitId).then(kit => { if (active) setInput(formContext({...base,kit,brandName:kit.name,contentStrategy:positioningForKit?.(kit.id)??''})) })
+        brandStore.get(kitId).then(async kit => { const contentStrategy=await positioningForKit?.(kit.id)??'';if (active) setInput(formContext({...base,kit,brandName:kit.name,contentStrategy})) })
           .catch(() => { if (active) setKitError('This Brand Kit could not be loaded. Enter your preferences below.') })
           .finally(() => { if (active) setLoadingKit(false) })
       }

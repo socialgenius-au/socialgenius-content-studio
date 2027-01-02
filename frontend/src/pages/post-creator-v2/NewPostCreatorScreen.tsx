@@ -43,7 +43,7 @@ import { platformDocumentForFormat, releaseTemporaryPlatform, previewPlatforms, 
 import BrandKitWorkspace from './components/BrandKitWorkspace'
 import { productionLabel, canProduce, isCarouselProject } from '../carousel-creator/carouselProduction'
 import StrategyRoom, { type StrategyTab } from './components/StrategyRoom'
-import { useStrategyRoom, dueEntries, dateKey, plannedProjectId, postIdea, type Entry } from './strategyRoom'
+import { useStrategyRoom, readStrategy, STRATEGY_ID, dueEntries, dateKey, plannedProjectId, postIdea, type Entry } from './strategyRoom'
 import AiPostCreator from './components/AiPostCreator'
 import CreativeRefinement from './components/CreativeRefinement'
 import FinaliseDesign from './components/FinaliseDesign'
@@ -118,7 +118,6 @@ function Editor({ server, brandStore, onCreate, onBlank, onOpen, onCreativeDirec
     if(!await s.saveNow()||(strategy.ready&&!await strategy.save())){window.alert('Your project or strategy could not be saved. Resolve the save issue before leaving.');return false}
     return true
   })
-  const positioningForKit=useCallback((kitId:number)=>positioningText(strategy.data,kitId),[strategy.data])
   const directorStrategy = strategy.ready && s.kit?.id ? strategy.data.versions.filter(v=>v.brandKitId===s.kit?.id).slice(-1)[0]?.decisions : undefined
   const [strategyTab,setStrategyTab]=useState<StrategyTab|'editor'|'brand'|'intelligence'>(()=>{const tab=new URLSearchParams(window.location.search).get('strategyTab');return tab==='calendar'?'calendar':COMMERCIAL_INTELLIGENCE_ENABLED&&tab==='intelligence'?'intelligence':'editor'})
   const [refreshCount,setRefreshCount]=useState<number|null>(null)
@@ -429,6 +428,7 @@ function Editor({ server, brandStore, onCreate, onBlank, onOpen, onCreativeDirec
 }
 
 export default function NewPostCreatorScreen({ server, storage, brandStore, libraryStore }: Props) {
+  const positioningForKit=useCallback(async(kitId:number)=>{try{return positioningText(readStrategy(await server.get(STRATEGY_ID)),kitId)}catch(e){if((e as {kind?:string})?.kind==='not_found')return '';throw e}},[server])
   const { canvas } = usePostFormat()
   const {user}=useAuth()
   const lastDraftKey=scopedSessionKey('sg-last-post-draft:'+(user?.id??'anonymous'))
