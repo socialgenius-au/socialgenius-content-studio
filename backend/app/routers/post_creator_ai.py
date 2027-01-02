@@ -47,7 +47,7 @@ async def create(request: Request, body: ai.PostBrief, db: AsyncSession = Depend
     image_usage = {}
     if body.generate_image:
         try:
-            png, image_usage = await ai.create_image(plan, body.aspect)
+            png, image_usage = await (ai.create_image(plan, body.aspect, positioning) if positioning else ai.create_image(plan, body.aspect))
         except ai.ProviderFailure as exc:
             # Preserve the valid text result rather than charging again to recover it.
             image_error = str(exc)

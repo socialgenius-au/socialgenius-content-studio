@@ -118,6 +118,7 @@ function Editor({ server, brandStore, onCreate, onBlank, onOpen, onCreativeDirec
     if(!await s.saveNow()||(strategy.ready&&!await strategy.save())){window.alert('Your project or strategy could not be saved. Resolve the save issue before leaving.');return false}
     return true
   })
+  const positioningForKit=useCallback((kitId:number)=>positioningText(strategy.data,kitId),[strategy.data])
   const directorStrategy = strategy.ready && s.kit?.id ? strategy.data.versions.filter(v=>v.brandKitId===s.kit?.id).slice(-1)[0]?.decisions : undefined
   const [strategyTab,setStrategyTab]=useState<StrategyTab|'editor'|'brand'|'intelligence'>(()=>{const tab=new URLSearchParams(window.location.search).get('strategyTab');return tab==='calendar'?'calendar':COMMERCIAL_INTELLIGENCE_ENABLED&&tab==='intelligence'?'intelligence':'editor'})
   const [refreshCount,setRefreshCount]=useState<number|null>(null)
@@ -337,7 +338,7 @@ function Editor({ server, brandStore, onCreate, onBlank, onOpen, onCreativeDirec
       {COMMERCIAL_INTELLIGENCE_ENABLED&&<button type="button" aria-label="Commercial Intelligence" aria-pressed={strategyTab==='intelligence'} onClick={()=>setStrategyTab('intelligence')}><BookOpen size={20}/></button>}
       {([['brand','Brand Kit',Target],['strategy','Content Strategy',Lightbulb],['plan','Content Plan',ListChecks],['calendar','Content Calendar',CalendarDays],['editor','Post Creator',Image]] as const).map(([key,label,Icon])=><button key={key} type="button" aria-label={label} aria-pressed={strategyTab===key} onClick={()=>setStrategyTab(key)}><Icon size={20}/></button>)}
       <button type="button" aria-label="AI Creative Director" onClick={()=>void ensureSaved(async()=>onCreativeDirector({
-        kit:s.kit, brief:s.workflow.brief, references:s.workflow.references, brandName:directorStrategy?strategy.data.brand||undefined:undefined, visualDirection:directorStrategy?.visual,
+        kit:s.kit, brief:s.workflow.brief, references:s.workflow.references, brandName:s.kit?.name, visualDirection:directorStrategy?.visual,
         businessContext:[s.workflow.brief.product,s.workflow.brief.keyMessage].filter(Boolean).join(' · '),
         instructions:s.workflow.brief.instructions, objective:[s.workflow.brief.goal,directorStrategy?.objective].filter(Boolean).join(' · '),
         audience:[s.workflow.brief.audience,s.workflow.insights.audience,directorStrategy?.audience].filter(Boolean).join(' · '),
@@ -566,7 +567,7 @@ export default function NewPostCreatorScreen({ server, storage, brandStore, libr
     {external&&<PostDialog title="External creative production" className="sg-external-dialog sg-ui-light" onClose={()=>{closeExternal();if(externalSeed&&user)setWizardOwner(user.id)}}><ExternalCreativeWorkflow target="post" initial={externalSeed} server={server} brandStore={brandStore} onClose={()=>{closeExternal();if(externalSeed&&user)setWizardOwner(user.id)}} onCreated={c=>{if(externalSeed)clearGuidedDraft(storage,wizardDraftKey);open(c);closeExternal()}}/></PostDialog>}
     {director && director.owner === user?.id && <>
       <PostDialog title="AI Creative Director" className="sg-aicd-dialog" onClose={() => { setDirectorPreview(null); setDirector(null) }}>
-        <ArtisticStyleSelection brandStore={brandStore} session={directorSession?.owner === user.id ? directorSession.value : emptyDirectorSession(director.context)} setSession={updateDirectorSession} onPreview={setDirectorPreview} onCreate={async doc=>{
+        <ArtisticStyleSelection positioningForKit={positioningForKit} brandStore={brandStore} session={directorSession?.owner === user.id ? directorSession.value : emptyDirectorSession(director.context)} setSession={updateDirectorSession} onPreview={setDirectorPreview} onCreate={async doc=>{
           if(createLock.current||ownerRef.current!==director.owner)throw Error('Account or creation state changed.')
           createLock.current=true
           try{

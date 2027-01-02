@@ -21,6 +21,7 @@ import './ArtisticStyleSelection.css'
 export type { DirectorContext } from '../communicationPurposes'
 interface Props {
   brandStore: BrandKitStore
+  positioningForKit?: (kitId:number)=>string
   session: DirectorSession
   setSession: Dispatch<SetStateAction<DirectorSession>>
   onPreview: (doc: PostDocument) => void
@@ -55,8 +56,8 @@ function formContext(context: DirectorContext): DirectorContext {
   }
 }
 
-function DirectorHelp({ mode, context, brandStore, designs, onAcceptStyles, onAcceptPurpose, onSaveContext, onDismiss }: {
-  mode: 'styles' | 'purpose'; context: DirectorContext; brandStore: BrandKitStore; designs: ArtisticDesign[];
+function DirectorHelp({ mode, context, brandStore, positioningForKit, designs, onAcceptStyles, onAcceptPurpose, onSaveContext, onDismiss }: {
+  mode: 'styles' | 'purpose'; context: DirectorContext; brandStore: BrandKitStore; positioningForKit?: (kitId:number)=>string; designs: ArtisticDesign[];
   onAcceptStyles: (styles: ArtisticStyle[], context: DirectorContext) => void;
   onAcceptPurpose: (purpose: PurposeId, context: DirectorContext) => void;
   onSaveContext: (context: DirectorContext) => void; onDismiss: () => void
@@ -79,18 +80,18 @@ function DirectorHelp({ mode, context, brandStore, designs, onAcceptStyles, onAc
       setInput(formContext(context))
     } else {
       // Keep the brief, but do not carry another Brand Kit's visual identity or strategy.
-      const base = {...context,kit:null,profession:'',personality:'',visualDirection:'',contentStrategy:''}
+      const base = {...context,kit:null,brandName:undefined,profession:'',personality:'',visualDirection:'',contentStrategy:'',audience:'',objective:'',businessContext:''}
       setInput(formContext(base))
       if (!kitId) setLoadingKit(false)
       else {
         setLoadingKit(true)
-        brandStore.get(kitId).then(kit => { if (active) setInput(formContext({...base,kit})) })
+        brandStore.get(kitId).then(kit => { if (active) setInput(formContext({...base,kit,brandName:kit.name,contentStrategy:positioningForKit?.(kit.id)??''})) })
           .catch(() => { if (active) setKitError('This Brand Kit could not be loaded. Enter your preferences below.') })
           .finally(() => { if (active) setLoadingKit(false) })
       }
     }
     return () => { active = false }
-  },[kitId,brandStore,context])
+  },[kitId,brandStore,context,positioningForKit])
   const suggestions = useMemo(() => recommendStyles(designs,contextFrom(input.kit,input)),[designs,input])
   const purposes = useMemo(() => recommendPurposes(input),[input])
   const update = (field: 'profession'|'personality'|'visualDirection'|'objective'|'audience'|'businessContext'|'contentStrategy', value: string) =>
@@ -128,7 +129,7 @@ function DirectorHelp({ mode, context, brandStore, designs, onAcceptStyles, onAc
   </section>
 }
 
-export default function ArtisticStyleSelection({ brandStore, session, setSession, onPreview, onCreate }: Props) {
+export default function ArtisticStyleSelection({ brandStore, positioningForKit, session, setSession, onPreview, onCreate }: Props) {
   const [designs, setDesigns] = useState<ArtisticDesign[] | null>(null)
   const [error, setError] = useState('')
   const [refresh, setRefresh] = useState(0)
@@ -218,7 +219,7 @@ export default function ArtisticStyleSelection({ brandStore, session, setSession
     setHelp(false)
   }
   const journey=<div className="flex justify-end"><VisualJourney previewFor={(v,i)=>{const found=matches[0];return summaryVisual(v.id==='styles'&&session.selectedStyles.length?'live':'projected',found?.summary.name,session.selectedStyles,{image:found?.summary.professional?.thumbnail_url})}} title="AI Creative Director" steps={[journeyStep('styles','Artistic style','Select the artistic directions you like.',5),journeyStep('purpose','Communication purpose','Choose what the post should communicate.',4),journeyStep('mix','Mix & match','Combine selected design elements.',6),journeyStep('complete','Review creative','Review the design before editing.',7)]} active={session.stage}/></div>
-  const helpPanel = help&&<DirectorHelp mode={session.stage==='styles'?'styles':'purpose'} context={session.context} brandStore={brandStore} designs={designs}
+  const helpPanel = help&&<DirectorHelp mode={session.stage==='styles'?'styles':'purpose'} context={session.context} brandStore={brandStore} positioningForKit={positioningForKit} designs={designs}
     onAcceptStyles={(styles,input)=>{setSession(prev=>selectStyles([...new Set([...prev.selectedStyles,...styles])],designs,{...prev,context:input}));setLimit(PAGE_SIZE);setHelp(false)}}
     onAcceptPurpose={(purpose,input)=>{choosePurpose(purpose,input);setHelp(false)}} onSaveContext={storeContext} onDismiss={()=>setHelp(false)}/>
   if (session.stage==='mix'||session.stage==='complete') return <div ref={root}>{journey}<CreativeMixMatch session={session} setSession={setSession} onPreview={onPreview} onCreate={onCreate} onRefresh={()=>setRefresh(n=>n+1)}/></div>
