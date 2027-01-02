@@ -172,3 +172,9 @@
 :where(button, [role="button"], [role="tab"]):is(.bg-background,.bg-card,.bg-secondary,.bg-muted,.bg-selected):not([class*="text-"]) {
   color: hsl(var(--foreground));
 }
+
+/* CSS aliases for semantic control surfaces (outside the generated palette). */
+:root {
+  --ui-popover-surface: hsl(var(--popover));
+  --ui-secondary-surface: hsl(var(--secondary));
+}
