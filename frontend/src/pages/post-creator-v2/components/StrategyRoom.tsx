@@ -1,3 +1,4 @@
+import MasterPositioningEditor from './MasterPositioningEditor'
 import VisualJourney from '../../../components/common-design/VisualJourney'
 import {journeyStep,studioJourney} from '../../../components/common-design/visualJourneyModel'
 import {summaryVisual,stageSource} from '../../../components/common-design/visualJourneyPreview'
@@ -63,7 +64,7 @@ export default function StrategyRoom({store,tab,onTab,onCreate,onOpen,kits,brand
    const kit=kitId?await brandStore.get(kitId):null
    const brand_identity=kit?{name:kit.name,identity:kit.kit.identity,colors:kit.kit.colors,font_roles:kit.kit.font_roles}:null
    const info=task==='strategy'?{brand_identity,brand:s.brand,idea:s.idea,situation:s.situation,mode:s.mode,client_decisions:s.decisions,locked:s.accepted,prior_direction:selectedDirection?.name,feedback:s.feedback,reference_notes:s.references.map(r=>({name:r.name,note:r.note,link:r.assetId?'Uploaded image':r.url,analysed:!!r.assetId&&r.analyse})),recent_discussion:s.discussion.slice(-6)}:{brand_identity,approved_strategy:{...version,references:version?.references.map(r=>({name:r.name,note:r.note}))}}
-   const body={task,brief:JSON.stringify({...info,...(includeResearch&&research?{approved_commercial_research:compactResearchContext(research)}:{})}),months:task==='strategy'?s.duration:version!.duration,posts_per_month:task==='strategy'?s.frequency:version!.frequency,image_ids:images}
+   const body={task,brief:JSON.stringify({...info,...(includeResearch&&research?{approved_commercial_research:compactResearchContext(research)}:{})}),months:task==='strategy'?s.duration:version!.duration,posts_per_month:task==='strategy'?s.frequency:version!.frequency,image_ids:images,brand_kit_id:kitId}
    const res=await generateApi.strategyProposal(body)
    setQuota(res.data.quota as AiQuota)
    if(task==='strategy'){const p=res.data.proposal as Proposal;change(d=>applyProposal(d,p));setStage(2)}
@@ -100,7 +101,7 @@ export default function StrategyRoom({store,tab,onTab,onCreate,onOpen,kits,brand
    const kit=version.brandKitId?await brandStore.get(version.brandKitId):null
    for(const e of targets){
     setEnrichProgress('Enriching '+(drafts.length+1)+' of '+targets.length+': '+e.title)
-    const res=await generateApi.fieldSuggestions({field:'Structured content topic brief',current:'',context:JSON.stringify({approvedStrategy:version.decisions,monthlyObjective:version.months.find(m=>m.month===e.month),brand:version.brand,brandIdentity:kit?.kit.identity,brandColors:kit?.kit.colors,brandFonts:kit?.kit.font_roles,requiredEnrichmentFields:ENRICH_FIELDS,supportedPlatforms:previewPlatforms,topic:e.title,existingBrief:e}),preference:'Each option text must be JSON with string keys objective,audience,message,visual,cta,platform,format and enrichment object with every requiredEnrichmentFields key. Use multiple relevant domains, pillars, motivations and platform-format pairs in enrichment strings. Include website article recommendation. Preserve title intent. Do not imply research verification unless evidence is explicitly provided. Format Post, Carousel or Reel.',max_chars:5000})
+    const res=await generateApi.fieldSuggestions({field:'Structured content topic brief',brand_kit_id:version.brandKitId,current:'',context:JSON.stringify({approvedStrategy:version.decisions,monthlyObjective:version.months.find(m=>m.month===e.month),brand:version.brand,brandIdentity:kit?.kit.identity,brandColors:kit?.kit.colors,brandFonts:kit?.kit.font_roles,requiredEnrichmentFields:ENRICH_FIELDS,supportedPlatforms:previewPlatforms,topic:e.title,existingBrief:e}),preference:'Each option text must be JSON with string keys objective,audience,message,visual,cta,platform,format and enrichment object with every requiredEnrichmentFields key. Use multiple relevant domains, pillars, motivations and platform-format pairs in enrichment strings. Include website article recommendation. Preserve title intent. Do not imply research verification unless evidence is explicitly provided. Format Post, Carousel or Reel.',max_chars:5000})
     let patch:Partial<Entry>|undefined
     for(const option of res.data.options){
      try{
@@ -132,7 +133,7 @@ export default function StrategyRoom({store,tab,onTab,onCreate,onOpen,kits,brand
  const calendarDays=useMemo(()=>{const [year,month]=selectedMonth.split('-').map(Number);if(!year||!month)return [];const first=new Date(year,month-1,1,12);const pad=(first.getDay()+6)%7;const count=new Date(year,month,0).getDate();return [...Array.from({length:pad},()=>''),...Array.from({length:count},(_,i)=>dateKey(new Date(year,month-1,i+1,12)))]},[selectedMonth])
  const moveMonth=(n:number)=>{const [y,m]=selectedMonth.split('-').map(Number);setSelectedMonth(dateKey(new Date(y,m-1+n,1,12)).slice(0,7))}
  const openEntry=(e:Entry)=>{if(!e.approved||!s.calendarVersions.includes(e.version)){setMessage('Approve the topic and activate its calendar first.');return}onCreate(e)}
- const assistantContext={brand:s.brand,goals:s.idea,decisions:s.decisions,approvedStrategy:tab==='plan'?version?.decisions:undefined};
+ const assistantContext={brandKitId:tab==='plan'?version?.brandKitId:s.brandKitId,brand:s.brand,goals:s.idea,decisions:s.decisions,approvedStrategy:tab==='plan'?version?.decisions:undefined};
  const field=(label:string,value:string,onChange:(v:string)=>void,rows=2)=><div className="sg-field-with-assistant"><label>{label}<textarea rows={rows} value={value} maxLength={5000} onChange={e=>onChange(e.target.value)}/><small>{value.length}/5000 characters</small></label><FieldAssistant field={label} value={value} context={assistantContext} maxChars={5000} onApply={onChange} disabled={busy}/></div>
  if(loading)return <main className="sg-strategy-room"><p>Opening your Strategy Room…</p></main>
  if(!ready)return <main className="sg-strategy-room"><p role="alert">{error||'Strategy could not be opened.'}</p><button onClick={()=>void store.load()}>Retry loading</button></main>
@@ -144,6 +145,7 @@ export default function StrategyRoom({store,tab,onTab,onCreate,onOpen,kits,brand
   <ResearchReference onContext={data=>{setResearch(data);setIncludeResearch(false)}} onAudience={tab==='strategy'?(finding)=>{if(!s.decisions.audience||window.confirm('Replace the current draft audience? Your approved strategy versions will not change.'))setField('audience',finding.value.slice(0,5000))}:undefined}/>
   {research?.reports.length? <label className="ci-check"><input type="checkbox" checked={includeResearch} onChange={e=>setIncludeResearch(e.target.checked)}/> Include approved research excerpts in next explicit AI strategy or plan request (authorise sharing with existing provider).</label>:null}
   <fieldset disabled={busy} className="sg-strategy-fieldset">
+  {tab==='strategy'&&<MasterPositioningEditor store={store} kits={kits}/>}
   {tab==='strategy'?<>
    <div className="sg-strategy-mode">
     <button aria-pressed={s.mode==='quick'} onClick={()=>change(d=>({...d,mode:'quick'}))}><strong>⚡ Quick Mode</strong><span>AI leads · recommendations and simple approvals</span></button>

@@ -3,6 +3,7 @@ import type { CarouselServer, ServerCarousel } from '../../lib/carousel/serverSt
 import { createCarouselDocument } from '../../lib/carousel/document'
 import { stripMediaToken } from '../../api/mediaAccess'
 import type { Storyboard } from '../carousel-creator/carouselProduction'
+import type { MasterPositioning } from '../../lib/creative/masterPositioning'
 import type { AiLayout, AiPlan } from './aiPostDesign'
 
 export const STRATEGY_ID='sg_strategy_room_v1'
@@ -20,7 +21,7 @@ export type EnrichField=keyof typeof ENRICH_FIELDS
 export type Topic={month:number;title:string;objective:string;audience:string;message:string;visual:string;cta:string;platform:string;format:'Post'|'Carousel'|'Reel'}
 export type Entry=Topic&{finalisation?:import('./directorFinalisation').CalendarFinalisation;publicationTime?:string;publicationTimezone?:string;enrichment?:Partial<Record<EnrichField,string>>;id:string;version:number;approved:boolean;createDate:string;publishDate:string;projectId?:string;carouselProjectId?:string;reelProjectId?:number;reelStatus?:'draft'|'in-progress'|'ready-for-review'|'approved';legacyCoverProjectId?:string;storyboard?:Storyboard;status:'planned'|'created'|'reviewed'|'published'}
 export type Approved={version:number;brand:string;brandKitId?:number;approvedAt:string;decisions:Decisions;months:Month[];direction:string;duration:number;references:Reference[];start:string;frequency:number}
-export type StrategyData={mode:Mode;brand:string;brandKitId?:number;idea:string;situation:string;duration:number;frequency:number;start:string;references:Reference[];feedback:string;discussion:{role:'client'|'ai';text:string;at:string}[];proposal:Proposal|null;direction:number|null;decisions:Decisions;owners:Partial<Record<Section,'ai'|'client'|'joint'>>;accepted:Section[];months:Month[];versions:Approved[];entries:Entry[];calendarVersions:number[];snoozed:Record<string,string>}
+export type StrategyData={positioningProfiles?:Record<string,MasterPositioning[]>;mode:Mode;brand:string;brandKitId?:number;idea:string;situation:string;duration:number;frequency:number;start:string;references:Reference[];feedback:string;discussion:{role:'client'|'ai';text:string;at:string}[];proposal:Proposal|null;direction:number|null;decisions:Decisions;owners:Partial<Record<Section,'ai'|'client'|'joint'>>;accepted:Section[];months:Month[];versions:Approved[];entries:Entry[];calendarVersions:number[];snoozed:Record<string,string>}
 export const dateKey=(d=new Date())=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')
 const parseDate=(s:string)=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d,12)}
 export const addDays=(s:string,n:number)=>{const d=parseDate(s);d.setDate(d.getDate()+n);return dateKey(d)}

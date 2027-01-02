@@ -1,3 +1,4 @@
+import {positioningText,POSITIONING_RULE} from './masterPositioning'
 import { stripMediaToken } from '../../api/mediaAccess'
 import type { BrandKit } from '../carousel/brandKit'
 import { makeBrandLogo } from '../carousel/brandKit'
@@ -25,7 +26,7 @@ export const FIELDS = [
  ['logo','Logo integration'], ['platform','Intended platform'], ['dna','Creative DNA'], ['instructions','Additional instructions'], ['reference','Authorised reference guidance'],
 ] as const
 export type Field = typeof FIELDS[number][0]
-export type CreativeBrief = Record<Field,string> & { target:CreativeTarget; brandMode:PaletteMode; format:string }
+export type CreativeBrief = Record<Field,string> & { target:CreativeTarget; brandMode:PaletteMode; format:string; masterPositioning?:string }
 export const blankCreativeBrief = (target:CreativeTarget):CreativeBrief=>({
  ...Object.fromEntries(FIELDS.map(([k])=>[k,''])) as Record<Field,string>,
  target, brandMode:'respect', format:target==='reel'?'1080x1920':'1080x1350', platform:'Instagram',
@@ -45,9 +46,9 @@ export function topicsFor(data:StrategyData|null, kitId:number, target:CreativeT
  const format={post:'Post',carousel:'Carousel',reel:'Reel'}[target]
  return data.entries.filter(e=>e.format===format&&canProduce(data,e)&&data.versions.some(v=>v.version===e.version&&v.brandKitId===kitId))
 }
-export function brandBrief(target:CreativeTarget,kit:BrandKit,approved?:Approved,entry?:Entry):CreativeBrief{
+export function brandBrief(target:CreativeTarget,kit:BrandKit,approved?:Approved,entry?:Entry,data?:StrategyData|null):CreativeBrief{
  const d=approved?.decisions, i=kit.kit.identity, b=blankCreativeBrief(target)
- return {...b, topic:entry?.title||'', objective:entry?.objective||d?.objective||'', communication:entry?.enrichment?.creativeApproach||'',
+ return {...b, masterPositioning:positioningText(data??(approved?{versions:[approved]}:null),kit.id), topic:entry?.title||'', objective:entry?.objective||d?.objective||'', communication:entry?.enrichment?.creativeApproach||'',
  audience:entry?.audience||d?.audience||'', psychology:entry?.enrichment?.motivations||'', action:entry?.enrichment?.desiredResponse||'',
  message:entry?.message||d?.message||i?.messages||i?.promise||'', cta:entry?.cta||'', positioning:d?.positioning||'',
  differentiation:d?.differentiation||'', visual:entry?.visual||d?.visual||i?.guidelines||'', imagery:i?.imagery||'', dna:d?.creative_dna||'',
@@ -66,7 +67,7 @@ export function publicBrandSummary(kit:BrandKit):string{
 }
 export function briefText(b:CreativeBrief):string {
  const {width,height,ratio}=selectedFormat(b)
- return ['Content type: '+b.target,'Brand mode: '+b.brandMode,'Canvas: '+width+' × '+height+' ('+ratio+')',...FIELDS.flatMap(([key,label])=>b[key].trim()?[label+': '+b[key].trim()]:[])].join('\n')
+ return [POSITIONING_RULE,b.masterPositioning||'', 'Content type: '+b.target,'Brand mode: '+b.brandMode,'Canvas: '+width+' × '+height+' ('+ratio+')',...FIELDS.flatMap(([key,label])=>b[key].trim()?[label+': '+b[key].trim()]:[])].join('\n')
 }
 export function generateExternalPrompt(b:CreativeBrief,kit:BrandKit,mode:PromptMode):string {
  const brandMode={respect:'Strictly preserve approved brand colours, fonts, logo and identity.',inspired:'Interpret the approved brand within recognisable boundaries; preserve identity.',freedom:'Explore artistic directions without misrepresenting the business or distorting its identity.'}[b.brandMode]

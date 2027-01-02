@@ -15,7 +15,7 @@ export const AI_PALETTES = {
 } as const
 export type AiPlan = { layout: AiLayout; palette: keyof typeof AI_PALETTES; header: string; headline: string; supporting: string; cta: string; caption: string; hashtags: string[]; image_prompt: string }
 export type AiQuota = Record<'text_month'|'text_day'|'image_month'|'image_day', { used: number; limit: number }>
-export interface AiResult { plan: AiPlan; asset: {id:number;file_path:string}|null; image_error: string|null; quota: AiQuota }
+export interface AiResult { plan: AiPlan; asset: {id:number;file_path:string}|null; image_error: string|null; quota: AiQuota; positioning?:Record<string,unknown> }
 
 export const assertPlan = (v: AiPlan): AiPlan => {
   if (!v || !Object.prototype.hasOwnProperty.call(AI_LAYOUTS, v.layout) || !Object.prototype.hasOwnProperty.call(AI_PALETTES, v.palette)) throw Error('Unknown AI design selection.')

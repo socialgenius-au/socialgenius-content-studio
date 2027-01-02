@@ -50,7 +50,7 @@ export default function AiPostCreator({format,kit,onCreate,onBusy,initial}:{init
         source={kind:'asset',assetId:asset.id,url}
       }
       const aspect=layout==='gallery'?'landscape':'portrait'
-      const result=(await generateApi.createEditablePost({idea:idea.trim(),brand:brand.trim(),audience:audience.trim(),layout,generate_image:mode==='generate',aspect})).data as AiResult
+      const result=(await generateApi.createEditablePost({idea:idea.trim(),brand:brand.trim(),audience:audience.trim(),brand_kit_id:kit?.id,layout,generate_image:mode==='generate',aspect})).data as AiResult
       setAvailability(v=>v?{...v,quota:result.quota}:v)
       if(result.asset){const url=storedUrlFor(result.asset);if(!url)throw Error('AI artwork could not be located in uploads.');source={kind:'asset',assetId:result.asset.id,url}}
       if(mode==='generate'&&!source&&!result.image_error)throw Error('No generated artwork was returned.')
@@ -59,6 +59,7 @@ export default function AiPostCreator({format,kit,onCreate,onBusy,initial}:{init
        const pages=doc.pages.map(p=>{const img=p.elements.find(e=>e.type==='image'&&e.role==='hero_image');return img?convertImageMode(p,img.id,imageMode):p})
        doc={...doc,pages}
       }
+      if(result.positioning&&Object.keys(result.positioning).length)doc={...doc,context:{...doc.context,workflow:{...doc.context.workflow,masterPositioning:result.positioning}}}
       setPreview(doc)
       if(result.image_error){setImageError(result.image_error);return}
       // Create a new project, never replace the active one. The preview is retained if saving fails.
@@ -71,9 +72,10 @@ export default function AiPostCreator({format,kit,onCreate,onBusy,initial}:{init
     try{await onCreate(preview)}catch(e){setError(message(e))}finally{setBusy(false);onBusy(false);inFlight.current=false}
   }
   return <div className="sg-ai-post-form">
+    <p className="sg-ai-post-intro">{kit?`Positioning source: ${kit.name}. Its approved Strategy Room direction, when available, is inherited automatically.`:"No Brand Kit linked. Select the correct Brand Kit to inherit approved positioning."}</p>
     <p className="sg-ai-post-intro">Describe the post. ChatGPT creates the wording and artwork; Social Genius assembles an editable design in a new project.</p>
-    <div className="sg-field-with-assistant"><label>What should the post be about?<textarea aria-label="Post idea" value={idea} onChange={e=>setIdea(e.target.value)} maxLength={20000} rows={4} disabled={busy||!!preview} placeholder="Create an elegant wellness post about ageing with confidence, encouraging readers to book a consultation."/></label><FieldAssistant field="Post idea" value={idea} context={{brand,audience,identity:kit?.kit.identity}} maxChars={20000} onApply={setIdea} disabled={busy||!!preview} onUsage={()=>void load()}/></div>
-    <div className="sg-ai-post-fields"><label>Brand or business name<input value={brand} onChange={e=>setBrand(e.target.value)} maxLength={200} disabled={busy||!!preview} placeholder="Flourish Wellness"/></label><div className="sg-field-with-assistant"><label>Audience (optional)<input value={audience} onChange={e=>setAudience(e.target.value)} maxLength={5000} disabled={busy||!!preview} placeholder="Women aged 45+"/></label><FieldAssistant field="Target audience" value={audience} context={{brand,idea,identity:kit?.kit.identity}} maxChars={5000} onApply={setAudience} disabled={busy||!!preview} onUsage={()=>void load()}/></div></div>
+    <div className="sg-field-with-assistant"><label>What should the post be about?<textarea aria-label="Post idea" value={idea} onChange={e=>setIdea(e.target.value)} maxLength={20000} rows={4} disabled={busy||!!preview} placeholder="Create an elegant wellness post about ageing with confidence, encouraging readers to book a consultation."/></label><FieldAssistant field="Post idea" value={idea} context={{brand,audience,identity:kit?.kit.identity,brandKitId:kit?.id}} maxChars={20000} onApply={setIdea} disabled={busy||!!preview} onUsage={()=>void load()}/></div>
+    <div className="sg-ai-post-fields"><label>Brand or business name<input value={brand} onChange={e=>setBrand(e.target.value)} maxLength={200} disabled={busy||!!preview} placeholder="Flourish Wellness"/></label><div className="sg-field-with-assistant"><label>Audience (optional)<input value={audience} onChange={e=>setAudience(e.target.value)} maxLength={5000} disabled={busy||!!preview} placeholder="Women aged 45+"/></label><FieldAssistant field="Target audience" value={audience} context={{brand,idea,identity:kit?.kit.identity,brandKitId:kit?.id}} maxChars={5000} onApply={setAudience} disabled={busy||!!preview} onUsage={()=>void load()}/></div></div>
     <label>Design<select disabled={busy||!!preview} value={layout} onChange={e=>setLayout(e.target.value)}><option value="auto">Let ChatGPT choose</option>{Object.entries(AI_LAYOUTS).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
     <label>Artwork<select disabled={busy||!!preview} value={mode} onChange={e=>setMode(e.target.value as typeof mode)}><option value="generate" disabled={availability?.image_enabled===false}>Generate new artwork</option><option value="upload">Use my own image</option><option value="placeholder">Add an image later (text only)</option></select></label>
     {mode!=='placeholder'&&<label>Image composition<select aria-label="AI artwork insertion mode" disabled={busy||!!preview} value={imageMode} onChange={e=>setImageMode(e.target.value as typeof imageMode)}><option value="auto">Intelligent selection</option><option value="background">Full-background photo</option><option value="independent">Independent photo</option><option value="shape">Image with shape</option></select></label>}
@@ -88,7 +90,7 @@ export default function AiPostCreator({format,kit,onCreate,onBusy,initial}:{init
     {preview&&<div className="sg-ai-post-preview">
       {imageError&&<p role="alert">{imageError} Your text is ready. You can save it with a replaceable image placeholder.</p>}
       <SlideView doc={preview} pageId={preview.pages[0].id} style={{maxHeight:360,width:'100%'}}/>
-      <div className="sg-field-with-assistant"><label>Social caption<textarea value={preview.context.message?.socialCaption??''} rows={3} maxLength={1500} onChange={e=>setPreview(v=>v?{...v,context:{...v.context,message:{...v.context.message,socialCaption:e.target.value}}}:null)}/></label><FieldAssistant field="Social caption" value={preview.context.message?.socialCaption??''} context={{brand,idea,audience,identity:kit?.kit.identity}} maxChars={1500} onApply={text=>setPreview(v=>v?{...v,context:{...v.context,message:{...v.context.message,socialCaption:text}}}:null)} disabled={busy} onUsage={()=>void load()}/></div>
+      <div className="sg-field-with-assistant"><label>Social caption<textarea value={preview.context.message?.socialCaption??''} rows={3} maxLength={1500} onChange={e=>setPreview(v=>v?{...v,context:{...v.context,message:{...v.context.message,socialCaption:e.target.value}}}:null)}/></label><FieldAssistant field="Social caption" value={preview.context.message?.socialCaption??''} context={{brand,idea,audience,identity:kit?.kit.identity,brandKitId:kit?.id}} maxChars={1500} onApply={text=>setPreview(v=>v?{...v,context:{...v.context,message:{...v.context.message,socialCaption:text}}}:null)} disabled={busy} onUsage={()=>void load()}/></div>
       <button type="button" disabled={busy} onClick={()=>void savePreview()}>Save as new editable project</button>
       <button type="button" disabled={busy} onClick={()=>{setPreview(null);setError('');setImageError('')}}>Discard draft</button>
     </div>}

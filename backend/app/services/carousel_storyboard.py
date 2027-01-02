@@ -34,19 +34,23 @@ class Storyboard(Strict):
     slides: list[Slide] = Field(min_length=2, max_length=300)
 
 
+from app.services.master_positioning import POSITIONING_RULE
+
 class StoryboardRequest(Strict):
+    brand_kit_id: int | None = Field(default=None, ge=1)
     context: str = Field(min_length=3, max_length=200000)
     max_slides: int = Field(ge=2, le=300)
     selected_slide: int | None = Field(default=None, ge=1, le=300)
 
 
 class ArtworkRequest(Strict):
+    brand_kit_id: int | None = Field(default=None, ge=1)
     prompt: str = Field(min_length=3, max_length=1400)
     aspect: Literal["portrait", "square", "landscape"] = "portrait"
     approved: Literal[True]
 
 
-async def generate(body: StoryboardRequest) -> dict:
+async def generate(body: StoryboardRequest, positioning: dict | None = None) -> dict:
     if not gemini.configured():
         raise ai.ProviderFailure("Gemini free-tier storyboard generation is not configured. Create the storyboard manually.")
     fields = Slide.model_json_schema()["properties"]
@@ -85,8 +89,8 @@ async def generate(body: StoryboardRequest) -> dict:
         " supporting copy preferably under 120 characters. Do not repeat the strategic brief."
     )
     payload = {
-        "systemInstruction": {"parts": [{"text": instructions}]},
-        "contents": [{"role":"user","parts":[{"text": body.context}]}],
+        "systemInstruction": {"parts": [{"text": instructions + " " + POSITIONING_RULE}]},
+        "contents": [{"role":"user","parts":[{"text": json.dumps({"brief": body.context, "approved_master_positioning": positioning or {}}, ensure_ascii=False)}]}],
         "generationConfig": {"responseMimeType":"application/json",
                              "maxOutputTokens":8192,"thinkingConfig":{"thinkingLevel":"MINIMAL"}},
     }

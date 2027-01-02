@@ -102,14 +102,14 @@ export const brandsApi = {
 
 export const generateApi = {
   carouselProductionStatus: () => api.get('/generate/post-creator/carousel-production/status'),
-  carouselStoryboard: (body:{context:string;max_slides:number;selected_slide?:number}) => api.post('/generate/post-creator/carousel-storyboard',body,{timeout:100000}),
-  carouselArtwork: (body:{prompt:string;aspect:'portrait'|'square'|'landscape';approved:true})=>api.post('/generate/post-creator/carousel-artwork',body,{timeout:180000}),
+  carouselStoryboard: (body:{context:string;max_slides:number;selected_slide?:number;brand_kit_id?:number}) => api.post('/generate/post-creator/carousel-storyboard',body,{timeout:100000}),
+  carouselArtwork: (body:{prompt:string;aspect:'portrait'|'square'|'landscape';approved:true;brand_kit_id?:number})=>api.post('/generate/post-creator/carousel-artwork',body,{timeout:180000}),
   brandMockup: (body:{scene:'business card'|'brochure'|'website'|'social post';colours:string[]})=>api.post('/generate/post-creator/brand-mockup',body,{timeout:180000}),
-  fieldSuggestions: (body:{field:string;current:string;context:string;preference:string;max_chars:number})=>api.post('/generate/post-creator/field-suggestions',body,{timeout:100000}),
+  fieldSuggestions: (body:{field:string;current:string;context:string;preference:string;max_chars:number;brand_kit_id?:number})=>api.post('/generate/post-creator/field-suggestions',body,{timeout:100000}),
   brandIdentity: (body:{brief:string;image_ids:number[]})=>api.post('/generate/post-creator/brand-identity',body,{timeout:125000}),
-  strategyProposal: (body: {task:'strategy'|'plan';brief:string;months:number;posts_per_month:number;image_ids:number[]}) => api.post('/generate/post-creator/strategy', body, {timeout:125000}),
+  strategyProposal: (body: {task:'strategy'|'plan';brief:string;months:number;posts_per_month:number;image_ids:number[];brand_kit_id?:number}) => api.post('/generate/post-creator/strategy', body, {timeout:125000}),
   postCreatorStatus: () => api.get('/generate/post-creator/status'),
-  createEditablePost: (body: {idea:string;brand:string;audience:string;layout:string;generate_image:boolean;aspect:string}) =>
+  createEditablePost: (body: {idea:string;brand:string;audience:string;layout:string;generate_image:boolean;aspect:string;brand_kit_id?:number}) =>
     api.post('/generate/post-creator/create', body, { timeout: 220000 }),
   geminiEnhance: (prompt: string) => api.post('/generate/gemini-enhance', {prompt}),
   generate: (body: Record<string, unknown>) => api.post('/generate/', body),

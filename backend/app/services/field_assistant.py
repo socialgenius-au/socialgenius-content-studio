@@ -9,7 +9,10 @@ from app.config import settings
 from app.services.strategy_room import Strict
 from app.services import post_creator_ai as ai
 
+from app.services.master_positioning import POSITIONING_RULE
+
 class FieldRequest(Strict):
+    brand_kit_id: int | None = Field(default=None, ge=1)
     field: str = Field(min_length=1,max_length=100)
     current: str = Field(default="",max_length=20000)
     context: str = Field(default="",max_length=200000)
@@ -60,7 +63,7 @@ class GeminiQuotaExceeded(ai.ProviderFailure):
     pass
 
 
-async def suggest(body: FieldRequest):
+async def suggest(body: FieldRequest, positioning: dict | None = None):
     if not configured():
         raise ai.ProviderFailure("Gemini AI Assist is disabled or not configured. Ask your administrator.")
     instructions = (
@@ -76,7 +79,7 @@ async def suggest(body: FieldRequest):
     )
     payload = {
         "systemInstruction": {"parts": [{"text": instructions}]},
-        "contents": [{"role": "user", "parts": [{"text": json.dumps(body.model_dump(), ensure_ascii=False)}]}],
+        "contents": [{"role": "user", "parts": [{"text": json.dumps({**body.model_dump(exclude={"brand_kit_id"}), "approved_master_positioning": positioning or {}}, ensure_ascii=False)}]}],
         "generationConfig": {
             "responseMimeType": "application/json",
             "responseJsonSchema": {
@@ -119,6 +122,7 @@ async def suggest(body: FieldRequest):
         }
         payload["generationConfig"]["responseJsonSchema"]["properties"]["format"] = {"type": "string", "enum": ["Post", "Carousel", "Reel"]}
         payload["generationConfig"]["maxOutputTokens"] = 8192
+    payload["systemInstruction"]["parts"][0]["text"] += " " + POSITIONING_RULE
     try:
         async with httpx.AsyncClient(timeout=80) as client:
             result = await client.post(

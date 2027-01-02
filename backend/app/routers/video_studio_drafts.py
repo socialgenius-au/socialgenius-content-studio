@@ -13,6 +13,7 @@ from app.models.asset import Asset
 from app.models.brand_kit import BrandKit
 from app.models.carousel_document import CarouselDocument
 from app.models.reference_video import ReferenceVideo, ReferenceReconstructionHandoff
+from app.services.master_positioning import resolve_positioning, POSITIONING_RULE
 from app.services.reel_master import (
     STRATEGY_ID, ReelError, approved_calendar_context, available_calendar_reel_topics, brand_snapshot, initial_draft,
     link_calendar_master, validate_native_draft, validate_reel_design, validate_saved_takes,
@@ -200,6 +201,9 @@ async def open_or_create_reel(
         brand = brand_snapshot(kit.id, kit.name, strip_media_tokens(kit.kit_json), kit.updated_at.isoformat())
     elif body.pathway != "calendar":
         raise HTTPException(422, "Select a Brand Kit.")
+    positioning = await resolve_positioning(db, user.id, kit_id)
+    if positioning:
+        brief = {**brief, 'masterPositioning': json.dumps(positioning, ensure_ascii=False), 'positioningRule': POSITIONING_RULE}
     brand_mode = body.brand_mode
     title = brief.get("topic") or "Untitled reel"
     metadata = {"version": 1, "master_key": key, "pathway": body.pathway,

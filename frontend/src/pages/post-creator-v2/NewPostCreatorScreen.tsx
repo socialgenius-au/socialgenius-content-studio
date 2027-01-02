@@ -1,3 +1,4 @@
+import {positioningText} from '../../lib/creative/masterPositioning'
 import {browserStorage} from '../../lib/carousel/storage'
 import { studioBrandLogo } from '../../components/navigation/StudioBrand'
 import {useNavigationGuard,useDepartureGuard,rememberCreatorRoute} from '../../components/navigation/navigationSafety'
@@ -117,7 +118,7 @@ function Editor({ server, brandStore, onCreate, onBlank, onOpen, onCreativeDirec
     if(!await s.saveNow()||(strategy.ready&&!await strategy.save())){window.alert('Your project or strategy could not be saved. Resolve the save issue before leaving.');return false}
     return true
   })
-  const directorStrategy = strategy.ready && (strategy.data.brandKitId ?? null)===(s.kit?.id ?? null) ? strategy.data.decisions : undefined
+  const directorStrategy = strategy.ready && s.kit?.id ? strategy.data.versions.filter(v=>v.brandKitId===s.kit?.id).slice(-1)[0]?.decisions : undefined
   const [strategyTab,setStrategyTab]=useState<StrategyTab|'editor'|'brand'|'intelligence'>(()=>{const tab=new URLSearchParams(window.location.search).get('strategyTab');return tab==='calendar'?'calendar':COMMERCIAL_INTELLIGENCE_ENABLED&&tab==='intelligence'?'intelligence':'editor'})
   const [refreshCount,setRefreshCount]=useState<number|null>(null)
   useEffect(()=>{if(!COMMERCIAL_INTELLIGENCE_ENABLED||user?.role!=='admin')return;let active=true;commercialIntelligence.refreshRequests().then(q=>{if(active)setRefreshCount(q.filter(r=>r.status==='requested').length)}).catch(()=>{if(active)setRefreshCount(null)});return()=>{active=false}},[dialog,user?.role])
@@ -340,7 +341,7 @@ function Editor({ server, brandStore, onCreate, onBlank, onOpen, onCreativeDirec
         businessContext:[s.workflow.brief.product,s.workflow.brief.keyMessage].filter(Boolean).join(' · '),
         instructions:s.workflow.brief.instructions, objective:[s.workflow.brief.goal,directorStrategy?.objective].filter(Boolean).join(' · '),
         audience:[s.workflow.brief.audience,s.workflow.insights.audience,directorStrategy?.audience].filter(Boolean).join(' · '),
-        contentStrategy:directorStrategy?[directorStrategy.positioning,directorStrategy.message,directorStrategy.pillars].filter(Boolean).join(' · '):'',
+        contentStrategy:[positioningText(strategy.data,s.kit?.id),directorStrategy?.positioning,directorStrategy?.message,directorStrategy?.pillars].filter(Boolean).join('\n'),
       })).catch(e=>setNotice(e instanceof Error?e.message:'Could not save current project.'))}><Sparkles size={20}/></button>
       {strategyTab==='editor'&&<button type="button" aria-label="Creative Assistant" onClick={()=>{setRefinementInstruction(undefined);setRefinementOpen(true)}}><Wand2 size={20}/></button>}
       {due.length>0&&<button type="button" aria-label={'Due today / overdue · '+due.length} onClick={()=>setDialog('strategy-reminder')}><Bell size={20}/><small className="sg-rail-count">{due.length}</small></button>}
@@ -360,7 +361,7 @@ function Editor({ server, brandStore, onCreate, onBlank, onOpen, onCreativeDirec
       {planned&&planVersion&&<p>Approved strategy v{planVersion.version} · {planned.title} · {planned.platform}. Review the prefilled brief and select artwork before generating.</p>}
       {planned&&planVersion&&<button type="button" disabled={aiBusy} onClick={()=>void ensureSaved(async()=>{
         const calendar={entryId:planned.id,strategyVersion:planVersion.version,creationDate:planned.createDate,publicationDate:planned.publishDate,projectId:plannedProjectId(planned.id)}
-        onCreativeDirector({kit:plannedKit,brandName:planVersion.brand,audience:planned.audience,objective:planned.objective,visualDirection:planned.visual,businessContext:planVersion.decisions.positioning,instructions:planned.visual,contentStrategy:[planVersion.decisions.message,planVersion.decisions.pillars,planVersion.decisions.voice,planVersion.decisions.differentiation].join(' · '),brief:{...emptyBrief(),title:planned.title,keyMessage:planned.message,cta:planned.cta,audience:planned.audience,goal:planned.objective,instructions:planned.visual,brandKitId:plannedKit?.id??null},calendar,references:planVersion.references.flatMap(r=>r.assetId?[{id:r.id,assetId:r.assetId,url:r.url,name:r.name,note:r.note}]:[])},async id=>{
+        onCreativeDirector({kit:plannedKit,brandName:planVersion.brand,audience:planned.audience,objective:planned.objective,visualDirection:planned.visual,businessContext:planVersion.decisions.positioning,instructions:planned.visual,contentStrategy:[positioningText(strategy.data,planVersion.brandKitId),planVersion.decisions.message,planVersion.decisions.pillars,planVersion.decisions.voice,planVersion.decisions.differentiation].join(' · '),brief:{...emptyBrief(),title:planned.title,keyMessage:planned.message,cta:planned.cta,audience:planned.audience,goal:planned.objective,instructions:planned.visual,brandKitId:plannedKit?.id??null},calendar,references:planVersion.references.flatMap(r=>r.assetId?[{id:r.id,assetId:r.assetId,url:r.url,name:r.name,note:r.note}]:[])},async id=>{
           strategy.change(d=>({...d,entries:d.entries.map(e=>e.id===planned.id?{...e,projectId:id,status:'created'}:e)}))
           if(!await strategy.save())throw Error('Post saved, but the calendar link could not be saved. Retry Edit Design.')
         })

@@ -35,8 +35,11 @@ class PostPlan(BaseModel):
     image_prompt: str = Field(min_length=1, max_length=1400)
 
 
+from app.services.master_positioning import POSITIONING_RULE
+
 class PostBrief(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    brand_kit_id: int | None = Field(default=None, ge=1)
     idea: str = Field(min_length=3, max_length=20000)
     brand: str = Field(default="", max_length=200)
     audience: str = Field(default="", max_length=5000)
@@ -148,7 +151,7 @@ def _check(response: httpx.Response) -> dict:
 
 
 # Keep provider-specific implementation behind these two functions for future authorised plan access.
-async def create_plan(brief: PostBrief) -> tuple[PostPlan, dict]:
+async def create_plan(brief: PostBrief, positioning: dict | None = None) -> tuple[PostPlan, dict]:
     instructions = (
         "You are a senior social media creative director. Create one polished post, not a full design image. "
         "All typography will be separately editable. Pick editorial (portrait on right, headline left), "
@@ -169,8 +172,8 @@ async def create_plan(brief: PostBrief) -> tuple[PostPlan, dict]:
             prop.pop(key, None)
     payload = {
         "model": settings.POST_CREATOR_AI_TEXT_MODEL,
-        "instructions": instructions,
-        "input": json.dumps(brief.model_dump(), ensure_ascii=False),
+        "instructions": instructions + " " + POSITIONING_RULE,
+        "input": json.dumps({**brief.model_dump(exclude={"brand_kit_id"}), "approved_master_positioning": positioning or {}}, ensure_ascii=False),
         "reasoning": {"effort": "none"},
         "max_output_tokens": 1600,
         "store": False,
@@ -194,12 +197,14 @@ async def create_plan(brief: PostBrief) -> tuple[PostPlan, dict]:
         raise ProviderFailure("Post plan failed validation or the provider was unavailable. No image was requested. Check usage before retrying.") from exc
 
 
-async def create_image(plan: PostPlan, aspect: str) -> tuple[bytes, dict]:
+async def create_image(plan: PostPlan, aspect: str, positioning: dict | None = None) -> tuple[bytes, dict]:
     size = {"portrait": "1024x1536", "square": "1024x1024", "landscape": "1536x1024"}[aspect]
     prompt = (
         plan.image_prompt + "\nPremium editorial visual, art/photo only. Absolutely no words, letters, "
         "watermarks, captions, brand marks, graphic frames or borders. Crop-friendly composition."
     )
+    if positioning:
+        prompt += '\nVisual context only (do not render wording): ' + json.dumps(positioning, ensure_ascii=False)[:2800]
     try:
         async with httpx.AsyncClient(timeout=150.0) as client:
             result = _check(await client.post(

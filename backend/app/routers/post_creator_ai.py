@@ -13,6 +13,7 @@ from app.limiter import limiter
 from app.models.asset import Asset
 from app.models.user import User
 from app.services import post_creator_ai as ai
+from app.services.master_positioning import resolve_positioning
 
 router = APIRouter()
 
@@ -31,13 +32,14 @@ async def create(request: Request, body: ai.PostBrief, db: AsyncSession = Depend
         raise HTTPException(503, "Post Creator AI has not been enabled or configured.")
     if body.generate_image and not settings.POST_CREATOR_AI_IMAGE_ENABLED:
         raise HTTPException(503, "Paid image generation is disabled. Choose an existing image instead.")
+    positioning = await resolve_positioning(db, user.id, body.brand_kit_id)
     user_id = user.id
     try:
         await ai.reserve(db, user_id, body.generate_image)
     except ai.QuotaExceeded as exc:
         raise HTTPException(429, str(exc)) from exc
     try:
-        plan, text_usage = await ai.create_plan(body)
+        plan, text_usage = await (ai.create_plan(body, positioning) if positioning else ai.create_plan(body))
     except ai.ProviderFailure as exc:
         raise HTTPException(502, str(exc)) from exc
     asset = None
@@ -69,7 +71,7 @@ async def create(request: Request, body: ai.PostBrief, db: AsyncSession = Depend
                 path.unlink(missing_ok=True)
                 image_error = "Artwork was generated but could not be saved. Text is available; check usage before retrying."
     return {"plan": plan.model_dump(), "asset": asset, "image_error": image_error,
-            "text_usage": text_usage, "image_usage": image_usage,
+            "text_usage": text_usage, "image_usage": image_usage, "positioning": positioning,
             "quota": await ai.quota_status(db, user_id)}
 
 
@@ -82,6 +84,7 @@ async def strategy_proposal(request: Request, body: strategy.StrategyRequest, db
                             user: User = Depends(current_user)):
     if not ai.configured():
         raise HTTPException(503, "Post Creator AI has not been enabled or configured.")
+    positioning = await resolve_positioning(db, user.id, body.brand_kit_id)
     user_id = user.id
     try:
         images = await strategy.reference_images(db, user_id, body.image_ids)
@@ -92,7 +95,7 @@ async def strategy_proposal(request: Request, body: strategy.StrategyRequest, db
     except ai.QuotaExceeded as exc:
         raise HTTPException(429, str(exc)) from exc
     try:
-        proposal = await strategy.propose(body, images)
+        proposal = await (strategy.propose(body, images, positioning) if positioning else strategy.propose(body, images))
     except ai.ProviderFailure as exc:
         raise HTTPException(502, str(exc)) from exc
     return {"proposal": proposal, "quota": await ai.quota_status(db, user_id)}
@@ -174,9 +177,10 @@ from app.services import field_assistant
 async def field_suggestions(request: Request, body: field_assistant.FieldRequest, db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
     if not field_assistant.configured():
         raise HTTPException(503,"Gemini AI Assist is not configured. Ask your administrator.")
+    positioning = await resolve_positioning(db, user.id, body.brand_kit_id)
     try:
         await field_assistant.reserve(db,user.id)
-        options=await field_assistant.suggest(body)
+        options=await (field_assistant.suggest(body, positioning) if positioning else field_assistant.suggest(body))
     except ai.QuotaExceeded as exc:
         raise HTTPException(429,str(exc)) from exc
     except field_assistant.GeminiQuotaExceeded as exc:
@@ -204,9 +208,10 @@ async def generate_carousel_storyboard(request: Request, body: carousel_storyboa
                                       db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
     if not field_assistant.configured():
         raise HTTPException(503, "Gemini free-tier storyboard generation is not configured. Create manually.")
+    positioning = await resolve_positioning(db, user.id, body.brand_kit_id)
     try:
         await field_assistant.reserve(db, user.id)
-        story = await carousel_storyboard.generate(body)
+        story = await (carousel_storyboard.generate(body, positioning) if positioning else carousel_storyboard.generate(body))
     except (ai.QuotaExceeded, field_assistant.GeminiQuotaExceeded) as exc:
         raise HTTPException(429, str(exc)) from exc
     except ai.ProviderFailure as exc:
@@ -220,6 +225,7 @@ async def generate_carousel_artwork(request: Request, body: carousel_storyboard.
                                     db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
     if not ai.configured() or not settings.POST_CREATOR_AI_IMAGE_ENABLED:
         raise HTTPException(503, "Paid artwork generation is disabled.")
+    positioning = await resolve_positioning(db, user.id, body.brand_kit_id)
     try:
         # No paid text-generation call. Reuse exactly the existing image quota buckets.
         await ai.reserve_buckets(db, ai.quota_buckets(user.id, True)[2:])
@@ -229,7 +235,7 @@ async def generate_carousel_artwork(request: Request, body: carousel_storyboard.
                      supporting="Editable slide artwork",cta="Continue",caption="Carousel",hashtags=[],
                      image_prompt=body.prompt)
     try:
-        png, usage=await ai.create_image(plan,body.aspect)
+        png, usage=await (ai.create_image(plan,body.aspect,positioning) if positioning else ai.create_image(plan,body.aspect))
     except ai.ProviderFailure as exc:
         raise HTTPException(502,str(exc)) from exc
     folder=Path(settings.UPLOAD_DIR)/str(user.id)

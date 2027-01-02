@@ -109,7 +109,7 @@ export default function PlannedCarousel({topicId,server,brandStore,onOpen}:{topi
     if(context.length>200000)throw Error('The approved brief exceeds Gemini request limits. It has not been truncated; use the manual storyboard with the full brief below.')
     await saveBoard()
     try {
-      const res=await generateApi.carouselStoryboard({context,max_slides:limit})
+      const res=await generateApi.carouselStoryboard({context,max_slides:limit,brand_kit_id:version?.brandKitId})
       setBoard({...fromProvider(res.data.storyboard,limit),preference})
       await saveBoard();setMessage('Review and edit the generated storyboard before approving.')
     }finally{await refreshQuota()}
@@ -125,7 +125,7 @@ export default function PlannedCarousel({topicId,server,brandStore,onOpen}:{topi
     const f=productionFormat(entry!.platform),aspect=f.width===f.height?'square':f.width>f.height?'landscape':'portrait'
     const errors:string[]=[]
     for(const slide of selected){
-      try{const res=await generateApi.carouselArtwork({approved:true,prompt:slide.visual,aspect});const a=res.data.asset;slidePatch(slide.id,{source:'Generate AI Artwork',artwork:{assetId:a.id,url:storedUrlFor(a),name:'Generated artwork',provider:'OpenAI'}},true);await saveBoard()}
+      try{const res=await generateApi.carouselArtwork({brand_kit_id:version?.brandKitId,approved:true,prompt:slide.visual,aspect});const a=res.data.asset;slidePatch(slide.id,{source:'Generate AI Artwork',artwork:{assetId:a.id,url:storedUrlFor(a),name:'Generated artwork',provider:'OpenAI'}},true);await saveBoard()}
       catch(e){errors.push('Slide '+(board.slides.indexOf(slide)+1)+': '+errorText(e))}
     }
     setChecked([]);await refreshQuota();setMessage(errors.length?errors.join(' • '):'Selected artwork saved. No other slides were generated.')

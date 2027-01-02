@@ -1,3 +1,4 @@
+import {positioningText} from '../../lib/creative/masterPositioning'
 import VisualJourney from './VisualJourney'
 import {journeyStep} from './visualJourneyModel'
 import {summaryVisual,artVisual} from './/visualJourneyPreview'
@@ -126,7 +127,7 @@ function CreativeSession({target,initial,server:serverProp,brandStore:storeProp,
  useEffect(()=>{
   if(!kit||!strategy||pathway!=='direct'||entryId||initial)return
   const version=strategy.versions.filter(v=>v.brandKitId===kit.id).slice(-1)[0]
-  if(version)setBrief(old=>{const enriched=brandBrief(target,kit,version);return {...old,...Object.fromEntries(FIELDS.flatMap(([k])=>!old[k].trim()&&enriched[k]?[ [k,enriched[k]] ]:[]))}})
+  if(version)setBrief(old=>{const enriched=brandBrief(target,kit,version,undefined,strategy);return {...old,masterPositioning:enriched.masterPositioning,...Object.fromEntries(FIELDS.flatMap(([k])=>!old[k].trim()&&enriched[k]?[ [k,enriched[k]] ]:[]))}})
  },[kit,strategy,pathway,entryId,target])
  const resetReview=()=>{for(const u of reviewUrls.current){URL.revokeObjectURL(u);urls.current.delete(u)}reviewUrls.current.clear();setReview(null);setApproved(false);setPending(null);setCreated(null);setPreviewPage(0);setPreviewElement('');setActionErrors(e=>({...e,review:'',save:''}))}
  const updateBrief=(patch:Partial<CreativeBrief>)=>{setBrief(b=>({...b,...patch}));setPrompt('');setShare(false);resetReview()}
@@ -137,7 +138,7 @@ function CreativeSession({target,initial,server:serverProp,brandStore:storeProp,
   if(!id)return
   try{const loaded=await brandStore.get(Number(id));checkOwner();if(request!==kitRequest.current)return
    const version=strategy?.versions.filter(v=>v.brandKitId===loaded.id).slice(-1)[0]
-   setKit(loaded);setAssetIds(seed?seed.logoAssetId&&loaded.kit.logos.some(l=>l.asset_id===seed.logoAssetId)?[seed.logoAssetId]:[]:loaded.kit.logos[0]?[loaded.kit.logos[0].asset_id]:[]);setBrief({...brandBrief(target,loaded,version),...seed?.brief,target});void loadKitFonts(loaded.kit,withMediaToken)
+   setKit(loaded);setAssetIds(seed?seed.logoAssetId&&loaded.kit.logos.some(l=>l.asset_id===seed.logoAssetId)?[seed.logoAssetId]:[]:loaded.kit.logos[0]?[loaded.kit.logos[0].asset_id]:[]);setBrief({...brandBrief(target,loaded,version,undefined,strategy),...seed?.brief,masterPositioning:positioningText(strategy,loaded.id),target});void loadKitFonts(loaded.kit,withMediaToken)
   }catch(e){if(alive.current&&request===kitRequest.current)setNotice(errorText(e))}
  }
  // A wizard seed is used once (the owner-keyed session remounts on account changes).
@@ -146,7 +147,7 @@ function CreativeSession({target,initial,server:serverProp,brandStore:storeProp,
  const chooseTopic=(id:string)=>{
   if(!kit)return
   const topic=topics.find(t=>t.id===id),v=strategy?.versions.find(s=>s.version===topic?.version)??strategy?.versions.filter(s=>s.brandKitId===kit.id).slice(-1)[0]
-  setEntryId(id);setAssetIds(kit.kit.logos[0]?[kit.kit.logos[0].asset_id]:[]);setBrief(brandBrief(target,kit,v,topic));setPrompt('');setShare(false);resetReview()
+  setEntryId(id);setAssetIds(kit.kit.logos[0]?[kit.kit.logos[0].asset_id]:[]);setBrief(brandBrief(target,kit,v,topic,strategy));setPrompt('');setShare(false);resetReview()
  }
  const run=async(fn:()=>Promise<void>,key='general')=>{if(lock.current)return;lock.current=true;setBusy(true);setActiveAction(key);setActionErrors(old=>({...old,[key]:''}));setNotice('');try{checkOwner();await fn();checkOwner()}catch(e){if(alive.current){let message=errorText(e);const detail=(e as {response?:{data?:unknown}})?.response?.data;if(detail instanceof Blob){try{message=JSON.parse(await detail.text()).detail||message}catch{/* preserve error */}}setActionErrors(old=>({...old,[key]:message}));if(key==='general')setNotice(message)}}finally{lock.current=false;if(alive.current){setBusy(false);setActiveAction('')}}}
  const actionLabel=(key:string,label:string,working:string)=>activeAction===key?working:label
@@ -428,7 +429,7 @@ function CreativeSession({target,initial,server:serverProp,brandStore:storeProp,
    </section>
    <section className={box}><h2 className="font-semibold">2. Creative prompt and manual transfer</h2>
     <label className={label}>Generation mode<select className={input} value={mode} onChange={e=>{setMode(e.target.value as PromptMode);setPrompt('');setShare(false);setAiOptions([]);setSuggestion('')}}><option value="complete">Complete creative</option><option value="artwork">Artwork only + editable layout</option><option value="alternatives">Four creative alternatives</option></select></label>
-    <button className={primary} disabled={!kit||!brief.topic.trim()||pathway==='calendar'&&!entry} onClick={()=>{if(kit){setPrompt(generateExternalPrompt(brief,kit,mode));setShare(false);setSuggestion('')}}}>Generate Creative Prompt</button>
+    <button className={primary} disabled={!kit||!brief.topic.trim()||pathway==='calendar'&&!entry} onClick={()=>{if(kit){setPrompt(generateExternalPrompt({...brief,masterPositioning:positioningText(strategy,kit.id)},kit,mode));setShare(false);setSuggestion('')}}}>Generate Creative Prompt</button>
     {prompt&&<label className={label}>Review / edit full prompt<textarea className={input} rows={12} value={prompt} onChange={e=>{setPrompt(e.target.value);setShare(false)}}/></label>}
     <p className="text-xs text-muted-foreground">Review all brand and strategic wording. Remove confidential information, internal links and personal information before sharing with any external provider. Only selected assets are downloaded.</p>
     {!!assets.length&&<div className="grid gap-1 sm:grid-cols-2">{assets.map(a=><label className="flex items-center gap-2 text-sm" key={a.asset_id}><input type="checkbox" checked={assetIds.includes(a.asset_id)} onChange={e=>{setAssetIds(v=>e.target.checked?[...v,a.asset_id]:v.filter(i=>i!==a.asset_id));setShare(false)}}/>{/^\/uploads\/\d+\//.test(a.url)||kit?.kit.assets.some(v=>v.asset_id===a.asset_id)||kit?.kit.logos.some(v=>v.asset_id===a.asset_id)?<img src={withMediaToken(a.url)} className="w-10 h-10 object-contain" alt=""/>:null}{a.label}</label>)}</div>}

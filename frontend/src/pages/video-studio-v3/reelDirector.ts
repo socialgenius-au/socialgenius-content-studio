@@ -1,3 +1,4 @@
+import {POSITIONING_RULE} from '../../lib/creative/masterPositioning'
 import type {DocumentFormat} from '../../lib/postDocument'
 import type {ReelMetadata} from './reelMaster'
 import type {ReelPlan,ReelPlanScene} from './reelProduction'
@@ -38,9 +39,9 @@ export function reelBrandDirection(meta:ReelMetadata) {
   summary:clean(publicBrandSummary({id:meta.brand.id,name:meta.brand.name,kit:meta.brand.kit}),18000),
   guidance:meta.brandMode==='respect'?'Use the supplied identity, palette and visual rules consistently; do not fabricate brand details.':'Treat the palette and imagery as inspiration; retain the supplied identity and facts.'}
 }
-const briefKeys=['topic','purpose','objective','audience','message','cta','visual','voice','creativeDNA','emotion','awareness','style','platform','duration'] as const
+const briefKeys=['topic','purpose','objective','audience','message','cta','visual','voice','creativeDNA','emotion','awareness','style','platform','duration','masterPositioning','positioningRule'] as const
 export function reelBriefForTransfer(meta:ReelMetadata) {
- return Object.fromEntries(briefKeys.flatMap(k=>{const v=meta.brief[k];return typeof v==='number'&&Number.isFinite(v)?[[k,String(v)]]:clean(v)?[[k,clean(v)]]:[]}))
+ return Object.fromEntries(briefKeys.flatMap(k=>{const v=meta.brief[k];return typeof v==='number'&&Number.isFinite(v)?[[k,String(v)]]:clean(v,k==='masterPositioning'?12000:5000)?[[k,clean(v,k==='masterPositioning'?12000:5000)]]:[]}))
 }
 /** Usable offline cinematic directions; they propose techniques, never factual content. */
 export function cinematicDefaults(scene:ReelPlanScene,plan:ReelPlan,meta:ReelMetadata) {
@@ -96,6 +97,7 @@ export function buildReelPrompt(opts:{plan:ReelPlan;meta:ReelMetadata;format:Doc
   'Create original commercial-quality video FOOTAGE for the following Reel. '+(sceneId?'Generate only the selected scene as a separate clip; maintain continuity with the described master.':'Generate the full sequence as one clip if the selected model supports its duration; otherwise generate each scene separately using the scene prompts.'),
   'Topic: '+title+'\nTarget: '+seconds+' seconds; master '+timing.total+' seconds; '+format.width+' × '+format.height+' ('+format.ratio+'). Platform: '+(plan.platform||brief.platform||'selected social platform')+'. Keep essential subjects inside safe areas. If exact duration or aspect is unavailable, choose the closest supported option and trim or reframe in Content Studio.',
   'CREATIVE BRIEF\n'+[line('Purpose',brief.purpose),line('Objective',plan.objective||brief.objective),line('Audience',plan.audience||brief.audience),line('Awareness',plan.awareness||brief.awareness),line('Message',plan.message||brief.message),line('Desired response',plan.action||brief.cta),line('Emotion',plan.emotion||brief.emotion),line('Tone',brief.voice),line('Creative DNA',brief.creativeDNA),line('Visual direction',plan.visual||brief.visual),line('Production style',plan.style)].filter(Boolean).join('\n'),
+  POSITIONING_RULE,brief.masterPositioning?'APPROVED MASTER POSITIONING\n'+brief.masterPositioning:'',
   'BRAND DIRECTION (identity context only; follow the branding and editability instructions below for whether to render any marks)\n'+JSON.stringify(brand,null,2),
   'REFERENCE FILES\n'+(selected.length?selected.map((r,i)=>(i+1)+'. '+safeLabel(r)+' ('+r.kind+') — attach the matching downloaded file manually.').join('\n'):'No reference attachment selected. Use the supplied descriptions only; do not invent a specific logo or branded product.'),
   'BRANDING AND EDITABILITY\n'+(integrated?'Use ONLY the attached exact logo "'+safeLabel(exactLogo!)+'" if visually suitable: naturally integrate it as a real printed or embossed surface with correct perspective, material, lighting and unchanged brand proportions/colours. Do not redraw, invent, stretch or add a second logo. If the exact mark cannot be reproduced reliably, leave it absent and add the real logo later in Content Studio. Any generated mark becomes part of the footage, not an editable layer. No baked captions, headlines or CTA. Preserve required provider provenance marks.':'Generate clean footage with no embedded logo, typography, captions, CTA, watermarks requested by us, or unrelated marks. Reserve calm, contrast-friendly negative space '+(settings.logoId?'for the real editable brand logo at '+settings.logoPosition+' and for editable graphic overlays':'for editable graphics')+'; keep the subject unobstructed. Provider-required provenance marks must be retained.') ,
@@ -110,7 +112,7 @@ export function buildReelPrompt(opts:{plan:ReelPlan;meta:ReelMetadata;format:Doc
  return sections.join('\n\n')
 }
 export function reelFieldContext(plan:ReelPlan,meta:ReelMetadata,scene:ReelPlanScene,format:DocumentFormat){
- return {brief:reelBriefForTransfer(meta),brand:reelBrandDirection(meta),plan:{style:plan.style,objective:plan.objective,audience:plan.audience,message:plan.message,action:plan.action,visual:plan.visual,platform:plan.platform},format:{ratio:format.ratio},storyboard:plan.scenes.map(s=>({role:s.role,seconds:s.seconds,heading:clean(s.heading,160),script:clean(s.script,300),visual:clean(s.visual,300),protected:!!s.approved})),scene:{role:scene.role,seconds:scene.seconds,heading:scene.heading,script:scene.script,visual:scene.visual,shot:scene.shot,...resolvedCinematicScene(scene,plan,meta)},instruction:'Suggest only the requested field. Preserve supplied facts and scene timing. Do not include unrelated branding, sensitive details, invented claims or music.'}
+ return {brandKitId:meta.brand?.id,positioningRule:POSITIONING_RULE,brief:reelBriefForTransfer(meta),brand:reelBrandDirection(meta),plan:{style:plan.style,objective:plan.objective,audience:plan.audience,message:plan.message,action:plan.action,visual:plan.visual,platform:plan.platform},format:{ratio:format.ratio},storyboard:plan.scenes.map(s=>({role:s.role,seconds:s.seconds,heading:clean(s.heading,160),script:clean(s.script,300),visual:clean(s.visual,300),protected:!!s.approved})),scene:{role:scene.role,seconds:scene.seconds,heading:scene.heading,script:scene.script,visual:scene.visual,shot:scene.shot,...resolvedCinematicScene(scene,plan,meta)},instruction:'Suggest only the requested field. Preserve supplied facts and scene timing. Do not include unrelated branding, sensitive details, invented claims or music.'}
 }
 export function nativeLogoBox(format:DocumentFormat,position:LogoPosition,platform?:string) {
  const tiktok=platform?.toLowerCase().includes('tiktok')&&format.ratio==='9:16'
@@ -203,6 +205,7 @@ export function reelStoryboardRequest(plan:ReelPlan,meta:ReelMetadata,format:Doc
  const timing=reelTiming(plan)
  return {
   field:'Short Reel production storyboard (JSON)',
+  brand_kit_id:meta.brand?.id,
   current:'',
   context:JSON.stringify({brief:reelBriefForTransfer(meta),brand:reelBrandDirection(meta),style:plan.style,objective:plan.objective,audience:plan.audience,message:plan.message,action:plan.action,visual:plan.visual,format:format.ratio,totalSeconds:timing.total,
    allScenes:timing.scenes.map(({scene,index,start,end})=>({sceneId:scene.id,index:index+1,role:scene.role,start,end,seconds:scene.seconds,approved:!!scene.approved,heading:clean(scene.heading,160),script:clean(scene.script,500),visual:clean(scene.visual,500)})),
