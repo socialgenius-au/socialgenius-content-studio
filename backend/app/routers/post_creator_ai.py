@@ -27,50 +27,7 @@ async def status(db: AsyncSession = Depends(get_db), user: User = Depends(curren
 @limiter.limit("3/minute")
 async def create(request: Request, body: ai.PostBrief, db: AsyncSession = Depends(get_db),
                  user: User = Depends(current_user)):
-    if not ai.configured():
-        raise HTTPException(503, "Post Creator AI has not been enabled or configured.")
-    if body.generate_image and not settings.POST_CREATOR_AI_IMAGE_ENABLED:
-        raise HTTPException(503, "Paid image generation is disabled. Choose an existing image instead.")
-    user_id = user.id
-    try:
-        await ai.reserve(db, user_id, body.generate_image)
-    except ai.QuotaExceeded as exc:
-        raise HTTPException(429, str(exc)) from exc
-    try:
-        plan, text_usage = await ai.create_plan(body)
-    except ai.ProviderFailure as exc:
-        raise HTTPException(502, str(exc)) from exc
-    asset = None
-    image_error = None
-    image_usage = {}
-    if body.generate_image:
-        try:
-            png, image_usage = await ai.create_image(plan, body.aspect)
-        except ai.ProviderFailure as exc:
-            # Preserve the valid text result rather than charging again to recover it.
-            image_error = str(exc)
-        else:
-            folder = Path(settings.UPLOAD_DIR) / str(user_id)
-            folder.mkdir(parents=True, exist_ok=True)
-            filename = uuid4().hex + ".png"
-            path = folder / filename
-            try:
-                async with aiofiles.open(path, "wb") as f:
-                    await f.write(png)
-                row = Asset(user_id=user_id, original_filename="AI-post-artwork.png",
-                            stored_filename=filename, file_path=str(path), file_type="image",
-                            mime_type="image/png", file_size=len(png))
-                db.add(row)
-                await db.commit()
-                await db.refresh(row)
-                asset = {"id": row.id, "file_path": row.file_path}
-            except Exception:
-                await db.rollback()
-                path.unlink(missing_ok=True)
-                image_error = "Artwork was generated but could not be saved. Text is available; check usage before retrying."
-    return {"plan": plan.model_dump(), "asset": asset, "image_error": image_error,
-            "text_usage": text_usage, "image_usage": image_usage,
-            "quota": await ai.quota_status(db, user_id)}
+    raise HTTPException(409, "Use the creative quote and confirmation flow for editable posts.")
 
 
 from app.services import strategy_room as strategy
@@ -218,34 +175,4 @@ async def generate_carousel_storyboard(request: Request, body: carousel_storyboa
 @limiter.limit("3/minute")
 async def generate_carousel_artwork(request: Request, body: carousel_storyboard.ArtworkRequest,
                                     db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
-    if not ai.configured() or not settings.POST_CREATOR_AI_IMAGE_ENABLED:
-        raise HTTPException(503, "Paid artwork generation is disabled.")
-    try:
-        # No paid text-generation call. Reuse exactly the existing image quota buckets.
-        await ai.reserve_buckets(db, ai.quota_buckets(user.id, True)[2:])
-    except ai.QuotaExceeded as exc:
-        raise HTTPException(429, str(exc)) from exc
-    plan=ai.PostPlan(layout="editorial",palette="olive",header="Carousel artwork",headline="Artwork",
-                     supporting="Editable slide artwork",cta="Continue",caption="Carousel",hashtags=[],
-                     image_prompt=body.prompt)
-    try:
-        png, usage=await ai.create_image(plan,body.aspect)
-    except ai.ProviderFailure as exc:
-        raise HTTPException(502,str(exc)) from exc
-    folder=Path(settings.UPLOAD_DIR)/str(user.id)
-    folder.mkdir(parents=True,exist_ok=True)
-    filename=uuid4().hex+".png"
-    path=folder/filename
-    try:
-        async with aiofiles.open(path,"wb") as out:
-            await out.write(png)
-        row=Asset(user_id=user.id, original_filename="Carousel artwork.png", stored_filename=filename,
-                  file_path=str(path), file_type="image", mime_type="image/png", file_size=len(png))
-        db.add(row)
-        await db.commit()
-        await db.refresh(row)
-    except Exception as exc:
-        await db.rollback()
-        path.unlink(missing_ok=True)
-        raise HTTPException(500,"Artwork generated but could not be saved. Check usage before retrying.") from exc
-    return {"asset":{"id":row.id,"file_path":row.file_path},"usage":usage,"quota":await ai.quota_status(db,user.id)}
+    raise HTTPException(409, "Use the creative quote and confirmation flow for original artwork.")

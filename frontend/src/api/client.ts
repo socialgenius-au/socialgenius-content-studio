@@ -101,9 +101,18 @@ export const brandsApi = {
 }
 
 export const generateApi = {
-  carouselProductionStatus: () => api.get('/generate/post-creator/carousel-production/status'),
+  carouselProductionStatus: async () => {
+    const [legacy,focused]=await Promise.allSettled([api.get('/generate/post-creator/carousel-production/status'),api.get('/generate/creative/status')])
+    const original=legacy.status==='fulfilled'?legacy.value.data:{gemini_configured:false,gemini_quota:{},image_quota:{}}
+    const current=focused.status==='fulfilled'?focused.value.data:null
+    return {data:{...original,openai_configured:!!current?.tools?.carousel_creator,image_enabled:!!current?.image_enabled&&!!current?.tools?.carousel_creator,image_quota:current?.quota??original.image_quota}}
+  },
   carouselStoryboard: (body:{context:string;max_slides:number;selected_slide?:number}) => api.post('/generate/post-creator/carousel-storyboard',body,{timeout:100000}),
-  carouselArtwork: (body:{prompt:string;aspect:'portrait'|'square'|'landscape';approved:true})=>api.post('/generate/post-creator/carousel-artwork',body,{timeout:180000}),
+  carouselArtwork: async (body:{prompt:string;aspect:'portrait'|'square'|'landscape';approved:true;brand_kit_id?:number;topic_id?:string})=>{
+    const {focusedCreative}=await import('./focusedCreative')
+    const {approved,...art}=body;void approved
+    return {data:await focusedCreative<{asset:{id:number;file_path:string;url:string}}>({task:'carousel_image',...art})}
+  },
   brandMockup: (body:{scene:'business card'|'brochure'|'website'|'social post';colours:string[]})=>api.post('/generate/post-creator/brand-mockup',body,{timeout:180000}),
   fieldSuggestions: (body:{field:string;current:string;context:string;preference:string;max_chars:number})=>api.post('/generate/post-creator/field-suggestions',body,{timeout:100000}),
   brandIdentity: (body:{brief:string;image_ids:number[]})=>api.post('/generate/post-creator/brand-identity',body,{timeout:125000}),

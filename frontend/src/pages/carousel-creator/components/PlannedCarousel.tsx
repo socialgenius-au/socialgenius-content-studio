@@ -6,6 +6,7 @@ import {kitTokens} from '../../../lib/carousel/brandKit'
 import {themeById} from '../../../lib/carousel/layouts'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStrategyRoom, uid } from '../../post-creator-v2/strategyRoom'
+import { focusedCreative } from '../../../api/focusedCreative'
 import { generateApi } from '../../../api/client'
 import { withMediaToken } from '../../../api/mediaAccess'
 import type { BrandKitStore } from '../../../lib/carousel/assetsStore'
@@ -19,7 +20,7 @@ const primary='rounded-md bg-amber-400 px-4 py-2 text-sm font-bold text-slate-95
 const input='w-full rounded border border-border bg-background px-2 py-1.5 text-sm'
 const errorText=(e:unknown)=>{const detail=(e as {response?:{data?:{detail?:unknown}}})?.response?.data?.detail;return typeof detail==='string'?detail:e instanceof Error?e.message:'The request failed. Your storyboard has not been discarded.'}
 type Bucket={used:number;limit:number}
-type Quota={gemini_configured:boolean;image_enabled:boolean;gemini_quota:Record<string,Bucket>;image_quota:Record<string,Bucket>}
+type Quota={openai_configured?:boolean;gemini_configured:boolean;image_enabled:boolean;gemini_quota:Record<string,Bucket>;image_quota:Record<string,Bucket>}
 const remaining=(q:Record<string,Bucket>|undefined,k:string)=>q?.[k]?Math.max(0,q[k].limit-q[k].used):0
 const sourceProvider=(s:ArtworkSource)=>s==='Pexels'?'pexels':s==='Pixabay'?'pixabay':s==='Unsplash'?'unsplash':undefined
 const sourceSearch=(source:string,q:string)=>source==='Pexels'?'https://www.pexels.com/search/'+encodeURIComponent(q)+'/':source==='Pixabay'?'https://pixabay.com/images/search/'+encodeURIComponent(q)+'/':'https://unsplash.com/s/photos/'+encodeURIComponent(q.trim().replace(/\s+/g,'-'))
@@ -101,16 +102,18 @@ export default function PlannedCarousel({topicId,server,brandStore,onOpen}:{topi
     if(current)setBoard({...current,slides:current.slides.map(s=>s.id===id?{...s,...patch}:s)},!artOnly)
   }
   const changeSlideOrder=(i:number,to:number)=>{if(!board||to<0||to>=board.slides.length)return;const next=[...board.slides];const [s]=next.splice(i,1);next.splice(to,0,s);setBoard({...board,slides:next})}
-  const generate=()=>run(async()=>{
+  const generate=(provider:"Gemini"|"OpenAI"="Gemini")=>run(async()=>{
     if(!brief)return
-    if(board&&!window.confirm('Replace this storyboard with a new Gemini suggestion? Your saved carousel projects are not changed.'))return
+    if(board&&!window.confirm('Replace this storyboard with a new '+provider+' suggestion? Your saved carousel projects are not changed.'))return
     const preference=board?.preference??'Free resources first'
     const context=JSON.stringify({...brief,artworkPreference:preference})
     if(context.length>200000)throw Error('The approved brief exceeds Gemini request limits. It has not been truncated; use the manual storyboard with the full brief below.')
     await saveBoard()
     try {
-      const res=await generateApi.carouselStoryboard({context,max_slides:limit})
-      setBoard({...fromProvider(res.data.storyboard,limit),preference})
+      const proposed=provider==='OpenAI'
+        ? await focusedCreative<{proposal:unknown;provenance:unknown}>({task:'carousel',topic_id:topicId,brand_kit_id:kit?.id,max_slides:limit})
+        : {proposal:(await generateApi.carouselStoryboard({context,max_slides:limit})).data.storyboard,provenance:undefined}
+      setBoard({...fromProvider(proposed.proposal,limit),preference,focusedCreative:proposed.provenance})
       await saveBoard();setMessage('Review and edit the generated storyboard before approving.')
     }finally{await refreshQuota()}
   })
@@ -120,12 +123,12 @@ export default function PlannedCarousel({topicId,server,brandStore,onOpen}:{topi
     const daily=remaining(quota.image_quota,'image_day'),monthly=remaining(quota.image_quota,'image_month')
     if(selected.length>Math.min(daily,monthly))throw Error('Selected artwork requests exceed the remaining allowance.')
     if(selected.some(s=>s.visual.trim().length<3))throw Error('Enter an artwork description for each selected slide.')
-    if(!window.confirm('Generate paid artwork for slides '+selected.map(s=>board.slides.indexOf(s)+1).join(', ')+'? '+selected.length+' image requests. Daily remaining '+daily+'; monthly remaining '+monthly+'. No configured price estimate is available. Existing images on these slides will be replaced only on success.'))return
+    if(!window.confirm('Generate paid artwork for slides '+selected.map(s=>board.slides.indexOf(s)+1).join(', ')+'? '+selected.length+' image requests. Daily remaining '+daily+'; monthly remaining '+monthly+'. Each selected image requires its own USD quote and confirmation. Existing images on these slides will be replaced only on success.'))return
     await saveBoard()
     const f=productionFormat(entry!.platform),aspect=f.width===f.height?'square':f.width>f.height?'landscape':'portrait'
     const errors:string[]=[]
     for(const slide of selected){
-      try{const res=await generateApi.carouselArtwork({approved:true,prompt:slide.visual,aspect});const a=res.data.asset;slidePatch(slide.id,{source:'Generate AI Artwork',artwork:{assetId:a.id,url:storedUrlFor(a),name:'Generated artwork',provider:'OpenAI'}},true);await saveBoard()}
+      try{const res=await generateApi.carouselArtwork({approved:true,prompt:slide.visual,aspect,topic_id:topicId,brand_kit_id:kit?.id});const a=res.data.asset;slidePatch(slide.id,{source:'Generate AI Artwork',artwork:{assetId:a.id,url:storedUrlFor(a),name:'Generated artwork',provider:'OpenAI'}},true);await saveBoard()}
       catch(e){errors.push('Slide '+(board.slides.indexOf(slide)+1)+': '+errorText(e))}
     }
     setChecked([]);await refreshQuota();setMessage(errors.length?errors.join(' • '):'Selected artwork saved. No other slides were generated.')
@@ -155,7 +158,7 @@ export default function PlannedCarousel({topicId,server,brandStore,onOpen}:{topi
     {!ready?<p>Loading project and saved Brand Kit…</p>:<>
       <details className="rounded border border-border p-3"><summary>Complete approved strategic brief and Brand Kit</summary><pre className="max-h-96 overflow-auto whitespace-pre-wrap text-xs">{JSON.stringify(brief,null,2)}</pre></details>
       <div className="rounded border border-border p-4 space-y-2"><h2 className="font-semibold">Generate Storyboard</h2><p className="text-sm">{quota?.gemini_configured?'Gemini free-tier · 1 request per storyboard · daily remaining '+remaining(quota.gemini_quota,'gemini_day')+' · monthly remaining '+remaining(quota.gemini_quota,'gemini_month'):'Gemini availability not confirmed. Manual storyboard remains available.'}</p>
-        <div className="flex flex-wrap gap-2"><button className={primary} disabled={busy||!quota?.gemini_configured||remaining(quota.gemini_quota,'gemini_day')<1||remaining(quota.gemini_quota,'gemini_month')<1} onClick={()=>void generate()}>Generate Storyboard</button><button className={button} disabled={busy||!!board} onClick={()=>{setBoard(blankStoryboard());void store.save()}}>Create manually</button><button className={button} disabled={busy} onClick={()=>void run(saveBoard)}>Save storyboard ({store.status})</button></div>
+        <div className="flex flex-wrap gap-2"><button className={primary} disabled={busy||!quota?.gemini_configured||remaining(quota.gemini_quota,'gemini_day')<1||remaining(quota.gemini_quota,'gemini_month')<1} onClick={()=>void generate()}>Generate with Gemini</button><button className={button} disabled={busy||!quota?.openai_configured} onClick={()=>void generate('OpenAI')}>Generate with OpenAI · review quote</button><button className={button} disabled={busy||!!board} onClick={()=>{setBoard(blankStoryboard());void store.save()}}>Create manually</button><button className={button} disabled={busy} onClick={()=>void run(saveBoard)}>Save storyboard ({store.status})</button></div>
       </div>
       {board&&<div className="space-y-4"><div className="rounded border border-border p-4 space-y-3"><h2 className="font-semibold">Review & Edit Storyboard · {board.slides.length} slides</h2>
         {[['Narrative','narrative'],['Knowledge reward','knowledgeReward'],['Creative direction','creativeDirection']].map(([label,key])=><label className="block text-sm" key={key}>{label}<textarea className={input} rows={2} maxLength={2000} disabled={busy} value={board[key as 'narrative'|'knowledgeReward'|'creativeDirection']} onChange={e=>setBoard({...board,[key]:e.target.value})}/></label>)}
@@ -167,7 +170,7 @@ export default function PlannedCarousel({topicId,server,brandStore,onOpen}:{topi
           <label className="block text-sm"><input type="checkbox" disabled={busy||!board.approved||!quota?.image_enabled} checked={checked.includes(slide.id)} onChange={e=>setChecked(v=>e.target.checked?[...v,slide.id]:v.filter(id=>id!==slide.id))}/> Select for explicitly approved paid AI artwork</label>
         </article>)}
         <div className="flex flex-wrap gap-2"><button className={button} disabled={busy||board.slides.length>=limit} onClick={()=>setBoard({...board,slides:[...board.slides,blankSlide()]})}>Add slide (max {limit})</button><button className={primary} disabled={busy||board.approved||!validStoryboard(board,limit)} onClick={()=>void run(async()=>{setBoard({...board,approved:true},false);await saveBoard();setMessage('Storyboard approved. Select artwork or proceed without paid imagery.')})}>{board.approved?'Storyboard approved':'Approve Storyboard'}</button></div>
-        <div className="rounded border border-border p-3 space-y-2"><h3 className="font-semibold">Paid artwork (optional)</h3><p className="text-sm">{selected.length} selected · {selected.length} proposed requests · daily remaining {remaining(quota?.image_quota,'image_day')} · monthly remaining {remaining(quota?.image_quota,'image_month')}. Configured price estimate unavailable.</p><button className={button} disabled={busy||!board.approved||!quota?.image_enabled||!selected.length||selected.length>Math.min(remaining(quota?.image_quota,'image_day'),remaining(quota?.image_quota,'image_month'))} onClick={()=>void paid()}>Review & confirm selected paid artwork</button></div>
+        <div className="rounded border border-border p-3 space-y-2"><h3 className="font-semibold">Paid artwork (optional)</h3><p className="text-sm">{selected.length} selected · {selected.length} proposed requests · daily remaining {remaining(quota?.image_quota,'image_day')} · monthly remaining {remaining(quota?.image_quota,'image_month')}. Each artwork request has a separate quote.</p><button className={button} disabled={busy||!board.approved||!quota?.image_enabled||!selected.length||selected.length>Math.min(remaining(quota?.image_quota,'image_day'),remaining(quota?.image_quota,'image_month'))} onClick={()=>void paid()}>Review & confirm selected paid artwork</button></div>
         <p className="text-xs text-muted-foreground">Research / verification requirements are not verified evidence. Confirm facts and media rights before publication. Slides without artwork remain editable text and native design elements.</p>
         <button className={primary} disabled={busy||!board.approved||!validStoryboard(board,limit)} onClick={()=>void create()}>Create Editable Carousel</button>
       </div>}

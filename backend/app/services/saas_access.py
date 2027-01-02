@@ -32,6 +32,8 @@ _LOCAL = (
 _PERSONAL = (
     r"/auth/me", r"/auth/change-password", r"/auth/email/verification/request", r"/media/token",
     r"/saas(?:/.*)?",
+    # Creative endpoints authenticate the human and independently resolve a live seat.
+    r"/generate/creative/(?:status|quote|confirm|result/[a-f0-9-]{36})",
     # CI resolves the human and the existing workspace grant itself, never the native storage principal.
     r"/commercial-intelligence(?:/.*)?",
     r"/brand-kits/(?:workspaces|workspace-grants(?:/.*)?)",

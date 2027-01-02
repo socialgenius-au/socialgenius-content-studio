@@ -365,7 +365,7 @@ function Editor({ server, brandStore, onCreate, onBlank, onOpen, onCreativeDirec
           if(!await strategy.save())throw Error('Post saved, but the calendar link could not be saved. Retry Edit Design.')
         })
       }).catch(e=>setNotice(e instanceof Error?e.message:'Could not open approved brief.'))}><Sparkles size={16}/> Use AI Creative Director</button>}
-      <AiPostCreator key={planned?.id??'manual'} format={planned?strategyPreviewFormat(planned.platform):s.doc.format} kit={planned?plannedKit:activeBrand??s.kit} initial={planned&&planVersion?{idea:postIdea(planned,planVersion),brand:planVersion.brand,audience:planned.audience,mode:'placeholder'}:undefined} onBusy={setAiBusy} onCreate={async doc=>{
+      <AiPostCreator key={planned?.id??'manual'} format={planned?strategyPreviewFormat(planned.platform):s.doc.format} kit={planned?plannedKit:activeBrand??s.kit} initial={planned&&planVersion?{idea:postIdea(planned,planVersion),brand:planVersion.brand,audience:planned.audience,mode:'placeholder',topicId:planned.id}:undefined} onBusy={setAiBusy} onCreate={async doc=>{
         if(strategy.ready&&!await strategy.save())throw Error('Save the Strategy Room before opening the new project.')
         if(planned&&planVersion)doc=touch({...doc,id:plannedProjectId(planned.id),context:{...doc.context,workflow:{...doc.context.workflow,strategyLink:{entryId:planned.id,strategyVersion:planVersion.version,creationDate:planned.createDate,publicationDate:planned.publishDate}}}})
         if(!await s.saveNow())throw Error('Your current project could not be saved. Keep this preview and retry saving it after resolving the current project.')

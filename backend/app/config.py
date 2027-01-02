@@ -59,6 +59,10 @@ class Settings(BaseSettings):
     META_IMAGE_ENABLED: bool = False
     META_IMAGE_TEST_OWNERS: str = ""
     META_IMAGE_PILOT_LIMIT: int = 0
+    # SG-AI-01: independent opt-in, cap and dated operator-approved pricing policy.
+    SG_CREATIVE_ENABLED: bool = False
+    SG_CREATIVE_PRICES_JSON: str = ""
+    SG_CREATIVE_MONTHLY_CAP_MICROS: int = 0
     POST_CREATOR_AI_ENABLED: bool = True
     POST_CREATOR_AI_IMAGE_ENABLED: bool = True
     POST_CREATOR_AI_TEXT_MODEL: str = "gpt-6.1-terra"

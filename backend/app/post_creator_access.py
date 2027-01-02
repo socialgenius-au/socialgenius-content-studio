@@ -13,6 +13,8 @@ _RULES = [
     ({"POST"}, r"/auth/change-password"),
     ({"POST"}, r"/media/token"),
     ({"GET"}, r"/generate/post-creator/status"),
+    ({"GET"}, r"/generate/creative/(?:status|result/[a-f0-9-]{36})"),
+    ({"POST"}, r"/generate/creative/(?:quote|confirm)"),
     ({"GET"}, r"/generate/meta-images/status"),
     ({"POST"}, r"/generate/meta-images/generate"),
     ({"POST"}, r"/generate/post-creator/(?:create|strategy|brand-identity|brand-mockup|field-suggestions)"),

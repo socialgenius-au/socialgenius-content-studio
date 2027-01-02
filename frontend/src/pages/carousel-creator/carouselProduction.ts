@@ -17,7 +17,7 @@ export const PRODUCTION_LAYOUTS = ['cover','title_body','statement','image_capti
 export type ProductionLayout = typeof PRODUCTION_LAYOUTS[number]
 export type Artwork = {assetId:number;url:string;name:string;provider?:string;source?:string;creator?:string;licence?:string;licenceUrl?:string}
 export type StorySlide = {id:string;purpose:string;headline:string;supporting:string;visual:string;source:ArtworkSource;keywords:string;layout:ProductionLayout;verification:string;cta:string;artwork?:Artwork}
-export type Storyboard = {narrative:string;knowledgeReward:string;creativeDirection:string;slides:StorySlide[];approved:boolean;preference:'Free resources first'|'Intelligent mix'|'Original AI artwork'|'Manual selection'}
+export type Storyboard = {focusedCreative?:unknown;narrative:string;knowledgeReward:string;creativeDirection:string;slides:StorySlide[];approved:boolean;preference:'Free resources first'|'Intelligent mix'|'Original AI artwork'|'Manual selection'}
 export type ProductionBrief = {topic:Omit<Entry,'storyboard'>;strategy:Approved;monthlyObjective?:string;brandKit:BrandKit|null}
 
 export const productionLabel = (entry:Entry) => entry.format === 'Carousel' ? (entry.carouselProjectId ? 'Open editable carousel' : 'Create My Carousel') : entry.format === 'Post' ? (entry.projectId ? 'Open linked post' : 'Create My Post') : (entry.reelProjectId ? 'Open editable Reel' : 'Create My Reel')

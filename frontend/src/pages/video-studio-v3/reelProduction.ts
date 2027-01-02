@@ -8,7 +8,7 @@ import {directorSettings,nativeLogoBox,type ReelDirectorSettings} from './reelDi
 
 export type ReelPlanScene={id:string,role:'hook'|'message'|'action',heading:string,script:string,visual:string,seconds:number,objective?:string,shot?:string,framing?:string,presenter?:string,broll?:string,graphic?:string,motion?:string,audio?:string,transition?:string,camera?:string,lighting?:string,composition?:string,continuity?:string,sound?:string,approved?:boolean,pageId?:string,headlineId?:string}
 export type ReelStyleFamily={name:string,accent:string,direction:string,variations:string[][]}
-export type ReelPlan={mode:'quick'|'expert',style:string,variation?:number,objective:string,audience:string,emotion:string,awareness:string,message:string,action:string,visual:string,platform:string,scenes:ReelPlanScene[],approved?:boolean;director?:ReelDirectorSettings}
+export type ReelPlan={focusedCreative?:unknown;mode:'quick'|'expert',style:string,variation?:number,objective:string,audience:string,emotion:string,awareness:string,message:string,action:string,visual:string,platform:string,scenes:ReelPlanScene[],approved?:boolean;director?:ReelDirectorSettings}
 const text=(v:unknown)=>typeof v==='string'?v.trim():''
 const duration=(v:unknown)=>{const n=typeof v==='number'?v:Number.parseFloat(text(v));return Number.isFinite(n)?Math.max(3,Math.min(180,Math.round(n))):13}
 const purposeShots:Record<string,[string,string,string]>={

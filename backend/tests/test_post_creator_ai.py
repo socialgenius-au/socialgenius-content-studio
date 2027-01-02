@@ -1,6 +1,8 @@
 import asyncio
 import base64
 import json
+import io
+from PIL import Image
 from datetime import datetime, timezone
 
 import httpx
@@ -50,8 +52,11 @@ async def test_atomic_quota(tmp_path, monkeypatch):
 async def test_provider_payloads_and_refusal(monkeypatch):
     monkeypatch.setattr(ai.settings,"POST_CREATOR_OPENAI_API_KEY","test-dedicated-key")
     monkeypatch.setattr(ai.settings,"POST_CREATOR_AI_ENABLED",True)
+    monkeypatch.setattr(ai.settings,"AI_SPEND_ENABLED",True)
     requests = []
-    png = b"\x89PNG\r\n\x1a\n" + b"mock"
+    buf = io.BytesIO()
+    Image.new("RGB",(1024,1536)).save(buf,format="PNG")
+    png = buf.getvalue()
     actual = httpx.AsyncClient
     def handler(req):
         requests.append(req)
@@ -80,6 +85,7 @@ async def test_provider_payloads_and_refusal(monkeypatch):
 async def test_invalid_or_limited_output_does_not_retry(monkeypatch):
     monkeypatch.setattr(ai.settings,"POST_CREATOR_OPENAI_API_KEY","test-dedicated-key")
     monkeypatch.setattr(ai.settings,"POST_CREATOR_AI_ENABLED",True)
+    monkeypatch.setattr(ai.settings,"AI_SPEND_ENABLED",True)
     calls=[]
     actual=httpx.AsyncClient
     def handler(req):

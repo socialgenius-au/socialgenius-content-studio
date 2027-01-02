@@ -1,17 +1,8 @@
-"""OpenAI adapter — structured placeholder, not a working implementation (Task 6). Deliberately
-has no dependency on the `openai` SDK: adding an unused dependency "just in case" was explicitly
-out of scope, and none is needed for is_configured() to be honest about whether a key exists.
-
-To make this a real, working provider later: add `openai` to backend/requirements.txt, then
-implement generate_text() the same shape as AnthropicProvider.generate_text() — build an
-AsyncOpenAI client (lazily cached, same pattern as app.services.claude.get_client()), call
-client.chat.completions.create(model=model, max_tokens=max_tokens, temperature=temperature,
-messages=[{"role": "system", "content": system}, {"role": "user", "content": prompt}]), and map
-the response into AIResult (text from choices[0].message.content, usage from response.usage).
-"""
+"""OpenAI provider; the dedicated creative gateway is the only enabled structured path."""
 from app.config import settings
 
 from .base import AIProvider, AIProviderError, AIResult
+from . import openai_transport
 
 
 class OpenAIProvider(AIProvider):
@@ -35,4 +26,11 @@ class OpenAIProvider(AIProvider):
             "app/services/ai/providers/openai_provider.py for what remains). Set "
             "AI_TEXT_PROVIDER=anthropic (with ANTHROPIC_API_KEY configured) to use AI features "
             "today."
+        )
+
+    async def generate_structured(self, *, system, prompt, model, max_tokens, output_model, reasoning=None):
+        """Dedicated creative project only; dispatch through the trusted creative gateway."""
+        return await openai_transport.responses(
+            key=settings.POST_CREATOR_OPENAI_API_KEY, model=model, instructions=system,
+            prompt=prompt, max_tokens=max_tokens, output_model=output_model, reasoning=reasoning,
         )
