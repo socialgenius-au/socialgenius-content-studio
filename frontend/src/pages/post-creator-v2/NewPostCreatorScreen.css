@@ -113,16 +113,18 @@
   background: hsl(var(--background));
 }
 .sg-new-post.sg-creator-gold .sg-new-post-header {
-  background: linear-gradient(115deg,hsl(var(--background)),#21190f 70%,hsl(var(--background)));
+  background: var(--ui-toolbar);
   border-bottom: 1px solid var(--sg-editor-border);
   color: var(--sg-editor-foreground);
 }
 .sg-new-post.sg-creator-gold .sg-new-post-header button {
-  border-color: var(--sg-editor-border);
-  color: var(--sg-editor-foreground);
+  background: hsl(var(--card));
+  border-color: var(--ui-control-border);
+  color: var(--ui-toolbar-text);
 }
 .sg-new-post.sg-creator-gold .sg-new-post-header button:hover:not(:disabled) {
-  background-color: #3a2d17;
+  background: var(--ui-hover);
+  color: var(--ui-hover-text);
 }
 .sg-new-post.sg-creator-gold .sg-new-post-header .sg-new-post-export,
 .sg-new-post.sg-creator-gold .sg-post-avatar {
@@ -135,19 +137,19 @@
 }
 .sg-new-post.sg-creator-gold .sg-post-mode-options,
 .sg-new-post.sg-creator-gold .sg-post-dialog {
-  background: #201b14;
+  background: hsl(var(--popover));
   border-color: var(--ui-border);
   color: hsl(var(--foreground));
 }
 .sg-new-post.sg-creator-gold .sg-post-mode-options button,
 .sg-new-post.sg-creator-gold .sg-post-mode-options a:hover,
 .sg-new-post.sg-creator-gold .sg-new-post-projects button {
-  background: #332817;
+  background: hsl(var(--secondary));
   color: hsl(var(--foreground));
 }
 .sg-new-post.sg-creator-gold .sg-post-dialog-primary {
-  background: var(--ui-focus);
-  color: var(--ui-selected-text);
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
 }
 .sg-new-post.sg-creator-gold .sg-new-post-status {
   color: hsl(var(--muted-foreground));
@@ -268,7 +270,7 @@
 .sg-carousel-gold [data-testid=editor-header] button.bg-purple-600,
 .sg-carousel-gold [aria-label="AI Assistant"] button.bg-purple-700 {
   background: hsl(var(--primary));
-  color: var(--ui-selected-text);
+  color: hsl(var(--primary-foreground));
 }
 .sg-carousel-gold [aria-label="AI Assistant"] {
   background: hsl(var(--card));
@@ -304,7 +306,7 @@
 .sg-new-post.sg-creator-gold .sg-post-filters button:not([aria-pressed=true]) { background:hsl(var(--muted)); color:hsl(var(--foreground)); }
 .sg-new-post.sg-creator-gold .sg-post-pan button:nth-child(3) { background:var(--ui-selected); color:var(--ui-selected-text); }
 .sg-new-post.sg-creator-gold :is(.sg-post-library,.sg-post-library-content,.sg-post-properties,.sg-post-filters,.sg-post-stage),
-.sg-carousel-gold :is(aside,.sg-carousel-resizable-layout) { scrollbar-color:var(--ui-control-border) #201b14; scrollbar-width:thin; }
+.sg-carousel-gold :is(aside,.sg-carousel-resizable-layout) { scrollbar-color:var(--ui-control-border) hsl(var(--muted)); scrollbar-width:thin; }
 .sg-carousel-gold [aria-label="Unified Carousel Creator start"] button[class*="bg-purple-900/40"] { background:hsl(var(--muted)); color:hsl(var(--foreground)); border-color:var(--ui-control-border); }
 .sg-carousel-gold .sg-editor-resize-handle { background:linear-gradient(90deg,transparent 35%,var(--ui-control-border) 35%,var(--ui-control-border) 65%,transparent 65%); }
 .sg-carousel-gold .sg-editor-resize-handle:hover,.sg-carousel-gold .sg-editor-resize-handle:focus-visible { background:var(--ui-selected); outline-color:var(--ui-focus); }
@@ -396,7 +398,7 @@
 .sg-new-post.sg-creator-gold :is(.sg-post-dialog,.sg-post-library,.sg-post-properties) select option,
 .sg-carousel-gold select option { background: hsl(var(--input-surface)); color: hsl(var(--foreground)); }
 .sg-new-post.sg-creator-gold .sg-post-dialog .sg-new-post-close {
-  background: #332817;
+  background: hsl(var(--secondary));
   color: hsl(var(--foreground));
   border-color: var(--ui-control-border);
 }
@@ -413,22 +415,22 @@
 .sg-new-post.sg-creator-gold .sg-post-dialog [role=alert] { color: hsl(var(--destructive)); }
 
 /* Editor chrome only: never recolour artwork or slide previews. */
-.sg-new-post.sg-creator-gold :is(.sg-post-library-content,.sg-post-properties-content,.sg-post-dialog,.sg-creative-studio,.sg-post-bg-menu) button:not([data-testid^="resize-handle"]):not([data-testid="rotate-handle"]):not(.sg-external-creative *),
-.sg-carousel-gold :is(aside,header,[role="dialog"]) button:not(.sg-external-creative *) {
+.sg-new-post.sg-creator-gold :is(.sg-post-library-content,.sg-post-properties-content,.sg-post-dialog,.sg-creative-studio,.sg-post-bg-menu) button:not([data-testid^="resize-handle"]):not([data-testid="rotate-handle"]):not(.sg-external-creative *):not([style*="background"]):not(.sg-post-templates > button):not(.sg-texture-harmonies button),
+.sg-carousel-gold :is(aside,header,[role="dialog"]) button:not(.sg-external-creative *):not([style*="background"]):not(.sg-post-templates > button):not(.sg-texture-harmonies button) {
   background-color:hsl(var(--secondary)) !important; color:hsl(var(--foreground)) !important; border-color:var(--ui-control-border) !important;
 }
-.sg-new-post.sg-creator-gold :is(.sg-post-library-content,.sg-post-properties-content,.sg-post-dialog,.sg-creative-studio,.sg-post-bg-menu) button:hover:not(:disabled):not(.sg-external-creative *),
-.sg-carousel-gold :is(aside,header,[role="dialog"]) button:hover:not(:disabled):not(.sg-external-creative *) {background-color:var(--ui-hover) !important;color:var(--ui-hover-text) !important;}
+.sg-new-post.sg-creator-gold :is(.sg-post-library-content,.sg-post-properties-content,.sg-post-dialog,.sg-creative-studio,.sg-post-bg-menu) button:hover:not(:disabled):not(.sg-external-creative *):not([style*="background"]):not(.sg-post-templates > button):not(.sg-texture-harmonies button),
+.sg-carousel-gold :is(aside,header,[role="dialog"]) button:hover:not(:disabled):not(.sg-external-creative *):not([style*="background"]):not(.sg-post-templates > button):not(.sg-texture-harmonies button) {background-color:var(--ui-hover) !important;color:var(--ui-hover-text) !important;}
 .sg-new-post.sg-creator-gold :is(.sg-post-library-content,.sg-post-properties-content) button[aria-pressed="true"] {background:var(--ui-selected) !important;color:var(--ui-selected-text) !important;}
 .sg-new-post.sg-creator-gold .sg-creative-studio :is(input:not([type=checkbox]),select,textarea) {background:hsl(var(--input-surface));color:hsl(var(--foreground));border:1px solid var(--ui-control-border);border-radius:6px;}
 
 .sg-new-post-header .sg-new-post-ai {background:hsl(var(--primary));color:hsl(var(--primary-foreground));border-color:var(--ui-gold);font-weight:700;white-space:nowrap}
 .sg-ai-post-form {display:grid;gap:12px}
-.sg-ai-post-intro {color:#c8bca7;font-size:14px;margin:0}
+.sg-ai-post-intro {color:var(--text-secondary);font-size:14px;margin:0}
 .sg-ai-post-form label {display:grid;gap:5px;font-size:13px;font-weight:600}
-.sg-ai-post-form textarea,.sg-ai-post-form input,.sg-ai-post-form select {width:100%;box-sizing:border-box;border:1px solid #70634f;border-radius:7px;background:#211e19;color:#fff6e4;padding:10px;font:inherit}
+.sg-ai-post-form textarea,.sg-ai-post-form input,.sg-ai-post-form select {width:100%;box-sizing:border-box;border:1px solid var(--ui-control-border);border-radius:7px;background:var(--input-bg);color:var(--text-primary);padding:10px;font:inherit}
 .sg-ai-post-fields {display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.sg-ai-post-usage {border:1px solid #67583c;border-radius:6px;padding:9px;font-size:12px;color:#e9d7ac}
+.sg-ai-post-usage {border:1px solid var(--ui-control-border);border-radius:6px;padding:9px;font-size:12px;background:var(--panel-surface);color:var(--text-secondary)}
 .sg-ai-post-form .sg-ai-post-primary {background:#eac76a;color:#221a0c;display:flex;justify-content:center;align-items:center;gap:8px;padding:12px;border-radius:8px;font-weight:700}
 .sg-ai-post-primary:disabled {opacity:.5;cursor:not-allowed}
 .sg-ai-post-preview {display:grid;gap:10px}
@@ -478,3 +480,56 @@
 .sg-new-post-start main button:first-of-type{background:hsl(var(--primary));color:hsl(var(--primary-foreground));border-color:var(--ui-gold)}
 .sg-new-post-start main button:hover{background:var(--ui-hover);color:var(--ui-hover-text)}
 .sg-new-post-start main button:focus-visible{outline:2px solid var(--ui-focus);outline-offset:2px}
+
+/* SG-UI contrast: paired interactive chrome in every state. Keep creative
+   imagery, colour swatches, inline artwork and canvas handles out of this rule. */
+.sg-new-post.sg-creator-gold .sg-new-post-header > button:disabled,
+.sg-new-post.sg-creator-gold .sg-new-post-header .sg-post-header-menu > button:disabled {
+  opacity: 1;
+  background: hsl(var(--muted));
+  color: hsl(var(--muted-foreground));
+  border-color: var(--ui-control-border);
+  cursor: not-allowed;
+}
+.sg-new-post.sg-creator-gold .sg-new-post-header > button:focus-visible,
+.sg-new-post.sg-creator-gold .sg-post-header-menu > button:focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 2px;
+}
+.sg-new-post.sg-creator-gold .sg-new-post-header > :is(.sg-new-post-ai,.sg-new-post-export,.sg-post-avatar):hover:not(:disabled) {
+  background: var(--ui-hover);
+  color: var(--ui-hover-text);
+}
+.sg-new-post.sg-creator-gold :is(.sg-post-rail,.sg-workflow-rail,.sg-post-tool-rail,.sg-post-library-tabs,.sg-post-property-tabs,.sg-post-filters) button {
+  background: hsl(var(--card));
+  color: hsl(var(--foreground));
+  border-color: var(--ui-control-border);
+}
+.sg-new-post.sg-creator-gold :is(.sg-post-rail,.sg-workflow-rail,.sg-post-tool-rail,.sg-post-library-tabs,.sg-post-property-tabs,.sg-post-filters) button:hover:not(:disabled) {
+  background: var(--ui-hover);
+  color: var(--ui-hover-text);
+}
+.sg-new-post.sg-creator-gold :is(.sg-post-rail,.sg-workflow-rail,.sg-post-tool-rail,.sg-post-library-tabs,.sg-post-property-tabs,.sg-post-filters) button:is([aria-pressed=true],[aria-selected=true],[aria-current=page]) {
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+  border-color: var(--ui-focus);
+}
+.sg-new-post.sg-creator-gold :is(.sg-post-properties-content,.sg-post-dialog,.sg-post-bg-menu) button:is([aria-pressed=true],[aria-selected=true]):not([style]):not(.sg-external-creative *):not([style*="background"]):not(.sg-post-templates > button):not(.sg-texture-harmonies button),
+.sg-carousel-gold :is([aria-label="Editor panels"],[aria-label="Panels"],[data-testid=editor-header]) button:is([aria-pressed=true],[aria-selected=true]):not([style]):not(.sg-external-creative *):not([style*="background"]):not(.sg-post-templates > button):not(.sg-texture-harmonies button) {
+  background: hsl(var(--selected)) !important;
+  color: hsl(var(--selected-foreground)) !important;
+  border-color: var(--ui-focus) !important;
+}
+.sg-new-post.sg-creator-gold :is(.sg-post-properties-content,.sg-post-dialog,.sg-post-bg-menu,.sg-post-rail,.sg-post-tool-rail,.sg-workflow-rail,.sg-post-property-tabs,.sg-post-library-tabs,.sg-post-filters,.sg-post-toolbar,.sg-post-footer) button:disabled:not([style]):not(.sg-external-creative *):not([style*="background"]):not(.sg-post-templates > button):not(.sg-texture-harmonies button),
+.sg-carousel-gold :is([aria-label="Editor panels"],[aria-label="Panels"],[data-testid=editor-header],[role=dialog]) button:disabled:not([style]):not(.sg-external-creative *):not([style*="background"]):not(.sg-post-templates > button):not(.sg-texture-harmonies button) {
+  opacity: 1 !important;
+  background: hsl(var(--muted)) !important;
+  color: hsl(var(--muted-foreground)) !important;
+  border-color: var(--ui-control-border) !important;
+  cursor: not-allowed;
+}
+.sg-new-post.sg-creator-gold .sg-post-dialog .sg-post-dialog-primary:not(:disabled),
+.sg-carousel-gold [data-testid=editor-header] button.bg-primary:not(:disabled) {
+  background: hsl(var(--primary)) !important;
+  color: hsl(var(--primary-foreground)) !important;
+}

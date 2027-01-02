@@ -110,7 +110,10 @@
   outline-offset: 2px;
 }
 .sg-post-toolbar button:disabled {
-  opacity: .5;
+  opacity: 1;
+  background: hsl(var(--muted));
+  color: hsl(var(--muted-foreground));
+  border-color: var(--ui-control-border);
   cursor: not-allowed;
 }
 /* Fixed-light legacy chrome uses the light semantic scope, regardless of OS mode. */
@@ -144,4 +147,28 @@
   --ui-journey-card-heading: #164631;
   --ui-journey-card-body: #526557;
   --ui-journey-state-label: #59675c;
+}
+
+/* Shared native control fallback: semantic components keep their explicit
+   variant; unstyled controls inherit a readable foreground, not browser ink.
+   Explicit fills, artwork, swatches and timeline clips retain their own styles. */
+:where(button, [role="button"], [role="tab"]) {
+  color: inherit;
+}
+:where(button, [role="button"], [role="tab"]):focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 2px;
+}
+:where(button):disabled {
+  cursor: not-allowed;
+}
+/* Explicit semantic pairs for utilities even when surrounding chrome is dark. */
+:where(button, [role="button"], [role="tab"]).bg-primary:not([class*="text-"]) {
+  color: hsl(var(--primary-foreground));
+}
+:where(button, [role="button"], [role="tab"]).bg-destructive:not([class*="text-"]) {
+  color: hsl(var(--destructive-foreground));
+}
+:where(button, [role="button"], [role="tab"]):is(.bg-background,.bg-card,.bg-secondary,.bg-muted,.bg-selected):not([class*="text-"]) {
+  color: hsl(var(--foreground));
 }
