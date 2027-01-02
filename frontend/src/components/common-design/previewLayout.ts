@@ -24,3 +24,10 @@ export function previewAvailableHeight(viewportHeight:number,chromeHeight:number
  const remaining=viewportHeight-Math.max(0,chromeHeight)
  return remaining>0?remaining:Math.max(1,viewportHeight/2)
 }
+
+/** Keep artwork primary even on a short screen with caption/profile chrome.
+ * The simulated card can scroll, rather than reducing the creative to a sliver. */
+export function previewArtworkHeight(viewportHeight:number,chromeHeight:number,grid=false) {
+ const fitted=previewAvailableHeight(viewportHeight,chromeHeight)
+ return grid?fitted:Math.max(fitted,Math.max(1,viewportHeight*.72))
+}

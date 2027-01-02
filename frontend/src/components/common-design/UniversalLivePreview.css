@@ -114,3 +114,96 @@
 .sg-live-slide-nav .sg-live-count { order:1; }
 .sg-live-slide-nav .sg-live-next { order:2; }
 .sg-live-device[data-view=grid] .sg-live-artwork { align-self:start; }
+
+/* ULP: canvas-first preview. Icon rails do not reflow the central stage when the
+   shared hover card appears; placement remains a real labelled native select. */
+.sg-live-preview {
+  width:min(1440px,calc(100vw - 12px));
+  height:calc(100dvh - 12px);
+}
+.sg-live-preview.sg-live-full {width:100vw;height:100dvh}
+.sg-live-surface {overflow:hidden}
+.sg-live-header {
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr) auto;
+  gap:12px;
+  padding:7px 12px;
+  min-height:43px;
+}
+.sg-live-header h2 {font-size:16px;white-space:nowrap}
+.sg-live-placement {display:flex;min-width:0;align-items:center;justify-content:center;gap:6px;font-size:12px}
+.sg-live-placement select {width:min(100%,420px);min-width:0;max-width:100%;text-overflow:ellipsis}
+.sg-live-preview-only {font-size:11px;color:var(--text-secondary);white-space:nowrap}
+.sg-live-workbench {
+  display:grid;
+  grid-template-columns:48px minmax(0,1fr) 48px;
+  flex:1;
+  min-height:0;
+  min-width:0;
+  overflow:hidden;
+}
+.sg-live-centre {min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.sg-live-rail {
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:3px;
+  padding:5px 4px;
+  min-width:0;
+  min-height:0;
+  overflow-y:auto;
+  overflow-x:hidden;
+  scrollbar-width:thin;
+  background:var(--panel-bg);
+}
+.sg-live-platform-rail {border-right:1px solid var(--ui-border)}
+.sg-live-view-rail {border-left:1px solid var(--ui-border)}
+.sg-live-surface .sg-live-rail button {
+  position:relative;
+  flex:0 0 36px;
+  width:36px;
+  min-height:36px;
+  padding:0;
+  color:var(--text-primary);
+  background:var(--input-bg);
+  border-color:var(--ui-control-border);
+  border-radius:7px;
+}
+.sg-live-surface .sg-live-rail button svg {width:20px;height:20px;flex:none}
+.sg-live-surface .sg-live-rail button b {font-size:19px;line-height:1;font-weight:750}
+.sg-live-surface .sg-live-rail button:hover:not(:disabled) {color:var(--ui-hover-text);background:var(--ui-hover)}
+.sg-live-surface .sg-live-rail button[aria-pressed=true] {color:var(--ui-nav-text);background:var(--ui-nav);border-color:var(--ui-nav)}
+.sg-live-surface .sg-live-rail button:disabled {opacity:1;color:var(--text-secondary);background:var(--panel-surface);cursor:not-allowed}
+.sg-live-surface .sg-live-rail button:focus-visible {outline-offset:1px}
+.sg-live-rail-divider {flex:0 0 1px;width:100%;background:var(--ui-border);margin:2px 0}
+.sg-live-centre .sg-live-controls {padding:5px 8px;gap:8px;flex-wrap:nowrap;overflow-x:auto;white-space:nowrap}
+.sg-live-centre .sg-live-controls>* {flex-shrink:0}
+.sg-live-stage {padding:8px 8px 10px;gap:6px;min-height:0}
+.sg-live-device {width:min(100%,460px)}
+.sg-live-device[data-device=desktop] {width:min(100%,760px)}
+.sg-live-device.sg-live-clean {width:min(100%,1200px);box-shadow:none;border-radius:0}
+.sg-live-viewport {overscroll-behavior:contain}
+.sg-live-format {font-size:11px;gap:5px 10px}
+@media(max-width:560px) {
+  .sg-live-preview {width:calc(100vw - 6px);height:calc(100dvh - 6px);border-radius:8px}
+  .sg-live-header {grid-template-columns:auto minmax(0,1fr);gap:5px;padding:5px 7px}
+  .sg-live-header h2 {font-size:13px}
+  .sg-live-placement span,.sg-live-preview-only {display:none}
+  .sg-live-placement select {width:100%;font-size:11px;padding:4px}
+  .sg-live-workbench {grid-template-columns:44px minmax(0,1fr) 44px}
+  .sg-live-rail {padding:4px 2px;gap:3px}
+  .sg-live-surface .sg-live-rail button {width:36px;flex-basis:36px}
+  .sg-live-stage {padding:4px;gap:4px}
+  .sg-live-device {padding:5px}
+  .sg-live-device[data-device=desktop] {padding:5px}
+  .sg-live-device.sg-live-clean {padding:0}
+}
+@media(max-height:630px) {
+  .sg-live-rail {gap:2px}
+  .sg-live-surface .sg-live-rail button {width:32px;flex-basis:32px;min-height:32px}
+  .sg-live-surface .sg-live-rail button svg {width:18px;height:18px}
+  .sg-live-header {padding-block:5px;min-height:40px}
+}
+@media(pointer:coarse) {
+  .sg-live-surface .sg-live-rail button {width:40px;min-height:40px;flex-basis:40px}
+}

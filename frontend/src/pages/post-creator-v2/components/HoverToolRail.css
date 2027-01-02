@@ -41,3 +41,5 @@
 }
 @keyframes sg-tool-pop-in {from{opacity:0;transform:scale(.85)}to{opacity:1;transform:scale(1)}}
 @media(prefers-reduced-motion:reduce){.sg-tool-hover-card{animation:none}}
+
+.sg-tool-hover-icon > [data-tool-hover-icon] {font-size:23px;font-weight:750;line-height:1}

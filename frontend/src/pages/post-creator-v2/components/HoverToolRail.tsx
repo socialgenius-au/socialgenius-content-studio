@@ -14,11 +14,15 @@ export function toolCardPosition(rect:Bounds,viewport:{width:number;height:numbe
  return {left:Math.max(margin,Math.min(x,viewport.width-TOOL_CARD_SIZE-margin)),top:Math.max(margin,Math.min((rect.top+rect.bottom-TOOL_CARD_SIZE)/2,viewport.height-96-margin))}
 }
 function railButton(target:EventTarget|null,rail:HTMLElement){
- if(!(target instanceof Element))return null
- const el=target.closest('button')
+ if(!target||typeof (target as Element).closest!=='function')return null
+ const el=(target as Element).closest('button')
  return el&&rail.contains(el)?el:null
 }
 type Hover={button:HTMLButtonElement;label:string;left:number;top:number}
+function hoverHost(button:HTMLButtonElement){
+ const owner=button.ownerDocument,full=owner.fullscreenElement
+ return full&&full.contains(button)?full:button.closest('dialog[open]')??owner.body
+}
 
 /** A genuine nav element: retain grid layout, scrolling, click targets and
  * accessibility labels. Only the visual preview lives outside the scroll rail. */
@@ -27,19 +31,22 @@ export default function HoverToolRail({className,label,side,children}:{className
  const show=(button:HTMLButtonElement|null)=>{
   const name=button?.getAttribute('aria-label')||button?.getAttribute('title')
   if(!button||!name)return
-  const position=toolCardPosition(button.getBoundingClientRect(),{width:window.innerWidth,height:window.innerHeight},side)
+  const win=button.ownerDocument.defaultView
+  if(!win)return
+  const position=toolCardPosition(button.getBoundingClientRect(),{width:win.innerWidth,height:win.innerHeight},side)
   setHover(old=>old?.button===button&&old.label===name&&old.left===position.left&&old.top===position.top?old:{button,label:name,...position})
  }
  useEffect(()=>{
   if(!hover)return
   const close=()=>setHover(null)
   const key=(e:KeyboardEvent)=>{if(e.key==='Escape')close()}
-  window.addEventListener('scroll',close,true);window.addEventListener('resize',close);window.addEventListener('blur',close);window.addEventListener('keydown',key)
-  return()=>{window.removeEventListener('scroll',close,true);window.removeEventListener('resize',close);window.removeEventListener('blur',close);window.removeEventListener('keydown',key)}
+  const win=hover.button.ownerDocument.defaultView
+  win?.addEventListener('scroll',close,true);win?.addEventListener('resize',close);win?.addEventListener('blur',close);win?.addEventListener('keydown',key)
+  return()=>{win?.removeEventListener('scroll',close,true);win?.removeEventListener('resize',close);win?.removeEventListener('blur',close);win?.removeEventListener('keydown',key)}
  },[hover])
  return <nav className={className} aria-label={label} data-tool-hover-rail
   onPointerOverCapture={e=>{if(e.pointerType!=='touch')show(railButton(e.target,e.currentTarget))}}
-  onPointerOutCapture={e=>{const button=railButton(e.target,e.currentTarget);if(button&&!(e.relatedTarget instanceof Node&&button.contains(e.relatedTarget)))setHover(old=>old?.button===button?null:old)}}
+  onPointerOutCapture={e=>{const button=railButton(e.target,e.currentTarget);if(button&&!(e.relatedTarget&&button.contains(e.relatedTarget as Node)))setHover(old=>old?.button===button?null:old)}}
   onPointerLeave={()=>setHover(null)}
   onFocusCapture={e=>{const button=railButton(e.target,e.currentTarget);if(button?.matches(':focus-visible'))show(button)}}
   onBlurCapture={e=>{const button=railButton(e.target,e.currentTarget);setHover(old=>old?.button===button?null:old)}}
@@ -50,10 +57,10 @@ export default function HoverToolRail({className,label,side,children}:{className
      if(!node)return
      // Clone only the existing UI icon (or the colour swatch), never arbitrary
      // markup or user content. The card is visual and does not receive clicks.
-     const icon=hover.button.querySelector('svg')??hover.button.querySelector('span[style*="conic-gradient"]')
+     const icon=hover.button.querySelector('svg')??hover.button.querySelector('span[style*="conic-gradient"]')??hover.button.querySelector('[data-tool-hover-icon]')
      node.replaceChildren(...(icon?[icon.cloneNode(true)]:[]))
     }}/>
     <span className="sg-tool-hover-label">{hover.label}</span>
-   </div>,document.body)}
+   </div>,hoverHost(hover.button))}
  </nav>
 }

@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest'
-import {previewScale,previewBox,previewPresentation,previewAvailableHeight} from './previewLayout'
+import {previewScale,previewBox,previewPresentation,previewAvailableHeight,previewArtworkHeight} from './previewLayout'
 import {previewPlatformFor,previewPlacements,matchingPreviewPlacement,incompatibility} from './previewPlatforms'
 import {previewPosition} from './previewDocument'
 import type {PostDocument} from '../../lib/postDocument'
@@ -46,6 +46,16 @@ describe('ULP-FIX-03 native selection and proportional preview',()=>{
    // all four corners; its original normalized element positions are unchanged.
    expect(previewBox(width,height,box.width,box.height)).toEqual(box)
   }
+ })
+ it('prioritises the artwork on short screens and allows surrounding caption chrome to scroll',()=>{
+  const short=previewArtworkHeight(245,229)
+  expect(short).toBeGreaterThanOrEqual(176)
+  const portrait=previewBox(1080,1350,310,short)
+  expect(portrait.width).toBeGreaterThan(140)
+  expect(portrait.width/portrait.height).toBeCloseTo(.8,10)
+  expect(portrait.height).toBeLessThanOrEqual(245)
+  expect(previewArtworkHeight(800,110)).toBe(690)
+  expect(previewArtworkHeight(245,229,true)).toBe(16)
  })
  it('defaults to the complete original and only crops for explicit placement simulation',()=>{
   const whole=previewPresentation(.8,1,true,false,false)

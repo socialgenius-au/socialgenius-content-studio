@@ -8,10 +8,11 @@ import { withMediaToken } from '../../api/mediaAccess'
 import { previewFormat, fitPlatformDocument } from '../../pages/post-creator-v2/platformPreview'
 import SlideView from '../../pages/carousel-creator/components/SlideView'
 import './UniversalLivePreview.css'
+import HoverToolRail from '../../pages/post-creator-v2/components/HoverToolRail'
 import {previewPosition,previewProfileUrl} from './previewDocument'
 import { PLATFORMS, previewPlatformFor, previewPlacements, matchingPreviewPlacement, incompatibility, safeZones, type MediaKind } from './previewPlatforms'
-import {previewScale,previewBox,previewPresentation,previewAvailableHeight} from './previewLayout'
-import { Camera, PlaySquare, Music2, Ghost, AtSign, MapPin, MessageSquare, Volume2, VolumeX, Eye, Shield, LayoutGrid } from 'lucide-react'
+import {previewScale,previewBox,previewPresentation,previewArtworkHeight} from './previewLayout'
+import { Camera, PlaySquare, Music2, Ghost, AtSign, MapPin, MessageSquare, Volume2, VolumeX, Eye, Shield, LayoutGrid, Image as ImageIcon, List, MousePointer2, Timer, Clapperboard } from 'lucide-react'
 
 type Platform = string
 type Device = 'mobile' | 'desktop'
@@ -162,7 +163,7 @@ export default function LivePreview({doc,kit,server,video,initialPage=0,initialP
       const gridChrome=Array.from(deviceEl.querySelectorAll<HTMLElement>('.sg-live-platform,.sg-live-profile,.sg-live-indicators,.sg-live-slide-nav'))
         .reduce((sum,el)=>sum+el.getBoundingClientRect().height,verticalBox(deviceEl)+verticalBox(card)+2*gap)
       const chrome=grid?gridChrome:Math.max(0,deviceHeight-art.getBoundingClientRect().height)
-      const maxHeight=previewAvailableHeight(viewport.clientHeight,chrome)
+      const maxHeight=previewArtworkHeight(viewport.clientHeight,chrome,grid)
       const next=previewBox(ratio,1,maxWidth,maxHeight)
       setArtworkBox(previous=>previous&&Math.abs(previous.width-next.width)<.1&&Math.abs(previous.height-next.height)<.1?previous:next)
     }
@@ -263,54 +264,28 @@ export default function LivePreview({doc,kit,server,video,initialPage=0,initialP
     }}>
     <div ref={surface} className="sg-live-surface">
       <header className="sg-live-header">
-        <div><h2>Live Preview</h2><p>Audience view · preview only</p></div>
-        <div className="sg-live-row">
-          <button type="button" onClick={()=>void switchFull()} aria-pressed={full}>{full ? <Minimize size={17}/> : <Maximize size={17}/>} {full ? 'Exit full screen' : 'Full screen'}</button>
-          <button type="button" ref={closeRef} aria-label="Close Live Preview" onClick={onClose}><X size={20}/></button>
-        </div>
-      </header>
-      <div className="sg-live-options">
-        <div className="sg-live-segment" role="group" aria-label="Preview platform">
-          {PLATFORMS.map(p => {const Symbol=icons[p.icon];return <button key={p.key} type="button" aria-label={p.name} aria-pressed={platform === p.name} onClick={()=>{video?.setAdaptation?.(null);setPlatform(p.name);setPlacementId('');setWhole(true);setTikFit('fit');if(view==='grid'&&!p.grid)setView('audience')}}>{Symbol?<Symbol size={14}/>:<b>{p.icon==='Facebook'?'f':p.icon==='Linkedin'?'in':p.icon}</b>}{p.name}</button>})}
-        </div>
-        <div className="sg-live-segment" role="group" aria-label="Preview device">
-          <button type="button" aria-pressed={device === 'mobile'} onClick={()=>setDevice('mobile')}><Smartphone size={16}/> Mobile</button>
-          <button type="button" aria-pressed={device === 'desktop'} onClick={()=>setDevice('desktop')}><Monitor size={16}/> Desktop</button>
-        </div>
-      </div>
-      <div className="sg-live-options sg-live-view-options">
-        <label>Placement <select aria-label="Preview placement" value={placement.id} onChange={e=>{video?.setAdaptation?.(null);setPlacementId(e.target.value);setWhole(true);setTikFit('fit')}}>
+        <h2>Live Preview</h2>
+        <label className="sg-live-placement"><span>Placement</span><select aria-label="Preview placement" value={placement.id} onChange={e=>{video?.setAdaptation?.(null);setPlacementId(e.target.value);setWhole(true);setTikFit('fit')}}>
           {placements.map(p=><option key={p.id} value={p.id}>{p.label} · {p.width} × {p.height} · {p.kind==='carousel'?'multiple images':p.kind==='image'?'image':'video'}</option>)}
         </select></label>
-        <div className="sg-live-segment" role="group" aria-label="Viewing mode">
-          <button type="button" aria-pressed={view==='audience'} onClick={()=>setView('audience')}><Eye size={15}/> Audience</button>
-          <button type="button" aria-pressed={view==='feed'} onClick={()=>setView('feed')}>Feed</button>
-          <button type="button" aria-pressed={view==='clean'} onClick={()=>setView('clean')}>Clean artwork</button>
-          <button type="button" disabled={!def.grid} aria-pressed={view==='grid'} onClick={()=>setView('grid')}><LayoutGrid size={15}/> Profile grid</button>
-          <button type="button" aria-pressed={safe} onClick={()=>setSafe(v=>!v)}><Shield size={15}/> Safe zone</button>
-        </div>
-      </div>
+        <span className="sg-live-preview-only">Preview only</span>
+      </header>
+      <div className="sg-live-workbench">
+      <HoverToolRail className="sg-live-rail sg-live-platform-rail" label="Preview platform" side="right">
+        {PLATFORMS.map(p => {const Symbol=icons[p.icon];return <button key={p.key} type="button" aria-label={p.name} aria-pressed={platform === p.name} onClick={()=>{video?.setAdaptation?.(null);setPlatform(p.name);setPlacementId('');setWhole(true);setTikFit('fit');if(view==='grid'&&!p.grid)setView('audience')}}>{Symbol?<Symbol size={20}/>:<b data-tool-hover-icon>{p.icon==='Facebook'?'f':p.icon==='Linkedin'?'in':p.icon}</b>}</button>})}
+      </HoverToolRail>
+      <div className="sg-live-centre">
       {video?.setAdaptation&&placement.kind==='video'&&<div className="sg-live-controls"><button type="button" onClick={requestAdaptation}>Preview temporary platform adaptation</button>{adaptedVideo&&<><button type="button" onClick={()=>video.setAdaptation?.(null)}>Restore original</button><span>Temporary composition · master unchanged</span>{video.renderAdaptation&&<button type="button" disabled={video.rendering} onClick={video.renderAdaptation}>Export adapted MP4</button>}{video.rendering&&video.cancelAdaptationRender&&<button type="button" onClick={video.cancelAdaptationRender}>Cancel render</button>}{video.renderStatus&&<span role="status">{video.renderStatus}</span>}</>}</div>}
-      {video ? <div className="sg-live-controls" aria-label="Video playback controls">
-        <button type="button" disabled={!video.available} aria-label={video.playing?'Pause':'Play'} onClick={()=>{setCover(false);video.setPlaying(!video.playing)}}>{video.playing?<Pause size={17}/>:<Play size={17}/>} {video.playing?'Pause':'Play'}</button>
-        <button type="button" onClick={()=>video.seek(0)} disabled={!video.available}><RotateCcw size={17}/> Restart</button>
+      {video ? <div className="sg-live-controls sg-live-playback" aria-label="Video playback settings">
         <label className="sg-live-duration">{fmtTime(video.time)} / {fmtTime(video.duration)} <input type="range" aria-label="Timeline scrubbing" min={0} max={Math.max(.01,video.duration)} step={.01} value={video.time} disabled={!video.available} onChange={e=>video.seek(+e.target.value)}/></label>
-        <button type="button" aria-label={video.muted?'Unmute':'Mute'} onClick={()=>video.setMuted(!video.muted)}>{video.muted?<VolumeX size={17}/>:<Volume2 size={17}/>}</button>
         <label className="sg-live-duration">Volume <input type="range" aria-label="Preview volume" min={0} max={1} step={.01} value={video.volume} onChange={e=>video.setVolume(+e.target.value)}/></label>
         <label>Speed <select aria-label="Playback speed" value={video.speed} onChange={e=>video.setSpeed(+e.target.value)}>{[.25,.5,1,1.5,2].map(r=><option key={r} value={r}>{r}×</option>)}</select></label>
         <label className="sg-live-loop"><input type="checkbox" checked={video.loop} onChange={e=>video.setLoop(e.target.checked)}/> Loop</label>
-        <button type="button" aria-pressed={cover} disabled={!video.available} onClick={()=>{if(!cover){video.setPlaying(false);video.seek(0)}setCover(!cover)}}>Cover / thumbnail</button>
-      </div> : length>1 && <div className="sg-live-controls">
-        <div className="sg-live-segment" role="group" aria-label="Playback mode">
-          <button type="button" aria-pressed={mode === 'manual'} onClick={()=>{setMode('manual');setPlaying(false)}}>Manual</button>
-          <button type="button" aria-pressed={mode === 'auto'} onClick={start} disabled={length < 2}>Auto</button>
-        </div>
-        {mode === 'auto' && <button type="button" onClick={()=>playing ? setPlaying(false) : start()} aria-label={playing ? 'Pause' : 'Play'}>{playing ? <Pause size={17}/> : <Play size={17}/>} {playing ? 'Pause' : 'Play'}</button>}
-        <button type="button" onClick={()=>jump(0)}><RotateCcw size={17}/> Restart</button>
-        {mode === 'auto' && <><label className="sg-live-duration">Seconds per slide
+      </div> : length>1 && mode==='auto' && <div className="sg-live-controls sg-live-playback" aria-label="Carousel playback settings">
+        <label className="sg-live-duration">Seconds per slide
           <input type="range" aria-label="Slide duration slider" min={durationMin} max={durationMax} step={.5} value={duration} onChange={e=>setSeconds(+e.target.value)}/>
           <input type="number" aria-label="Seconds per slide" min={durationMin} max={durationMax} step={.5} value={durationInput} onChange={e=>{setDurationInput(e.target.value);const n=Number(e.target.value);if(e.target.value && n>=durationMin && n<=durationMax)setDuration(clampDuration(n))}} onBlur={()=>setSeconds(durationInput.trim()?Number(durationInput):duration)} onKeyDown={e=>{if(e.key==='Enter')setSeconds(durationInput.trim()?Number(durationInput):duration)}}/>
-        </label><label className="sg-live-loop"><input type="checkbox" checked={loop} onChange={e=>setLoop(e.target.checked)}/> Loop</label></>}
+        </label><label className="sg-live-loop"><input type="checkbox" checked={loop} onChange={e=>setLoop(e.target.checked)}/> Loop</label>
       </div>}
       <main className="sg-live-stage">
         {(unsupported||tikPhoto||placement.note||cropped)&&<div className="sg-live-notices">
@@ -355,6 +330,31 @@ export default function LivePreview({doc,kit,server,video,initialPage=0,initialP
           {safe&&<span>Guides are approximate and never exported.</span>}
         </div>
       </main>
+      </div>
+      <HoverToolRail className="sg-live-rail sg-live-view-rail" label="Preview viewing controls" side="left">
+        <button type="button" ref={closeRef} aria-label="Close Live Preview" onClick={onClose}><X size={21}/></button>
+        <button type="button" aria-label={full?'Exit full screen':'Full screen'} onClick={()=>void switchFull()} aria-pressed={full}>{full?<Minimize size={20}/>:<Maximize size={20}/>}</button>
+        <div className="sg-live-rail-divider" aria-hidden="true"/>
+        <button type="button" aria-label="Mobile" aria-pressed={device==='mobile'} onClick={()=>setDevice('mobile')}><Smartphone size={20}/></button>
+        <button type="button" aria-label="Desktop" aria-pressed={device==='desktop'} onClick={()=>setDevice('desktop')}><Monitor size={20}/></button>
+        <div className="sg-live-rail-divider" aria-hidden="true"/>
+        <button type="button" aria-label="Audience" aria-pressed={view==='audience'} onClick={()=>setView('audience')}><Eye size={20}/></button>
+        <button type="button" aria-label="Feed" aria-pressed={view==='feed'} onClick={()=>setView('feed')}><List size={20}/></button>
+        <button type="button" aria-label="Clean artwork" aria-pressed={view==='clean'} onClick={()=>setView('clean')}><ImageIcon size={20}/></button>
+        <button type="button" aria-label="Profile grid" disabled={!def.grid} aria-pressed={view==='grid'} onClick={()=>setView('grid')}><LayoutGrid size={20}/></button>
+        <button type="button" aria-label="Safe zone" aria-pressed={safe} onClick={()=>setSafe(v=>!v)}><Shield size={20}/></button>
+        {(video||length>1)&&<div className="sg-live-rail-divider" aria-hidden="true"/>}
+        {video?<><button type="button" disabled={!video.available} aria-label={video.playing?'Pause':'Play'} onClick={()=>{setCover(false);video.setPlaying(!video.playing)}}>{video.playing?<Pause size={20}/>:<Play size={20}/>}</button>
+          <button type="button" aria-label="Restart" onClick={()=>video.seek(0)} disabled={!video.available}><RotateCcw size={20}/></button>
+          <button type="button" aria-label={video.muted?'Unmute':'Mute'} onClick={()=>video.setMuted(!video.muted)}>{video.muted?<VolumeX size={20}/>:<Volume2 size={20}/>}</button>
+          <button type="button" aria-label="Cover / thumbnail" aria-pressed={cover} disabled={!video.available} onClick={()=>{if(!cover){video.setPlaying(false);video.seek(0)}setCover(!cover)}}><Clapperboard size={20}/></button>
+        </>:length>1&&<><button type="button" aria-label="Manual" aria-pressed={mode==='manual'} onClick={()=>{setMode('manual');setPlaying(false)}}><MousePointer2 size={20}/></button>
+          <button type="button" aria-label="Auto" aria-pressed={mode==='auto'} onClick={start}><Timer size={20}/></button>
+          {mode==='auto'&&<button type="button" aria-label={playing?'Pause':'Play'} onClick={()=>playing?setPlaying(false):start()}>{playing?<Pause size={20}/>:<Play size={20}/>}</button>}
+          <button type="button" aria-label="Restart" onClick={()=>jump(0)}><RotateCcw size={20}/></button>
+        </>}
+      </HoverToolRail>
+      </div>
     </div>
   </dialog>
 }

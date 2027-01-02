@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import UniversalLivePreview, { type VideoPreviewTransport, type VideoAdaptationTarget } from '../../components/common-design/UniversalLivePreview'
 import universalCss from '../../components/common-design/UniversalLivePreview.css?inline'
+import hoverRailCss from '../post-creator-v2/components/HoverToolRail.css?inline'
 import { referenceVideosApi, assetsApi, brandKitsApi, generateApi, videoStudioDraftsApi, videoExportApi, uploadApi, transcribeApi } from '../../api/client'
 import editorHtml from '../../../../ui-v3/index.html?raw'
 import productionStyles from '../../../../ui-v3/productionStyles.js?raw'
@@ -290,7 +291,7 @@ export default function VideoStudioV3({managedReelId,onManagedReel}:{managedReel
     const child=frame.current?.contentDocument
     const adapter=(target as (Window & {sgUniversalPreview?:PreviewBridge})|null)?.sgUniversalPreview
     if(!child||!adapter)return
-    if(!child.getElementById('sg-universal-preview-style')){const style=child.createElement('style');style.id='sg-universal-preview-style';style.textContent=universalCss;child.head.append(style)}
+    if(!child.getElementById('sg-universal-preview-style')){const style=child.createElement('style');style.id='sg-universal-preview-style';style.textContent=universalCss+'\n'+hoverRailCss;child.head.append(style)}
     adapter.open();setBridge(adapter);return
    }
 
